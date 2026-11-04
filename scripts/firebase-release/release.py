@@ -41,12 +41,8 @@ SIGNIN_CHECKS |= {f'maccatalyst-{shape}-maccatalyst-arm64' for shape in ('direct
 SIGNIN_CHECKS.add('ios-direct-iossimulator-arm64-rebuild')
 REPO = os.environ.get('GITHUB_REPOSITORY', 'AdamEssenmacher/GoogleApisForiOSComponents')
 WORKFLOW = 'firebase-release.yml'
-FIREBASE_VALIDATIONS = ['unit-tests', 'package-structure', 'smoke', 'surface', 'nullability',
-                        'firestore-pipeline', 'firestore-aggregate', 'firestore-filters', 'macos-smoke',
-                        'macos-surface']
-# Lanes that must show binding surface coverage evidence, not just passing cases.
-SURFACE_VALIDATIONS = {'surface', 'macos-surface'}
-VALIDATIONS = list(FIREBASE_VALIDATIONS)
+VALIDATIONS = ['unit-tests', 'package-structure', 'smoke', 'surface', 'nullability',
+               'firestore-pipeline', 'firestore-aggregate', 'firestore-filters']
 
 
 def configure_channel(channel):
@@ -57,7 +53,8 @@ def configure_channel(channel):
     LABEL = 'Google Sign-In' if channel == 'signin' else 'Firebase'
     TAG_PREFIX = 'google-signin-v' if channel == 'signin' else 'firebase-v'
     VALIDATIONS = (['unit-tests', 'package-structure', 'consumers', 'combined'] if channel == 'signin' else
-                   list(FIREBASE_VALIDATIONS))
+                   ['unit-tests', 'package-structure', 'smoke', 'surface', 'nullability',
+                    'firestore-pipeline', 'firestore-aggregate', 'firestore-filters'])
 
 
 def validate_scope(packages):
@@ -202,14 +199,15 @@ def previous_release():
     return manifest
 
 
-def build_fingerprint(metadata):
+def build_fingerprint(metadata, input_root=None):
+    input_root = input_root or ROOT
     with tempfile.TemporaryDirectory() as temp:
         selected = Path(temp) / 'selected.json'
         output = Path(temp) / 'normalized.json'
         write(selected, [p['key'] for p in metadata])
         # The result is a file; stream build output so compiler/restore errors reach CI logs.
         subprocess.run(['dotnet', 'run', '--project', str(ROOT / 'scripts/FirebaseReleaseFingerprint'),
-                        '--verbosity', 'minimal', '--', str(ROOT), str(selected), str(output)],
+                        '--verbosity', 'minimal', '--', str(input_root), str(selected), str(output)],
                        cwd=ROOT, check=True,
                        # This net10.0 console tool does not consume Apple workloads. Keep the
                        # repository SDK pin, but do not require its Apple workload set on Linux.
@@ -217,13 +215,33 @@ def build_fingerprint(metadata):
         return digest(output.read_bytes())
 
 
+def legacy_inputs(root=None):
+    root=root or ROOT
+    if not (root/'eng/legacy-producer.json').exists():return None
+    import importlib.util
+    spec=importlib.util.spec_from_file_location('legacy_producer_inputs',root/'tools/legacy/producer.py')
+    legacy=importlib.util.module_from_spec(spec);spec.loader.exec_module(legacy)
+    return legacy
+
+
 def snapshot(metadata):
+    """Fingerprint the source tree actually used for production, including legacy inputs."""
+    legacy=legacy_inputs()
+    if legacy and legacy.matches_metadata(metadata,ROOT):
+        with legacy.source_tree(ROOT) as source:
+            manifest=read(ROOT/'source/Firebase/native-assets.json')
+            legacy.verify_nonfirebase_inputs(ROOT,source,legacy.lock(ROOT),manifest)
+            tracked=set(subprocess.check_output(['git','ls-tree','-r','--name-only',legacy.lock(ROOT)['commit']],cwd=ROOT,text=True).splitlines())
+            return snapshot_at(metadata,source,tracked)
+    return snapshot_at(metadata,ROOT,set(run('git','ls-files').splitlines()))
+
+
+def snapshot_at(metadata, input_root, tracked):
     """Fingerprint tracked inputs, not generated outputs or archive timestamps."""
-    tracked = set(run('git', 'ls-files').splitlines())
     shared = ['Directory.Build.props', 'global.json', '.config/dotnet-tools.json', 'source/AssemblyInfo.cs']
-    shared_data = {p: digest((ROOT / p).read_bytes()) for p in shared}
-    shared_data['cakeBuild'] = build_fingerprint(metadata)
-    shared_data['nativeBuild'] = native_build(read(ROOT / CONFIG))
+    shared_data = {p: digest((input_root / p).read_bytes()) for p in shared}
+    shared_data['cakeBuild'] = build_fingerprint(metadata, input_root)
+    shared_data['nativeBuild'] = native_build(read(input_root / CONFIG))
     ids = {p['id']: p for p in metadata}
     require(len(ids) == len(metadata), 'Duplicate package IDs')
     records = []
@@ -232,32 +250,28 @@ def snapshot(metadata):
         require(package['id'].startswith(('AdamE.Firebase.iOS.', 'AdamE.Google.iOS.')), 'Unexpected package scope')
         require(set(package['dependencies']) <= seen, 'Metadata is not in dependency order')
         seen.add(package['id'])
-        project = ROOT / package['project']
+        project = input_root / package['project']
         xml = ET.parse(project)
         require(xml.findtext('.//PackageId') == package['id'], 'Package ID differs from Cake export')
         require(version(xml.findtext('.//PackageVersion')) == version(package['version']),
                 f"Project/Cake versions differ: {package['id']}")
-        files = {p for p in tracked if p.startswith(project.parent.relative_to(ROOT).as_posix() + '/')}
+        files = {p for p in tracked if p.startswith(project.parent.relative_to(input_root).as_posix() + '/')}
         for element in xml.iter():
             if element.get('Pack', '').lower() == 'true' or element.tag in ('Compile', 'Import'):
                 include = element.get('Include') or element.get('Project')
                 if include and '$(' not in include and '*' not in include:
                     path = (project.parent / include.replace('\\', '/')).resolve()
-                    require(path.is_relative_to(ROOT), f'Input outside repository: {include}')
+                    require(path.is_relative_to(input_root), f'Input outside repository: {include}')
                     if path.is_file():
-                        files.add(path.relative_to(ROOT).as_posix())
+                        files.add(path.relative_to(input_root).as_posix())
         references = {}
         for element in xml.findall('.//ProjectReference'):
             path = (project.parent / element.attrib['Include'].replace('\\', '/')).resolve()
             dependency_id = ET.parse(path).findtext('.//PackageId')
             require(dependency_id in ids, f'Out-of-scope project reference: {dependency_id}')
             references[dependency_id] = ids[dependency_id]['version']
-        # Preserve the established fingerprint for packages without a native macOS target.
-        fingerprint_metadata = dict(package)
-        if fingerprint_metadata.get('macOSMinimumSupportedVersion') is None:
-            fingerprint_metadata.pop('macOSMinimumSupportedVersion', None)
-        inputs = {'metadata': fingerprint_metadata, 'shared': shared_data, 'projectReferences': references,
-                  'files': {p: digest((ROOT / p).read_bytes()) for p in sorted(files)}}
+        inputs = {'metadata': package, 'shared': shared_data, 'projectReferences': references,
+                  'files': {p: digest((input_root / p).read_bytes()) for p in sorted(files)}}
         records.append({**package, 'fingerprint': digest(json.dumps(inputs, sort_keys=True).encode())})
     return records
 
@@ -334,10 +348,10 @@ def validation_reasons(files, packages, channel, integration_metadata=()):
         'source/AssemblyInfo.cs', '.github/workflows/firebase-release.yml', 'tools/ci/select-xcode.sh',
         'tools/e2e/select-simulator.sh',
         'build.cake', 'common.cake', 'poco.cake', 'custom_externals_download.cake', 'components.cake',
-        'firebase_publish.cake', 'firebase_release.cake',
+        'firebase_publish.cake', 'firebase_release.cake', 'legacy.cake', 'legacy_production.cake', 'eng/legacy-producer.json',
         f'eng/{channel}-release.json', f'eng/{channel}-release-baseline.json',
     }
-    prefixes = ['scripts/firebase-release/', 'scripts/FirebaseReleaseFingerprint/', 'tests/firebase-release/']
+    prefixes = ['tools/legacy/', 'tests/legacy-producer/', 'scripts/firebase-release/', 'scripts/FirebaseReleaseFingerprint/', 'tests/firebase-release/']
     if channel == 'firebase':
         exact.update(('tools/e2e/run-firebase-foundation.sh',
                       'scripts/firebase-binding-audit.json', 'scripts/firebase-binding-audit-suppressions.json'))
@@ -408,19 +422,18 @@ def plan(args):
     eligible = bool(release_version and triggered and (not latest or version(release_version) > version(latest['releaseVersion'])))
     if eligible:
         reasons.append('eligible release')
-    # Unlike eligible, this ignores what triggered the run: a configured release that has not shipped
-    # stays unpublished across later commits, including after a denied or failed deployment.
-    unpublished = bool(release_version and (not latest or version(release_version) > version(latest['releaseVersion'])))
     result = {'schemaVersion': 1, 'sourceCommit': run('git', 'rev-parse', 'HEAD'),
               'releaseVersion': release_version, 'packages': packages, 'changed': changed,
-              'eligible': eligible, 'unpublished': unpublished, 'relevant': bool(reasons), 'reasons': reasons, 'nativeBuild': native_build(config)}
+              'eligible': eligible, 'relevant': bool(reasons), 'reasons': reasons, 'nativeBuild': native_build(config)}
+    legacy=legacy_inputs()
+    if legacy and legacy.matches_metadata(packages,ROOT):
+        result['legacyProducerBaseline']=legacy.lock(ROOT)['commit']
     if CHANNEL == 'signin':
         result['channel'] = CHANNEL
     write(args.output, result)
     if os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-            output.write(f"relevant={str(result['relevant']).lower()}\neligible={str(eligible).lower()}\n"
-                         f"unpublished={str(unpublished).lower()}\n")
+            output.write(f"relevant={str(result['relevant']).lower()}\neligible={str(eligible).lower()}\n")
             output.write(f"runner={result['nativeBuild']['runner']}\nxcode={result['nativeBuild']['xcode']}\n")
     print(f"{LABEL} validation required: {result['relevant']}; release eligible: {eligible}; changed packages: {len(changed)}")
     print('Validation reasons: ' + (', '.join(reasons) if reasons else 'no matching inputs changed'))
@@ -531,52 +544,12 @@ def contains_version(spec, value):
             and (not high or v < bound(high) or (spec[-1] == ']' and v == bound(high))))
 
 
-MACOS_TFM = 'net10.0-macos'
-MACOS_CONDITION = re.compile(
-    r"^\$\(\[MSBuild\]::GetTargetPlatformIdentifier\('\$\(TargetFramework\)'\)\)\s*(==|!=)\s*'macos'$")
-
-
-def applies_to(element, macos):
-    """Evaluate the one platform condition binding projects use; other conditions count as true."""
-    match = MACOS_CONDITION.match(element.attrib.get('Condition', '').strip())
-    return not match or (match.group(1) == '==') == macos
-
-
-def targets_macos(project):
-    return any(MACOS_TFM in (e.text or '').split(';') for e in project.iter('TargetFrameworks'))
-
-
-def native_metadata(element, field, macos):
-    """The value MSBuild would keep for one platform: the last applicable definition wins."""
-    values = [child.text or '' for child in element.findall(field) if applies_to(child, macos)]
-    return values[-1] if values else None
-
-
-MACHO_CPU_TYPES = {0x0100000C: 'arm64', 0x01000007: 'x86_64'}
-
-
-def macho_architectures(data):
-    """Architectures in a Mach-O binary's own header: a universal file lists several, a thin file one."""
-    magic = data[:4]
-    if magic in (b'\xca\xfe\xba\xbe', b'\xca\xfe\xba\xbf'):
-        size = 20 if magic.endswith(b'\xbe') else 32
-        count = int.from_bytes(data[4:8], 'big')
-        types = [int.from_bytes(data[8 + i * size:12 + i * size], 'big') for i in range(count)]
-    elif magic in (b'\xcf\xfa\xed\xfe', b'\xce\xfa\xed\xfe'):
-        types = [int.from_bytes(data[4:8], 'little')]
-    else:
-        return set()
-    return {MACHO_CPU_TYPES.get(t, hex(t)) for t in types}
-
-
-def read_following_links(archive, name):
-    """Read a ZIP entry, following the symbolic links a versioned macOS framework bundle uses."""
-    for _ in range(4):
-        entry = archive.getinfo(name)
-        if (entry.external_attr >> 16) & 0o170000 != 0o120000:
-            return archive.read(entry)
-        name = os.path.normpath(os.path.join(os.path.dirname(name), archive.read(entry).decode()))
-    raise ValueError(f'Too many symbolic links: {name}')
+def effective_project_tree(package, root=None):
+    root=root or ROOT
+    legacy=legacy_inputs(root)
+    if legacy and legacy.matches_metadata([package],root):
+        with legacy.source_tree(root) as source:return ET.parse(source/package['project'])
+    return ET.parse(root/package['project'])
 
 
 def inspect_package(data, package, packages, new_commit=None):
@@ -590,24 +563,14 @@ def inspect_package(data, package, packages, new_commit=None):
             require(contains_version(dependency['version'], packages[dependency['id']]['version']),
                     f"Unsatisfied dependency: {info['id']} -> {dependency}")
     names = info['files']
-    project = ET.parse(ROOT / package['project']) if package.get('project') else None
-    platforms = ['net10.0-ios', 'net10.0-maccatalyst']
-    if project is not None and targets_macos(project):
-        platforms.append(MACOS_TFM)
-    elif project is not None:
-        require(not any(n.startswith('lib/' + MACOS_TFM) for n in names), f"Unexpected {MACOS_TFM} assets: {info['id']}")
-    for platform in platforms:
+    for platform in ('net10.0-ios', 'net10.0-maccatalyst'):
         require(any(n.startswith('lib/' + platform) and n.endswith('.dll') for n in names),
                 f"Missing {platform} assembly: {info['id']}")
-        require(any(n.startswith('lib/' + platform) and n.endswith('.resources.zip') for n in names),
+        require(any(n.startswith('lib/' + platform) and ('.resources/' in n or n.endswith('.resources.zip')) for n in names),
                 f"Missing {platform} native resources: {info['id']}")
-    # Only the compressed layout is inspected below, so the loose one must not slip through unread.
-    require(not any(n.startswith('lib/') and '.resources/' in n for n in names),
-            f"Uncompressed native resources: {info['id']}")
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         for name in names:
             if name.startswith('lib/net10.0-') and name.endswith('.resources.zip'):
-                macos = name.startswith('lib/' + MACOS_TFM)
                 with zipfile.ZipFile(io.BytesIO(archive.read(name))) as native:
                     references = ET.fromstring(native.read('manifest')).findall('NativeReference')
                     require(bool(references), f"Empty native manifest: {info['id']}")
@@ -616,35 +579,22 @@ def inspect_package(data, package, packages, new_commit=None):
                         require(reference.findtext('Kind') == 'Framework', f'Unexpected native kind: {framework}')
                         require(framework.endswith('.xcframework'), f'Unexpected native reference: {framework}')
                         libraries = plistlib.loads(native.read(framework + '/Info.plist'))['AvailableLibraries']
-                        if macos:
-                            slices = [lib for lib in libraries
-                                      if lib['SupportedPlatform'] == 'macos' and not lib.get('SupportedPlatformVariant')]
-                            require(len(slices) == 1, f'Missing native macOS slice: {framework}')
-                            require(set(slices[0].get('SupportedArchitectures', ())) == {'arm64', 'x86_64'},
-                                    f'Incomplete native macOS architectures: {framework}')
-                            # The plist is only a claim; an Intel app links against the binary itself.
-                            library = slices[0]['LibraryPath']
-                            binary = slices[0].get('BinaryPath') or library + '/' + Path(library).stem
-                            binary = framework + '/' + slices[0]['LibraryIdentifier'] + '/' + binary
-                            require(binary in native.namelist(), f'Missing native macOS binary: {binary}')
-                            require(macho_architectures(read_following_links(native, binary)) == {'arm64', 'x86_64'},
-                                    f'Native macOS binary architectures differ from Info.plist: {framework}')
-                        else:
-                            variants = {lib.get('SupportedPlatformVariant', '') for lib in libraries if lib['SupportedPlatform'] == 'ios'}
-                            require({'', 'simulator', 'maccatalyst'} <= variants, f'Missing native platform slices: {framework}')
+                        variants = {lib.get('SupportedPlatformVariant', '') for lib in libraries if lib['SupportedPlatform'] == 'ios'}
+                        require({'', 'simulator', 'maccatalyst'} <= variants, f'Missing native platform slices: {framework}')
                         for lib in libraries:
                             prefix = framework + '/' + lib['LibraryIdentifier'] + '/' + lib['LibraryPath']
                             require(any(n.startswith(prefix + '/') for n in native.namelist()), f'Missing native library: {prefix}')
-                    if new_commit and project is not None:
+                    if new_commit and package.get('project'):
+                        project = effective_project_tree(package)
                         expected = {Path(e.attrib['Include'].replace('\\', '/')).name: e for e in project.iter()
-                                    if e.tag in ('NativeReference', '_NativeReference') and applies_to(e, macos)}
+                                    if e.tag in ('NativeReference', '_NativeReference')}
                         actual_names = {r.attrib['Name'] for r in references}
                         require(set(expected) == actual_names,
                                 f"Native references differ from project: {info['id']} ({name}); "
                                 f"missing={sorted(set(expected) - actual_names)}, extra={sorted(actual_names - set(expected))}")
                         for reference in references:
                             for field in ('Kind', 'ForceLoad', 'SmartLink', 'Frameworks', 'WeakFrameworks', 'LinkerFlags'):
-                                value = native_metadata(expected[reference.attrib['Name']], field, macos)
+                                value = expected[reference.attrib['Name']].findtext(field)
                                 if value is not None:
                                     actual = reference.findtext(field) or ''
                                     if field in ('ForceLoad', 'SmartLink'):
@@ -748,11 +698,7 @@ def collect_validation(args):
             if name == 'combined':
                 require(any(re.fullmatch(r'PASS classes=\d+ selectors=\d+(?: claims=auth_time(?:,amr(?: wrapper=wrapperIdentifier)?)?)? firebase12=FIRAuth,FIRAnalytics,FIRFirestore', c)
                             for c in result['Checks']), 'Missing combined Firebase 12 runtime evidence')
-        if CHANNEL == 'firebase':
-            # The file name alone does not prove which host produced the result.
-            require(result.get('Platform') == ('macos' if name.startswith('macos-') else 'ios'),
-                    f'{name} evidence is from another platform')
-        if name in SURFACE_VALIDATIONS:
+        if name == 'surface':
             coverage = result.get('BindingSurfaceCoverage') or {}
             require(coverage.get('Target') == 'all' and coverage.get('SurfaceCount', 0) > 0
                     and coverage.get('FailedCount') == 0

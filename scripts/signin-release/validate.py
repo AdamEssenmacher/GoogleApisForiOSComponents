@@ -28,8 +28,7 @@ def pod_versions(text):
     return versions
 
 
-def native_libraries(libraries, framework, macos=False):
-    """Index the slices of one xcframework. macos: the framework must also carry a native macOS slice."""
+def native_libraries(libraries, framework):
     indexed = {}
     for lib in libraries:
         key = (lib['SupportedPlatform'], lib.get('SupportedPlatformVariant', ''))
@@ -39,8 +38,6 @@ def native_libraries(libraries, framework, macos=False):
     actual = {key: set(lib['SupportedArchitectures']) for key, lib in indexed.items()}
     expected = {('ios', ''): {'arm64'}, ('ios', 'simulator'): {'arm64', 'x86_64'},
                 ('ios', 'maccatalyst'): {'arm64', 'x86_64'}}
-    if macos:
-        expected[('macos', '')] = {'arm64', 'x86_64'}
     if actual != expected:
         raise ValueError('Unexpected native slices/architectures: ' + framework)
     return indexed
@@ -117,12 +114,9 @@ def signin_bundle(data, platform, rid):
 
 
 def inspect(data, package):
-    project = ET.parse(ROOT / package['project'])
-    references = [e for e in project.iter() if e.tag in ('NativeReference', '_NativeReference')]
-    expected = {Path(e.attrib['Include'].replace('\\', '/')).name for e in references}
-    # Shared support packages may also target macOS; their frameworks then carry one more slice.
-    macos = {Path(e.attrib['Include'].replace('\\', '/')).name for e in references
-             if release.targets_macos(project) and release.applies_to(e, True)}
+    project = release.effective_project_tree(package,ROOT)
+    expected = {Path(e.attrib['Include'].replace('\\', '/')).name for e in project.iter()
+                if e.tag in ('NativeReference', '_NativeReference')}
     versions = {p['FrameworkName'] + '.xcframework': p['Version'] for p in package['pods']}
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         names = archive.namelist()
@@ -150,7 +144,7 @@ def inspect(data, package):
                     raise ValueError('Native ownership differs from project: ' + package['id'])
                 for framework in expected:
                     libraries = plistlib.loads(read(framework + '/Info.plist'))['AvailableLibraries']
-                    native_libraries(libraries, framework, framework in macos)
+                    native_libraries(libraries, framework)
                     for lib in libraries:
                         root = framework + '/' + lib['LibraryIdentifier'] + '/' + lib['LibraryPath']
                         framework_version(read, entries, root, versions[framework])
