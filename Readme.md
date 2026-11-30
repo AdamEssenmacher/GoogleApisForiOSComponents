@@ -6,7 +6,7 @@ This repository is a community-supported continuation of the Xamarin Google/Fire
 - `AdamE.Google.iOS.*`
 - `AdamE.MLKit.iOS.*`
 
-The goal is to give .NET for iOS and Mac Catalyst developers a common binding baseline for Google, Firebase, and ML Kit native SDKs. That helps downstream libraries share the same native dependencies instead of each shipping incompatible copies of overlapping xcframeworks.
+The goal is to give .NET for iOS, Mac Catalyst and macOS developers a common binding baseline for Google, Firebase, and ML Kit native SDKs. That helps downstream libraries share the same native dependencies instead of each shipping incompatible copies of overlapping xcframeworks.
 
 This repo contains the binding projects, Cake build automation, and documentation used to build and validate those packages.
 
@@ -120,9 +120,21 @@ dotnet tool run dotnet-cake -- --target=nuget --names=Google.SignIn
 
 ## Installation and usage notes
 
-These packages target `net10.0-ios` and `net10.0-maccatalyst`. .NET 9 is no longer supported.
+These packages target `net10.0-ios` and `net10.0-maccatalyst`. Most Firebase packages also target `net10.0-macos` for native (AppKit) macOS apps; see [Native macOS](#native-macos-net100-macos). .NET 9 is no longer supported.
 
 The Firebase bindings require Xcode 26.2 or later and Swift 6.2.3 or later. Use an Xcode version compatible with the installed .NET Apple workloads; see [local build prerequisites](docs/BUILDING.md).
+
+### Native macOS (`net10.0-macos`)
+
+Mac Catalyst apps, including .NET MAUI apps running on Mac, use the `net10.0-maccatalyst` target and need nothing below. This section is for native AppKit apps that target `net10.0-macos`.
+
+- **Minimum macOS version:** 14.0.
+- **Firebase packages with a macOS target:** ABTesting, Analytics, AppCheck, Auth, CloudFirestore, CloudFunctions, CloudMessaging, Core, Crashlytics, Database, Installations, RemoteConfig and Storage, together with the Google support packages they depend on.
+- **No macOS target:** AppDistribution, InAppMessaging and PerformanceMonitoring. The native SDKs do not support macOS. Google Sign-In, Maps, Places and the ML Kit packages are also iOS-only or iOS and Mac Catalyst only.
+- **Keychain access:** the native SDK stores the Firebase installation ID in the data-protection keychain. A macOS app needs a keychain access group (the Keychain Sharing capability) and a signing identity that can carry it. Without one, installation ID requests fail with a keychain entitlement error (`-34018`), which affects every product that depends on Installations.
+- **APIs that do not exist on macOS** are left out of the macOS assemblies, so code that uses them does not compile for `net10.0-macos`. This mainly affects Auth (phone sign-in, the UIKit-based UI delegate flows, APNs token handling) and AppCheck (the reCAPTCHA provider). Each package README lists its own.
+- **Crashlytics symbol upload** needs a dSYM, which a macOS app build only produces when `NoDSymUtil` is `false` or the build archives. See the Crashlytics package README.
+- The native Firebase SDK describes its macOS support as beta, and feature coverage varies by product.
 
 ### `Firebase.Installations` may need an explicit reference
 
@@ -150,7 +162,7 @@ If your project targets multiple platforms, keep these packages inside Apple-onl
 </ItemGroup>
 ```
 
-Use the equivalent `maccatalyst` condition for Mac Catalyst targets.
+Use the equivalent `maccatalyst` condition for Mac Catalyst targets, and `macos` for native macOS targets of packages that provide one.
 
 ### Windows and Visual Studio users should expect long-path limitations
 
@@ -172,7 +184,7 @@ The lists below distinguish the required published baseline on [nuget.org](https
 
 Firebase and GoogleAppMeasurement `12.19.3` are the required published baseline for this update. See the [12.19.3 native review and validation notes](docs/firebase-12.19.3-update.md), the [12.19 notes](docs/firebase-12.19-update.md), and the earlier [12.18 notes](docs/firebase-12.18-update.md).
 
-This checkout prepares the binding-only revision `12.19.3.1` on the same native SDKs. It rebuilds every package in the Firebase release set and begins adding a native macOS (`net10.0-macos`) target. Publication remains pending and follows the [approved CI publishing workflow](docs/FIREBASE_RELEASES.md).
+This checkout prepares the binding-only revision `12.19.3.1` on the same native SDKs. It rebuilds every package in the Firebase release set and adds a native macOS (`net10.0-macos`) target to the Firebase packages whose native SDK supports it. Publication remains pending and follows the [approved CI publishing workflow](docs/FIREBASE_RELEASES.md).
 
 ### Published and prepared versions
 
@@ -257,7 +269,7 @@ If you see errors like `Could not find a part of the path...`, `Could not find o
 
 ### Builds hanging in multi-targeted projects
 
-If a project targets Android, Windows, or other non-Apple TFMs, do not place these package references in an unconditional `ItemGroup`. Condition them so they only apply to the iOS or Mac Catalyst targets.
+If a project targets Android, Windows, or other non-Apple TFMs, do not place these package references in an unconditional `ItemGroup`. Condition them so they only apply to the iOS, Mac Catalyst or macOS targets.
 
 ### 7-zip extraction issues
 

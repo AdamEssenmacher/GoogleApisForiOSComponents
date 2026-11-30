@@ -55,6 +55,10 @@ The runner keeps the job's `.env` and `.path` from registration. Set `DOTNET_INS
 runner's `.env` to a directory inside the runner folder, so `actions/setup-dotnet` and
 `dotnet workload install` never touch a machine-wide .NET install.
 
+The Firebase jobs also run native macOS test apps directly on the runner, with no simulator. They
+need nothing beyond the pinned Xcode: each job installs the `macos` workload alongside `ios` and
+`maccatalyst`, and the test app is ad-hoc signed.
+
 ## Register a runner
 
 1. Download and extract the macOS ARM64 runner into its own folder, for example
