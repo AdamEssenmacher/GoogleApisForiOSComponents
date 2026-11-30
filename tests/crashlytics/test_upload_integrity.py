@@ -193,11 +193,23 @@ class UploadIntegrityTests(unittest.TestCase):
         self.assertEqual(0, code, log)
         self.assertFalse(executed, log)
         self.assertIn('NoDSymUtil', log)
+        # The message carries a stable code, so it can be suppressed or kept out of warnings-as-errors.
+        self.assertIn('warning FIRCLS001', log)
+        # SDK projects feed NoWarn into this property; the bare fixture project sets it directly.
+        code, executed, log = self.exercise(properties=macos + ('MSBuildWarningsAsMessages=FIRCLS001',), continue_on_error=True)
+        self.assertEqual(0, code, log)
+        self.assertNotIn('warning FIRCLS001', log)
+        code, executed, log = self.exercise(properties=macos + ('MSBuildTreatWarningsAsErrors=true',), continue_on_error=True)
+        self.assertNotEqual(0, code, log)
+        code, executed, log = self.exercise(
+            properties=macos + ('MSBuildTreatWarningsAsErrors=true', 'MSBuildWarningsNotAsErrors=FIRCLS001'), continue_on_error=True)
+        self.assertEqual(0, code, log)
+        self.assertIn('warning FIRCLS001', log)
         # A consumer who asked for upload failures to break the build still gets a failed build.
         code, executed, log = self.exercise(properties=macos, continue_on_error=False)
         self.assertNotEqual(0, code, log)
         self.assertFalse(executed, log)
-        self.assertIn('NoDSymUtil', log)
+        self.assertIn('error FIRCLS001', log)
         # The tool is still verified before anything else, even when there is nothing to upload.
         code, executed, log = self.exercise(properties=macos, content=b'substituted download', continue_on_error=True)
         self.assertNotEqual(0, code, log)
