@@ -135,11 +135,13 @@ internal sealed class BindingSurfaceCoverageBuilder
     private static readonly BindingSurfaceNativeSelector[] EmptySelectors = [];
     private readonly AuditConfiguration auditConfiguration;
     private readonly BindingSyntaxParser parser;
+    private readonly BindingSourcePlatform platform;
 
-    public BindingSurfaceCoverageBuilder(AuditConfiguration auditConfiguration)
+    public BindingSurfaceCoverageBuilder(AuditConfiguration auditConfiguration, BindingSourcePlatform? platform = null)
     {
         this.auditConfiguration = auditConfiguration;
-        parser = new BindingSyntaxParser(auditConfiguration.ManualAttributes, auditConfiguration.BindingAttributes);
+        this.platform = platform ?? BindingSourcePlatform.Default;
+        parser = new BindingSyntaxParser(auditConfiguration.ManualAttributes, auditConfiguration.BindingAttributes, this.platform);
     }
 
     public BindingSurfaceCoverageDocument Build(
@@ -158,6 +160,18 @@ internal sealed class BindingSurfaceCoverageBuilder
             if (auditTarget is null)
             {
                 throw new InvalidOperationException($"Coverage target '{targetManifest.Id}' is not present in scripts/firebase-binding-audit.json.");
+            }
+
+            if (!platform.IsTargetedBy(auditTarget.BaselineDirectoryPath(repoRoot)))
+            {
+                // "all" means every package that exists on this platform; naming one that does not is a mistake.
+                if (selectedTargets.Count == 1)
+                {
+                    throw new InvalidOperationException(
+                        $"Coverage target '{targetManifest.Id}' does not build for {platform.RequiredTargetFramework}.");
+                }
+
+                continue;
             }
 
             var sourceFiles = targetManifest.SourceFiles
@@ -191,7 +205,7 @@ internal sealed class BindingSurfaceCoverageBuilder
             var helperFileSet = helperFiles.ToHashSet(StringComparer.Ordinal);
             var snapshot = parser.Parse(comparableFiles, helperFiles);
             var surfaces = BuildSurfaces(targetManifest.Id, snapshot, helperFileSet)
-                .Concat(BuildPublicHelperSurfaces(targetManifest.Id, helperFiles))
+                .Concat(BuildPublicHelperSurfaces(targetManifest.Id, helperFiles, platform))
                 .OrderBy(static surface => surface.SurfaceId, StringComparer.Ordinal)
                 .ToList();
             var duplicateSurfaceIds = surfaces
@@ -221,7 +235,7 @@ internal sealed class BindingSurfaceCoverageBuilder
                 surfaces));
         }
 
-        var selectedTargetIds = selectedTargets.Select(static target => target.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var selectedTargetIds = targetDocuments.Select(static target => target.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var selectedWaivers = manifest.Waivers
             .Where(waiver => selectedTargetIds.Contains(waiver.Target))
             .OrderBy(static waiver => waiver.Target, StringComparer.Ordinal)
@@ -605,7 +619,7 @@ internal sealed class BindingSurfaceCoverageBuilder
         return normalized;
     }
 
-    private static IEnumerable<BindingSurfaceDescriptor> BuildPublicHelperSurfaces(string target, IReadOnlyList<string> helperFiles)
+    private static IEnumerable<BindingSurfaceDescriptor> BuildPublicHelperSurfaces(string target, IReadOnlyList<string> helperFiles, BindingSourcePlatform platform)
     {
         foreach (var helperFile in helperFiles)
         {
@@ -614,8 +628,8 @@ internal sealed class BindingSurfaceCoverageBuilder
                 continue;
             }
 
-            var syntaxTree = CSharpSyntaxTree.ParseText(File.ReadAllText(helperFile), path: helperFile);
-            var root = syntaxTree.GetCompilationUnitRoot();
+            var syntaxTree = platform.Parse(helperFile);
+            var root = (CompilationUnitSyntax)syntaxTree.GetRoot();
             foreach (var delegateDeclaration in root.DescendantNodes().OfType<DelegateDeclarationSyntax>())
             {
                 if (!IsEffectivelyPublic(delegateDeclaration))

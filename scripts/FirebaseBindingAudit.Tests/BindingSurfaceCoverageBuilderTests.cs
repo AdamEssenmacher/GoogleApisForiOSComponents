@@ -663,6 +663,97 @@ public sealed class BindingSurfaceCoverageBuilderTests
         }
     }
 
+    [Fact]
+    public void Build_MacOSViewDropsUnavailableDeclarationsAndHonorsPlatformSymbols()
+    {
+        var repoRoot = Path.Combine(Path.GetTempPath(), $"firebase-binding-surface-builder-{Guid.NewGuid():N}");
+
+        try
+        {
+            var sourceDirectory = Path.Combine(repoRoot, "source", "Firebase", "Auth");
+            Directory.CreateDirectory(sourceDirectory);
+            File.WriteAllText(
+                Path.Combine(sourceDirectory, "Auth.csproj"),
+                "<Project><PropertyGroup><TargetFrameworks>net10.0-ios;net10.0-macos</TargetFrameworks></PropertyGroup></Project>");
+            File.WriteAllText(
+                Path.Combine(sourceDirectory, "ApiDefinition.cs"),
+                """
+                namespace Firebase.Auth;
+
+                [BaseType(typeof(NSObject), Name = "FIRAuth")]
+                public interface Auth
+                {
+                    [Export("signOut")]
+                    void SignOut();
+
+                    [NoMac]
+                    [Export("presentFrom:")]
+                    void Present(NSObject controller);
+
+                #if !__MACOS__
+                    [Export("phoneOnly")]
+                    void PhoneOnly();
+                #endif
+                }
+
+                [NoMac]
+                [BaseType(typeof(NSObject), Name = "FIRPhoneAuthProvider")]
+                public interface PhoneAuthProvider
+                {
+                    [Export("verify")]
+                    void Verify();
+                }
+                """);
+
+            IReadOnlyList<string> Members(BindingSourcePlatform? platform) =>
+                new BindingSurfaceCoverageBuilder(CreateConfiguration(), platform)
+                    .Build(repoRoot, CreateManifest(), "Auth")
+                    .Targets.Single().Surfaces
+                    .Select(static surface => surface.MemberName)
+                    .OfType<string>()
+                    .Order(StringComparer.Ordinal)
+                    .ToList();
+
+            // The default view reads the source as written, exactly as before.
+            Assert.Equal(["PhoneOnly", "Present", "SignOut", "Verify"], Members(null));
+            Assert.Equal(["SignOut"], Members(BindingSourcePlatform.MacOS));
+        }
+        finally
+        {
+            if (Directory.Exists(repoRoot))
+            {
+                Directory.Delete(repoRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void Build_MacOSViewRejectsNamedPackageThatDoesNotTargetMacOS()
+    {
+        var repoRoot = Path.Combine(Path.GetTempPath(), $"firebase-binding-surface-builder-{Guid.NewGuid():N}");
+
+        try
+        {
+            var sourceDirectory = Path.Combine(repoRoot, "source", "Firebase", "Auth");
+            Directory.CreateDirectory(sourceDirectory);
+            File.WriteAllText(
+                Path.Combine(sourceDirectory, "Auth.csproj"),
+                "<Project><PropertyGroup><TargetFrameworks>net10.0-ios;net10.0-maccatalyst</TargetFrameworks></PropertyGroup></Project>");
+            File.WriteAllText(Path.Combine(sourceDirectory, "ApiDefinition.cs"), "namespace Firebase.Auth;");
+
+            var builder = new BindingSurfaceCoverageBuilder(CreateConfiguration(), BindingSourcePlatform.MacOS);
+            var exception = Assert.Throws<InvalidOperationException>(() => builder.Build(repoRoot, CreateManifest(), "Auth"));
+            Assert.Contains("net10.0-macos", exception.Message);
+        }
+        finally
+        {
+            if (Directory.Exists(repoRoot))
+            {
+                Directory.Delete(repoRoot, recursive: true);
+            }
+        }
+    }
+
     private static AuditConfiguration CreateConfiguration(string[]? helperFiles = null) =>
         new()
         {

@@ -6,7 +6,8 @@ usage() {
 Usage: tools/e2e/run-firebase-foundation.sh [--platform ios|macos] [--allow-xcode-mismatch] [--package-dir output] [--configuration Release] [--enable-nullability-validation] [--runtime-drift-case <id|all>] [--binding-surface-target <target|all>] [--firestore-emulator]
 
 --platform macos builds the native macOS host and runs it directly on this Mac, with no
-simulator. It currently supports the default smoke lane only.
+simulator. It supports the default smoke lane and --binding-surface-target, which then covers
+only the packages that build for macOS.
 --allow-xcode-mismatch skips the .NET SDK's Xcode version check for a local run. Results from
 such a run are provisional; release validation never passes it.
 
@@ -107,8 +108,8 @@ fi
 case "$platform" in
   ios) ;;
   macos)
-    if [[ "$firestore_emulator" == "true" || "$enable_nullability_validation" == "true" || -n "$runtime_drift_case" || -n "$binding_surface_target" ]]; then
-      echo "--platform macos supports only the default smoke lane." >&2
+    if [[ "$firestore_emulator" == "true" || "$enable_nullability_validation" == "true" || -n "$runtime_drift_case" ]]; then
+      echo "--platform macos supports only the smoke and binding surface coverage lanes." >&2
       exit 1
     fi
     project_file="$mac_project_file"
@@ -328,6 +329,7 @@ if [[ -n "$binding_surface_target" ]]; then
   echo "Generating binding surface coverage inventory for target: $binding_surface_target"
   dotnet run --project "$repo_root/scripts/FirebaseBindingAudit/FirebaseBindingAudit.csproj" -- \
     --generate-binding-surface-coverage \
+    --platform "$platform" \
     --repo-root "$repo_root" \
     --coverage-manifest "$binding_surface_manifest" \
     --coverage-output "$binding_surface_document" \

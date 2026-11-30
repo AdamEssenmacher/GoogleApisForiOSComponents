@@ -1,4 +1,5 @@
 using System.Text;
+using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -97,15 +98,72 @@ internal sealed record ManualSurfaceItem(
     public IReadOnlyList<string> ManualAttributes { get; init; } = [];
 }
 
+/// <summary>
+/// How binding sources are read for one platform. The default reads them exactly as written, with no
+/// preprocessor symbols. A platform view defines that platform's symbols and drops every declaration
+/// carrying its unavailability attribute, which is what the binding generator does for that platform.
+/// </summary>
+internal sealed record BindingSourcePlatform(
+    string Id,
+    IReadOnlyList<string> PreprocessorSymbols,
+    string? UnavailableAttribute,
+    string? RequiredTargetFramework)
+{
+    public static readonly BindingSourcePlatform Default = new("ios", [], null, null);
+
+    public static readonly BindingSourcePlatform MacOS = new("macos", ["__MACOS__", "MACOS"], "NoMac", "net10.0-macos");
+
+    public static BindingSourcePlatform FromId(string id) => id.ToLowerInvariant() switch
+    {
+        "ios" => Default,
+        "macos" => MacOS,
+        _ => throw new InvalidOperationException($"Unknown platform '{id}'. Expected ios or macos.")
+    };
+
+    public SyntaxTree Parse(string path)
+    {
+        var options = new CSharpParseOptions(preprocessorSymbols: PreprocessorSymbols);
+        var tree = CSharpSyntaxTree.ParseText(File.ReadAllText(path), options, path);
+        if (UnavailableAttribute is null)
+        {
+            return tree;
+        }
+
+        var root = tree.GetCompilationUnitRoot();
+        var unavailable = root.DescendantNodes()
+            .OfType<MemberDeclarationSyntax>()
+            .Where(IsUnavailable)
+            .ToList();
+        return unavailable.Count == 0
+            ? tree
+            : tree.WithRootAndOptions(root.RemoveNodes(unavailable, SyntaxRemoveOptions.KeepNoTrivia)!, options);
+    }
+
+    /// <summary>Whether the binding project in a directory builds for this platform.</summary>
+    public bool IsTargetedBy(string projectDirectory) =>
+        RequiredTargetFramework is null ||
+        Directory.EnumerateFiles(projectDirectory, "*.csproj").Any(project =>
+            XDocument.Load(project).Descendants("TargetFrameworks")
+                .Any(element => element.Value.Split(';', StringSplitOptions.TrimEntries).Contains(RequiredTargetFramework, StringComparer.OrdinalIgnoreCase)));
+
+    private bool IsUnavailable(MemberDeclarationSyntax member) =>
+        member.AttributeLists
+            .SelectMany(static list => list.Attributes)
+            .Select(static attribute => attribute.Name is QualifiedNameSyntax qualified ? qualified.Right.Identifier.Text : attribute.Name.ToString())
+            .Any(name => name == UnavailableAttribute || name == UnavailableAttribute + "Attribute");
+}
+
 internal sealed class BindingSyntaxParser
 {
     private readonly HashSet<string> manualAttributes;
     private readonly List<string> bindingAttributes;
+    private readonly BindingSourcePlatform platform;
     private Dictionary<string, SyntaxTree> enumTrees = [];
     private CSharpCompilation? enumCompilation;
 
-    public BindingSyntaxParser(IEnumerable<string> manualAttributes, IEnumerable<string> bindingAttributes)
+    public BindingSyntaxParser(IEnumerable<string> manualAttributes, IEnumerable<string> bindingAttributes, BindingSourcePlatform? platform = null)
     {
+        this.platform = platform ?? BindingSourcePlatform.Default;
         this.manualAttributes = new HashSet<string>(manualAttributes, StringComparer.Ordinal);
         this.bindingAttributes = bindingAttributes
             .Distinct(StringComparer.Ordinal)
@@ -117,7 +175,7 @@ internal sealed class BindingSyntaxParser
         var comparable = comparableFiles.Distinct(StringComparer.Ordinal).ToArray();
         var helpers = helperFiles.Distinct(StringComparer.Ordinal).ToArray();
         enumTrees = comparable.Concat(helpers).Distinct(StringComparer.Ordinal).Where(File.Exists)
-            .ToDictionary(p => p, p => (SyntaxTree)CSharpSyntaxTree.ParseText(File.ReadAllText(p), path: p));
+            .ToDictionary(p => p, p => this.platform.Parse(p));
         enumCompilation = CSharpCompilation.Create("AuditEnumConstants", enumTrees.Values,
             [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));

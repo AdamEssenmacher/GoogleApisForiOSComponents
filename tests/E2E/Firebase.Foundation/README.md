@@ -64,7 +64,7 @@ The runner writes logs and JSON results under:
 
 `Release` remains available for manual runs, but the automated simulator lane uses `Debug` to avoid the heavier AOT/LLVM step on lower-memory machines.
 
-## macOS smoke lane
+## macOS lanes
 
 `FirebaseFoundationE2E.Mac` is a native macOS (`net10.0-macos`) host that shares the test logic of the iOS app. It has no window: it prints progress to standard output, writes the same result file, and exits.
 
@@ -72,7 +72,13 @@ The runner writes logs and JSON results under:
 tools/e2e/run-firebase-foundation.sh --platform macos
 ```
 
-The lane needs no simulator. It supports only the default smoke cases for now.
+The lanes need no simulator. Two are supported: the default smoke cases, and binding surface coverage:
+
+```sh
+tools/e2e/run-firebase-foundation.sh --platform macos --binding-surface-target all
+```
+
+On macOS the coverage inventory is built from a macOS view of the binding sources: it defines the macOS preprocessor symbols, leaves out every declaration marked `[NoMac]`, and includes only the packages whose project targets `net10.0-macos`. `all` therefore means every package available on macOS; naming a package that is not fails.
 
 The host is ad-hoc signed, so it has no keychain access group. On macOS the native SDK keeps the installation ID in the data-protection keychain, so `InstallationsSurface` accepts one native error on this platform, the missing keychain entitlement (`-34018`), and records it in the case detail. Any other error still fails the case.
 

@@ -42,7 +42,8 @@ SIGNIN_CHECKS.add('ios-direct-iossimulator-arm64-rebuild')
 REPO = os.environ.get('GITHUB_REPOSITORY', 'AdamEssenmacher/GoogleApisForiOSComponents')
 WORKFLOW = 'firebase-release.yml'
 FIREBASE_VALIDATIONS = ['unit-tests', 'package-structure', 'smoke', 'surface', 'nullability',
-                        'firestore-pipeline', 'firestore-aggregate', 'firestore-filters', 'macos-smoke']
+                        'firestore-pipeline', 'firestore-aggregate', 'firestore-filters', 'macos-smoke',
+                        'macos-surface']
 VALIDATIONS = list(FIREBASE_VALIDATIONS)
 
 

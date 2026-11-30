@@ -25,7 +25,8 @@ internal static class ProgramEntry
                 var coveragePropsOutputPath = parsedArguments.CoveragePropsOutput ?? throw new InvalidOperationException("--coverage-props-output is required.");
                 var bindingSurfaceTarget = parsedArguments.BindingSurfaceTarget ?? throw new InvalidOperationException("--binding-surface-target is required.");
                 var manifest = BindingSurfaceCoverageManifestLoader.Load(coverageManifestPath);
-                var document = new BindingSurfaceCoverageBuilder(configuration).Build(repoRoot, manifest, bindingSurfaceTarget);
+                var platform = BindingSourcePlatform.FromId(parsedArguments.Platform ?? "ios");
+                var document = new BindingSurfaceCoverageBuilder(configuration, platform).Build(repoRoot, manifest, bindingSurfaceTarget);
                 BindingSurfaceCoverageValidator.ThrowIfInvalid(BindingSurfaceCoverageValidator.Validate(document));
                 await BindingSurfaceCoverageBuilder.WriteAsync(
                     document,
@@ -130,6 +131,9 @@ internal static class ProgramEntry
                 case "--generate-binding-surface-coverage":
                     parsed.GenerateBindingSurfaceCoverage = true;
                     break;
+                case "--platform":
+                    parsed.Platform = GetRequiredValue(args, ++index, "--platform");
+                    break;
                 case "--coverage-manifest":
                     parsed.CoverageManifest = GetRequiredValue(args, ++index, "--coverage-manifest");
                     break;
@@ -168,7 +172,7 @@ internal static class ProgramEntry
     {
         Console.WriteLine("Usage: FirebaseBindingAudit --repo-root <path> --output-dir <path> [--targets a,b] [--generator-version 0.7.0] [--keep-temp] [--sharpie-path /path/to/sharpie] [--sharpie-version 26.3.0.11] [--disable-sharpie] [--disable-suppressions]");
         Console.WriteLine("--disable-sharpie skips Sharpie execution; targets requiring forceFallback still fail without a successful fallback comparison.");
-        Console.WriteLine("       FirebaseBindingAudit --generate-binding-surface-coverage --repo-root <path> --coverage-manifest <path> --coverage-output <path> --coverage-props-output <path> --binding-surface-target <target|all>");
+        Console.WriteLine("       FirebaseBindingAudit --generate-binding-surface-coverage --repo-root <path> --coverage-manifest <path> --coverage-output <path> --coverage-props-output <path> --binding-surface-target <target|all> [--platform ios|macos]");
     }
 
     private sealed class ParsedArguments
@@ -194,6 +198,8 @@ internal static class ProgramEntry
         public bool GenerateBindingSurfaceCoverage { get; set; }
 
         public string? CoverageManifest { get; set; }
+
+        public string? Platform { get; set; }
 
         public string? CoverageOutput { get; set; }
 

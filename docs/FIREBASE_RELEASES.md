@@ -49,7 +49,7 @@ or `signin-candidate` release-workflow artifacts, or request a manual pack run.
 3. Optionally, manually run `firebase-release.yml` on the PR branch to validate it before
    merging. The PR's **Firebase validation** check only plans.
 4. After merge, CI validates the exact main commit. Relevant changes run full build/pack,
-   unit tests, package inspection, simulator smoke/surface/nullability checks, a native macOS smoke check, the Firestore
+   unit tests, package inspection, simulator smoke/surface/nullability checks, native macOS smoke and binding surface checks, the Firestore
    pipeline constructor regression, and two local Firestore emulator checks.
 5. Review the workflow summary's package versions, reused dependencies, upload destinations,
    and commit. Select **Review deployments**, approve `firebase-release`, and the protected
