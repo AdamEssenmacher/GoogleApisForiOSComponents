@@ -70,6 +70,14 @@ To keep upload enabled but fail the build if upload fails:
 
 For one-off builds, pass the same values as command-line MSBuild properties, such as `dotnet build -c Release /p:FirebaseCrashlyticsUploadSymbolsEnabled=false`. Prefer the app `.csproj`, `Directory.Build.targets`, or command-line properties over `Directory.Build.props` so the value is applied after NuGet package props set their defaults. The upload target expects the app bundle to contain `GoogleService-Info.plist`. For a native macOS app it reads that file from the bundle's `Contents/Resources` folder and uploads symbols for the `mac` platform.
 
+A native macOS app build only produces a dSYM when `NoDSymUtil` is `false` or the build archives, so an ordinary `Release` build has nothing to upload. In that case the upload is skipped with a warning (or an error when `FirebaseCrashlyticsUploadSymbolsContinueOnError` is `false`). To upload symbols from macOS builds, set this for the configuration you ship:
+
+```xml
+<PropertyGroup Condition="'$(Configuration)' == 'Release'">
+  <NoDSymUtil>false</NoDSymUtil>
+</PropertyGroup>
+```
+
 On macOS this package relies on Firebase Installations, which stores the installation ID in the data-protection keychain. The app needs a keychain access group (the Keychain Sharing capability); see the `AdamE.Firebase.iOS.Installations` package notes.
 
 ## Version Alignment

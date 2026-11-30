@@ -10,7 +10,8 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 TARGETS = ROOT / 'source/Firebase/Crashlytics/Crashlytics.targets'
-TOOL = b'#!/bin/sh\nprintf executed >> "$TEST_UPLOAD_MARKER"\n'
+# The fixture tool records that it ran and the arguments it was given.
+TOOL = b'#!/bin/sh\nprintf executed >> "$TEST_UPLOAD_MARKER"\nprintf \'%s\\n\' "$@" > "$TEST_UPLOAD_MARKER.args"\n'
 
 
 def targets_property(name):
@@ -59,7 +60,7 @@ class UploadIntegrityTests(unittest.TestCase):
         # Deleting it is immaterial to recovery, so the steps must not ask for it.
         self.assertNotIn(folder + '.locked', log)
 
-    def exercise(self, remote=False, content=TOOL, enabled=True, tamper=False, continue_on_error=False, recover=False, output_type="Exe", app_extension=False):
+    def exercise(self, remote=False, content=TOOL, enabled=True, tamper=False, continue_on_error=False, recover=False, output_type="Exe", app_extension=False, properties=(), dsym=None):
         with tempfile.TemporaryDirectory(prefix='crashlytics-integrity-') as tmp:
             root = Path(tmp).resolve()
             (root / 'global.json').write_bytes((ROOT / 'global.json').read_bytes())
@@ -68,6 +69,9 @@ class UploadIntegrityTests(unittest.TestCase):
             script = cache / 'upload-symbols.sh'
             if content is not None: script.write_bytes(content)
             marker = root / 'executed'
+            self.tool_arguments = None
+            if dsym:
+                (root / dsym).mkdir(parents=True)
             project = root / 'fixture.proj'
             project.write_text('<Project>' + SHIMS + '<Import Project="' + str(ROOT / 'source/Firebase/Crashlytics/Crashlytics.targets') + '"/></Project>')
             env = dict(os.environ, TEST_UPLOAD_MARKER=str(marker), TEST_REMOTE_ROOT=str(root / 'remote'), TEST_TAMPER_REMOTE=str(tamper).lower())
@@ -79,6 +83,7 @@ class UploadIntegrityTests(unittest.TestCase):
                        '-p:FirebaseCrashlyticsUploadSymbolsContinueOnError=' + str(continue_on_error),
                        '-p:IsMacEnabled=true', '-p:BuildSessionId=fixture',
                        '-p:OutputType=' + output_type, '-p:IsAppExtension=' + str(app_extension)]
+            command += ['-p:' + item for item in properties]
             result = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
             if recover:
                 self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
@@ -90,6 +95,9 @@ class UploadIntegrityTests(unittest.TestCase):
                 cache.mkdir()
                 script.write_bytes(TOOL)
                 result = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
+            arguments = Path(str(marker) + '.args')
+            if arguments.exists():
+                self.tool_arguments = [a.replace(str(root), '<root>').replace('\\', '/') for a in arguments.read_text().splitlines()]
             return result.returncode, marker.exists(), result.stdout + result.stderr
 
     def test_library_consumers_skip_verification_and_execution(self):
@@ -136,6 +144,37 @@ class UploadIntegrityTests(unittest.TestCase):
         self.assertNotEqual(0, code, log)
         self.assertFalse(executed)
         self.assertIn('FAILED', log)
+
+    APP = ('AssemblyName=App', 'DeviceSpecificOutputPath=bin/')
+
+    def test_upload_arguments_follow_the_app_platform(self):
+        expected = {
+            'net10.0-ios': ['-gsp', '<root>/bin/App.app/GoogleService-Info.plist', '-p', 'ios', '<root>/bin/App.app.dSYM'],
+            'net10.0-macos': ['-gsp', '<root>/bin/App.app/Contents/Resources/GoogleService-Info.plist', '-p', 'mac', '<root>/bin/App.app.dSYM'],
+        }
+        for framework, arguments in expected.items():
+            with self.subTest(framework=framework):
+                code, executed, log = self.exercise(properties=self.APP + ('TargetFramework=' + framework,), dsym='bin/App.app.dSYM')
+                self.assertEqual(0, code, log)
+                self.assertTrue(executed, log)
+                self.assertEqual(arguments, self.tool_arguments)
+
+    def test_macos_build_without_dsym_skips_the_upload_and_says_why(self):
+        macos = self.APP + ('TargetFramework=net10.0-macos',)
+        # The default tolerates upload failures, so a missing dSYM is a warning that names the fix.
+        code, executed, log = self.exercise(properties=macos, continue_on_error=True)
+        self.assertEqual(0, code, log)
+        self.assertFalse(executed, log)
+        self.assertIn('NoDSymUtil', log)
+        # A consumer who asked for upload failures to break the build still gets a failed build.
+        code, executed, log = self.exercise(properties=macos, continue_on_error=False)
+        self.assertNotEqual(0, code, log)
+        self.assertFalse(executed, log)
+        self.assertIn('NoDSymUtil', log)
+        # The tool is still verified before anything else, even when there is nothing to upload.
+        code, executed, log = self.exercise(properties=macos, content=b'substituted download', continue_on_error=True)
+        self.assertNotEqual(0, code, log)
+        self.assertFalse(executed)
 
     def test_upload_disabled_does_not_require_or_execute_tool(self):
         for remote in (False, True):
