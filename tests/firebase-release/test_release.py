@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,27 +21,38 @@ release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
 
 
-def package(package_id='AdamE.Firebase.iOS.Core', value='12.12.0', dependency='', commit='abc', extra=None):
+def package(package_id='AdamE.Firebase.iOS.Core', value='12.12.0', dependency='', commit='abc', extra=None,
+            macos=False, macos_slice=True, macos_frameworks='Foundation AppKit'):
+    """macos adds a net10.0-macos target whose manifest links macos_frameworks; macos_slice controls its native slice."""
     buffer = io.BytesIO()
     resource = io.BytesIO()
+    macos_resource = io.BytesIO()
     def put(archive, name, data):
         # ZipInfo pins the 1980 timestamp so repeated calls produce identical bytes.
         archive.writestr(zipfile.ZipInfo(name), data)
-    with zipfile.ZipFile(resource, 'w') as native:
-        put(native, 'manifest', '<BindingAssembly><NativeReference Name="Core.xcframework"><Kind>Framework</Kind></NativeReference></BindingAssembly>')
-        libraries = []
-        for variant in ('', 'simulator', 'maccatalyst'):
-            identifier = 'ios-arm64' + ('-' + variant if variant else '')
-            libraries.append({'LibraryIdentifier': identifier, 'LibraryPath': 'Core.framework',
-                              'SupportedPlatform': 'ios', 'SupportedPlatformVariant': variant})
-            put(native, f'Core.xcframework/{identifier}/Core.framework/Core', 'binary')
-        put(native, 'Core.xcframework/Info.plist', plistlib.dumps({'AvailableLibraries': libraries}))
+    def manifest(frameworks):
+        return ('<BindingAssembly><NativeReference Name="Core.xcframework"><Kind>Framework</Kind>'
+                f'{frameworks}</NativeReference></BindingAssembly>')
+    libraries = [{'LibraryIdentifier': 'ios-arm64' + ('-' + variant if variant else ''), 'LibraryPath': 'Core.framework',
+                  'SupportedPlatform': 'ios', 'SupportedPlatformVariant': variant}
+                 for variant in ('', 'simulator', 'maccatalyst')]
+    if macos and macos_slice:
+        libraries.append({'LibraryIdentifier': 'macos-arm64_x86_64', 'LibraryPath': 'Core.framework',
+                          'SupportedPlatform': 'macos'})
+    for target, frameworks in ((resource, '<Frameworks>Foundation UIKit</Frameworks>' if macos else ''),
+                               (macos_resource, f'<Frameworks>{macos_frameworks}</Frameworks>')):
+        with zipfile.ZipFile(target, 'w') as native:
+            put(native, 'manifest', manifest(frameworks))
+            for library in libraries:
+                put(native, f"Core.xcframework/{library['LibraryIdentifier']}/Core.framework/Core", 'binary')
+            put(native, 'Core.xcframework/Info.plist', plistlib.dumps({'AvailableLibraries': libraries}))
     with zipfile.ZipFile(buffer, 'w') as archive:
         put(archive, 'package.nuspec', f'<package><metadata><id>{package_id}</id><version>{value}</version>'
             f'<repository commit="{commit}"/><dependencies>{dependency}</dependencies></metadata></package>')
-        for platform in ('ios', 'maccatalyst'):
+        for platform in ('ios', 'maccatalyst') + (('macos',) if macos else ()):
             put(archive, f'lib/net10.0-{platform}/Firebase.Core.dll', 'assembly')
-            put(archive, f'lib/net10.0-{platform}/Firebase.Core.resources.zip', resource.getvalue())
+            put(archive, f'lib/net10.0-{platform}/Firebase.Core.resources.zip',
+                (macos_resource if platform == 'macos' else resource).getvalue())
         for name, data in (extra or {}).items():
             put(archive, name, data)
     return buffer.getvalue()
@@ -119,6 +131,40 @@ class ReleaseTests(unittest.TestCase):
             project.write_text('<Project><ItemGroup><_NativeReference Include="Missing.xcframework"/></ItemGroup></Project>')
             with self.assertRaisesRegex(ValueError, 'missing=.*Missing.xcframework'):
                 release.inspect_package(package(), p, {p['id']: p}, 'abc')
+
+    def test_macos_target_is_inspected_per_platform(self):
+        condition = "$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'macos'"
+        def write(project, frameworks='net10.0-ios;net10.0-maccatalyst;net10.0-macos'):
+            project.write_text(
+                f'<Project><PropertyGroup><TargetFrameworks>{frameworks}</TargetFrameworks></PropertyGroup><ItemGroup>'
+                '<NativeReference Include="../Core.xcframework"><Kind>Framework</Kind>'
+                f'<Frameworks>Foundation UIKit</Frameworks><Frameworks Condition="{condition}">Foundation AppKit</Frameworks>'
+                '</NativeReference></ItemGroup></Project>')
+        with tempfile.TemporaryDirectory() as tmp, patch.object(release, 'ROOT', Path(tmp)):
+            project = Path(tmp) / 'Core.csproj'
+            p = {**self.p, 'project': 'Core.csproj'}
+            scope = {p['id']: p}
+            write(project)
+            release.inspect_package(package(macos=True), p, scope, 'abc')
+            for data, error in ((package(), 'Missing net10.0-macos assembly'),
+                                (package(macos=True, macos_slice=False), 'Missing native macOS slice'),
+                                (package(macos=True, macos_frameworks='Foundation UIKit'), 'Native Frameworks metadata differs')):
+                with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                    release.inspect_package(data, p, scope, 'abc')
+            # A project that does not target macOS must not ship macOS assets.
+            write(project, 'net10.0-ios;net10.0-maccatalyst')
+            with self.assertRaisesRegex(ValueError, 'Unexpected net10.0-macos assets'):
+                release.inspect_package(package(macos=True), p, scope, 'abc')
+
+    def test_platform_condition_selects_native_references(self):
+        project = ET.fromstring(
+            '<Project><ItemGroup><NativeReference Include="A.xcframework"/>'
+            '''<NativeReference Include="B.xcframework" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'macos'"/>'''
+            '''<NativeReference Include="C.xcframework" Condition="'$(Other)'!='True'"/></ItemGroup></Project>''')
+        def names(macos):
+            return [e.attrib['Include'][0] for e in project.iter('NativeReference') if release.applies_to(e, macos)]
+        self.assertEqual(['A', 'B', 'C'], names(False))
+        self.assertEqual(['A', 'C'], names(True))
 
     def test_only_404_means_missing(self):
         for code in (401, 403, 429, 500, 404):

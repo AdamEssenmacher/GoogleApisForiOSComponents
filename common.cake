@@ -6,6 +6,9 @@ var PODFILE_BEGIN = new [] {
 	"install! 'cocoapods', :integrate_targets => false",
 	"use_frameworks!",
 };
+// CocoaPods resolves sources and system frameworks per platform, so the macOS slice needs
+// its own Pods project. It lives in this subdirectory of the artifact's build directory.
+var MACOS_PODS_SUBDIRECTORY = "macos";
 var PODFILE_TARGET = new [] {
 	"target 'XamarinGoogle' do",
 };
@@ -195,32 +198,52 @@ void UpdateVersionInCsproj (Artifact artifact)
 
 void CreateAndInstallPodfile (Artifact artifact)
 {
+	CreateAndInstallPodfile (artifact, "ios", GetMinimunSupportedVersion (artifact), $"./externals/build/{artifact.Id}");
+
+	if (BuildsForMacOS (artifact))
+		CreateAndInstallPodfile (artifact, "osx", artifact.MacOSMinimumSupportedVersion, $"./externals/build/{artifact.Id}/{MACOS_PODS_SUBDIRECTORY}");
+}
+
+// A component is built for macOS only when it and every component it depends on declare a macOS version.
+bool BuildsForMacOS (Artifact artifact)
+{
+	if (string.IsNullOrWhiteSpace (artifact.MacOSMinimumSupportedVersion))
+		return false;
+
+	var missing = artifact.Dependencies?.Where (d => string.IsNullOrWhiteSpace (d.MacOSMinimumSupportedVersion)).Select (d => d.Id).ToArray ();
+	if (missing?.Length > 0)
+		throw new Exception ($"{artifact.Id} declares macOS support but these dependencies do not: {string.Join (", ", missing)}.");
+
+	return true;
+}
+
+void CreateAndInstallPodfile (Artifact artifact, string podPlatform, string minimunSupportedVersion, string podfilePath)
+{
 	if (artifact.PodSpecs?.Length == 0)
 		return;
 	
 	var podfile = new List<string> ();
 	var podfileBegin = new List<string> (PODFILE_BEGIN);
 	
-	var minimunSupportedVersion = GetMinimunSupportedVersion (artifact);
-	podfileBegin [0] = string.Format (podfileBegin [0], minimunSupportedVersion);
+	podfileBegin [0] = $"platform :{podPlatform}, '{minimunSupportedVersion}'";
 	podfile.AddRange (podfileBegin);
 
 	if (artifact.ExtraPodfileLines != null)
 		podfile.AddRange (artifact.ExtraPodfileLines);
 
+	var macOSOnly = podPlatform == "osx";
 	podfile.AddRange (PODFILE_TARGET);
-	podfile.AddRange (GetPodfileLines (artifact));
+	podfile.AddRange (GetPodfileLines (artifact, macOSOnly));
 
 	if (artifact.Dependencies != null)
 		foreach (var dependency in artifact.Dependencies)
-			podfile.AddRange (GetPodfileLines (dependency));
+			podfile.AddRange (GetPodfileLines (dependency, macOSOnly));
 
 	if (podfile.Count == PODFILE_BEGIN.Length + PODFILE_TARGET.Length + (artifact.ExtraPodfileLines?.Length ?? 0))
 		return;
 
 	podfile.AddRange (PODFILE_END);
 
-	var podfilePath = $"./externals/build/{artifact.Id}";
 	EnsureDirectoryExists (podfilePath);
 
 	FileWriteLines ($"{podfilePath}/Podfile", podfile.ToArray ());
@@ -241,12 +264,15 @@ string GetMinimunSupportedVersion (Artifact artifact)
 	return version;
 }
 
-List<string> GetPodfileLines (Artifact artifact)
+List<string> GetPodfileLines (Artifact artifact, bool macOSOnly = false)
 {
 	var podfileLines = new List<string> ();
 
 	foreach (var podSpec in artifact.PodSpecs) {
 		if (podSpec.FrameworkSource != FrameworkSource.Pods)
+			continue;
+
+		if (macOSOnly && !podSpec.SupportsMacOS)
 			continue;
 
 		podfileLines.AddRange (podSpec.BuildPodLines ());
@@ -304,12 +330,16 @@ void BuildSdkOnPodfileV2 (Artifact artifact)
 	if (artifact.PodSpecs?.Length == 0)
 		return;
 
-	var platforms = new [] { 
+	var buildsForMacOS = BuildsForMacOS (artifact);
+	var platforms = new List<PlatformV2> {
 		PlatformV2.Create (Sdk.iPhoneOS),
 		PlatformV2.Create (Sdk.iPhoneSimulator),
 		PlatformV2.Create (Sdk.macCatalyst)
 	};
+	if (buildsForMacOS)
+		platforms.Add (PlatformV2.Create (Sdk.macOS));
 	var podsProject = "./Pods/Pods.xcodeproj";
+	var macOSPodsProject = buildsForMacOS ? $"./{MACOS_PODS_SUBDIRECTORY}/Pods/Pods.xcodeproj" : null;
 	var workingDirectory = (DirectoryPath)$"./externals/build/{artifact.Id}";
 
 	var podSpecsToBuild = new List<PodSpec> ();
@@ -345,7 +375,12 @@ void BuildSdkOnPodfileV2 (Artifact artifact)
 		["IPHONEOS_DEPLOYMENT_TARGET"] = GetMinimunSupportedVersion (artifact)
 	};
 
-	BuildXcodeXcframework (podsProject, podSpecsToBuild.ToArray (), platforms, workingDirectory: workingDirectory, buildSettings: buildSettings);
+	var macOSBuildSettings = buildsForMacOS
+		? new Dictionary<string, string> { ["MACOSX_DEPLOYMENT_TARGET"] = artifact.MacOSMinimumSupportedVersion }
+		: null;
+
+	BuildXcodeXcframework (podsProject, podSpecsToBuild.ToArray (), platforms.ToArray (), workingDirectory: workingDirectory, buildSettings: buildSettings,
+		macOSXcodeProject: macOSPodsProject, macOSBuildSettings: macOSBuildSettings);
 
 	foreach (var podSpec in podSpecsToBuild) {
 		var xcframeworkName = $"{podSpec.FrameworkName}.xcframework";
@@ -551,7 +586,9 @@ void BuildXcodeFatFramework (FilePath xcodeProject, PodSpec [] podSpecs, Platfor
 	}
 }
 
-void BuildXcodeXcframework (FilePath xcodeProject, PodSpec [] podSpecs, PlatformV2 [] platforms, DirectoryPath workingDirectory = null, Dictionary<string, string> buildSettings = null)
+// macOSXcodeProject and macOSBuildSettings apply only to the Sdk.macOS platform, which is built from
+// its own Pods project. Mac Catalyst keeps using the iOS project with the macosx SDK.
+void BuildXcodeXcframework (FilePath xcodeProject, PodSpec [] podSpecs, PlatformV2 [] platforms, DirectoryPath workingDirectory = null, Dictionary<string, string> buildSettings = null, FilePath macOSXcodeProject = null, Dictionary<string, string> macOSBuildSettings = null)
 {
 	if (!IsRunningOnUnix ()) {
 		Warning("{0} is not available on the current platform.", "xcodebuild");
@@ -583,7 +620,16 @@ void BuildXcodeXcframework (FilePath xcodeProject, PodSpec [] podSpecs, Platform
 		xcodeBuildArgs.Append($"-output {xcframeworkPath}");
 		
 		foreach (var platform in platforms) {
+			if (string.Equals (platform.Sdk, Sdk.macOS) && !podSpec.SupportsMacOS) {
+				Information ($"Skipping {podSpec.FrameworkName} for {platform.Sdk}: the pod does not support macOS.");
+				continue;
+			}
+
 			Information ($"Building {podSpec.FrameworkName} framework with {platform.Sdk} platform SDK...");
+
+			var isMacOS = string.Equals (platform.Sdk, Sdk.macOS);
+			if (isMacOS && macOSXcodeProject == null)
+				throw new Exception ($"Building {podSpec.FrameworkName} for macOS requires a macOS Pods project.");
 
 			var sdk = string.Equals (platform.Sdk, Sdk.macCatalyst) ? Sdk.macOS : platform.Sdk;
 			var archs = platform.Archs;
@@ -601,8 +647,16 @@ void BuildXcodeXcframework (FilePath xcodeProject, PodSpec [] podSpecs, Platform
 			if (string.Equals (platform.Sdk, Sdk.macCatalyst))
 				buildSettingsCopy ["SUPPORTS_MACCATALYST"] = "YES";
 
+			if (isMacOS) {
+				// The iOS deployment target means nothing to a macOS build.
+				buildSettingsCopy.Remove ("IPHONEOS_DEPLOYMENT_TARGET");
+				if (macOSBuildSettings != null)
+					foreach (var setting in macOSBuildSettings)
+						buildSettingsCopy [setting.Key] = setting.Value;
+			}
+
 			var xcodeBuildSettings = new XCodeBuildSettings {
-				Project = workingDirectory.CombineWithFilePath (xcodeProject).ToString (),
+				Project = workingDirectory.CombineWithFilePath (isMacOS ? macOSXcodeProject : xcodeProject).ToString (),
 				Scheme = target,
 				Archive = true,
 				ArchivePath = archiveDirectory.ToString (),
