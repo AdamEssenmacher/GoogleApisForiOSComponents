@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Select the pinned Xcode for this job only, without sudo or changing the machine's xcode-select.
-# Usage: tools/ci/select-xcode.sh <version>   (for example 27.1)
+# Usage: tools/ci/select-xcode.sh <version>   (for example 27.2)
 set -euo pipefail
 
 want="${1:?usage: select-xcode.sh <version>}"

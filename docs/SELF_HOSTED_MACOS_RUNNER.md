@@ -8,7 +8,7 @@ hosted macOS images, so hosted runners cannot build these packages.
 ## Which jobs use it
 
 All of these run on a runner labelled `self-hosted`, `macOS`, `ARM64`, and
-`xcode-<version>` (the `nativeBuild.runner` value, for example `xcode-27.1`):
+`xcode-<version>` (the `nativeBuild.runner` value, for example `xcode-27.2`):
 
 - Firebase CI and release: `validate` and `signin-validate`
 - Google Foundation Validation: `places` and `maps`
@@ -42,7 +42,7 @@ outside collaborators**, and only approve fork runs after reading their workflow
 
 - Apple Silicon Mac, logged in to a GUI session. Simulator tests need one.
 - The pinned Xcode installed anywhere under `/Applications` (any app name; for example
-  `Xcode-27.1.0.app` from Xcodes). Jobs select it with `tools/ci/select-xcode.sh`, which sets
+  `Xcode-27.2.0.app` from Xcodes). Jobs select it with `tools/ci/select-xcode.sh`, which sets
   `DEVELOPER_DIR` and `MD_APPLE_SDK_ROOT` for that job only. It does not run `sudo` and does not
   change the machine's `xcode-select` setting.
 - An iOS simulator runtime for that Xcode, and a simulator named `GoogleApisCI-iPhone` that only
@@ -66,7 +66,7 @@ runner's `.env` to a directory inside the runner folder, so `actions/setup-dotne
    ```
 
    ```bash
-   ./config.sh --url https://github.com/OWNER/REPO --token TOKEN --name "$(scutil --get LocalHostName)-REPO" --labels xcode-27.1 --unattended
+   ./config.sh --url https://github.com/OWNER/REPO --token TOKEN --name "$(scutil --get LocalHostName)-REPO" --labels xcode-27.2 --unattended
    ```
 
 3. Install and start it as a LaunchAgent for the logged-in user:
@@ -96,7 +96,7 @@ xcrun simctl list runtimes available -j
 ```
 
 ```bash
-xcrun simctl create GoogleApisCI-iPhone "iPhone 17 Pro" com.apple.CoreSimulator.SimRuntime.iOS-27-0
+xcrun simctl create GoogleApisCI-iPhone "iPhone 17 Pro" com.apple.CoreSimulator.SimRuntime.iOS-27-2
 ```
 
 The jobs boot it when needed and leave it booted. Do not use it for anything else. When
