@@ -106,9 +106,16 @@ void SetArtifactsDependencies ()
 	GOOGLE_NANOPB_ARTIFACT.MacOSMinimumSupportedVersion                = macOSMinimumSupportedVersion;
 	GOOGLE_GOOGLE_UTILITIES_ARTIFACT.MacOSMinimumSupportedVersion      = macOSMinimumSupportedVersion;
 	GOOGLE_GOOGLE_DATA_TRANSPORT_ARTIFACT.MacOSMinimumSupportedVersion = macOSMinimumSupportedVersion;
-	GOOGLE_GOOGLE_APP_MEASUREMENT_ARTIFACT.MacOSMinimumSupportedVersion = macOSMinimumSupportedVersion;
+	GOOGLE_GOOGLE_APP_MEASUREMENT_ARTIFACT.MacOSMinimumSupportedVersion= macOSMinimumSupportedVersion;
 	FIREBASE_INSTALLATIONS_ARTIFACT.MacOSMinimumSupportedVersion       = macOSMinimumSupportedVersion;
 	FIREBASE_ANALYTICS_ARTIFACT.MacOSMinimumSupportedVersion           = macOSMinimumSupportedVersion;
+	GOOGLE_GTM_SESSION_FETCHER_ARTIFACT.MacOSMinimumSupportedVersion   = macOSMinimumSupportedVersion;
+	FIREBASE_AB_TESTING_ARTIFACT.MacOSMinimumSupportedVersion          = macOSMinimumSupportedVersion;
+	FIREBASE_REMOTE_CONFIG_ARTIFACT.MacOSMinimumSupportedVersion       = macOSMinimumSupportedVersion;
+	FIREBASE_DATABASE_ARTIFACT.MacOSMinimumSupportedVersion            = macOSMinimumSupportedVersion;
+	FIREBASE_STORAGE_ARTIFACT.MacOSMinimumSupportedVersion             = macOSMinimumSupportedVersion;
+	FIREBASE_CLOUD_FUNCTIONS_ARTIFACT.MacOSMinimumSupportedVersion     = macOSMinimumSupportedVersion;
+	FIREBASE_CRASHLYTICS_ARTIFACT.MacOSMinimumSupportedVersion         = macOSMinimumSupportedVersion;
 
 	FIREBASE_AB_TESTING_ARTIFACT.Dependencies              = new [] { FIREBASE_CORE_ARTIFACT };
 	FIREBASE_ANALYTICS_ARTIFACT.Dependencies               = new [] { FIREBASE_CORE_ARTIFACT, FIREBASE_INSTALLATIONS_ARTIFACT, GOOGLE_GOOGLE_APP_MEASUREMENT_ARTIFACT };

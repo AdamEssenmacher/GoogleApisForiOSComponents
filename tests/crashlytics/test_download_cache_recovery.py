@@ -128,6 +128,21 @@ class DownloadCacheRecoveryTests(unittest.TestCase):
         self.assertTrue(self.download_cache.exists())
         self.assertFalse(self.marker.exists())
 
+    def test_verification_fetches_the_tool_when_nothing_else_scheduled_the_download(self):
+        # Xamarin.Build.Download wires its download into the build only for iOS and Android apps.
+        # This fixture targets neither, like a native macOS app, so starting from an empty cache
+        # the tool arrives only if verification asks for it.
+        shutil.rmtree(self.cache)
+        self.cache.mkdir()
+        result = subprocess.run(
+            ['dotnet', 'msbuild', str(self.project), '-nologo', '-t:_FirebaseCrashlyticsVerifyUploadTool',
+             '-p:OutputType=Exe', '-p:FirebaseCrashlyticsUploadSymbolsEnabled=True',
+             '-p:XamarinBuildDownloadDir=' + str(self.cache) + '/'],
+            cwd=self.project.parent, env=self.env, capture_output=True, text=True)
+        log = result.stdout + result.stderr
+        self.assertEqual(0, result.returncode, log)
+        self.assertPinnedToolPresent(log)
+
     def test_pinned_source_download_matches_the_pinned_digest(self):
         self.assertPinnedToolPresent('baseline download')
         self.assertFalse(self.download_cache.exists(),
