@@ -513,6 +513,27 @@ def contains_version(spec, value):
             and (not high or v < bound(high) or (spec[-1] == ']' and v == bound(high))))
 
 
+MACOS_TFM = 'net10.0-macos'
+MACOS_CONDITION = re.compile(
+    r"^\$\(\[MSBuild\]::GetTargetPlatformIdentifier\('\$\(TargetFramework\)'\)\)\s*(==|!=)\s*'macos'$")
+
+
+def applies_to(element, macos):
+    """Evaluate the one platform condition binding projects use; other conditions count as true."""
+    match = MACOS_CONDITION.match(element.attrib.get('Condition', '').strip())
+    return not match or (match.group(1) == '==') == macos
+
+
+def targets_macos(project):
+    return any(MACOS_TFM in (e.text or '').split(';') for e in project.iter('TargetFrameworks'))
+
+
+def native_metadata(element, field, macos):
+    """The value MSBuild would keep for one platform: the last applicable definition wins."""
+    values = [child.text or '' for child in element.findall(field) if applies_to(child, macos)]
+    return values[-1] if values else None
+
+
 def inspect_package(data, package, packages, new_commit=None):
     info = package_info(data)
     require(info['id'] == package['id'] and version(info['version']) == version(package['version']), 'Package identity mismatch')
@@ -524,7 +545,13 @@ def inspect_package(data, package, packages, new_commit=None):
             require(contains_version(dependency['version'], packages[dependency['id']]['version']),
                     f"Unsatisfied dependency: {info['id']} -> {dependency}")
     names = info['files']
-    for platform in ('net10.0-ios', 'net10.0-maccatalyst'):
+    project = ET.parse(ROOT / package['project']) if package.get('project') else None
+    platforms = ['net10.0-ios', 'net10.0-maccatalyst']
+    if project is not None and targets_macos(project):
+        platforms.append(MACOS_TFM)
+    elif project is not None:
+        require(not any(n.startswith('lib/' + MACOS_TFM) for n in names), f"Unexpected {MACOS_TFM} assets: {info['id']}")
+    for platform in platforms:
         require(any(n.startswith('lib/' + platform) and n.endswith('.dll') for n in names),
                 f"Missing {platform} assembly: {info['id']}")
         require(any(n.startswith('lib/' + platform) and ('.resources/' in n or n.endswith('.resources.zip')) for n in names),
@@ -532,6 +559,7 @@ def inspect_package(data, package, packages, new_commit=None):
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         for name in names:
             if name.startswith('lib/net10.0-') and name.endswith('.resources.zip'):
+                macos = name.startswith('lib/' + MACOS_TFM)
                 with zipfile.ZipFile(io.BytesIO(archive.read(name))) as native:
                     references = ET.fromstring(native.read('manifest')).findall('NativeReference')
                     require(bool(references), f"Empty native manifest: {info['id']}")
@@ -540,22 +568,25 @@ def inspect_package(data, package, packages, new_commit=None):
                         require(reference.findtext('Kind') == 'Framework', f'Unexpected native kind: {framework}')
                         require(framework.endswith('.xcframework'), f'Unexpected native reference: {framework}')
                         libraries = plistlib.loads(native.read(framework + '/Info.plist'))['AvailableLibraries']
-                        variants = {lib.get('SupportedPlatformVariant', '') for lib in libraries if lib['SupportedPlatform'] == 'ios'}
-                        require({'', 'simulator', 'maccatalyst'} <= variants, f'Missing native platform slices: {framework}')
+                        if macos:
+                            require(any(lib['SupportedPlatform'] == 'macos' and not lib.get('SupportedPlatformVariant')
+                                        for lib in libraries), f'Missing native macOS slice: {framework}')
+                        else:
+                            variants = {lib.get('SupportedPlatformVariant', '') for lib in libraries if lib['SupportedPlatform'] == 'ios'}
+                            require({'', 'simulator', 'maccatalyst'} <= variants, f'Missing native platform slices: {framework}')
                         for lib in libraries:
                             prefix = framework + '/' + lib['LibraryIdentifier'] + '/' + lib['LibraryPath']
                             require(any(n.startswith(prefix + '/') for n in native.namelist()), f'Missing native library: {prefix}')
-                    if new_commit and package.get('project'):
-                        project = ET.parse(ROOT / package['project'])
+                    if new_commit and project is not None:
                         expected = {Path(e.attrib['Include'].replace('\\', '/')).name: e for e in project.iter()
-                                    if e.tag in ('NativeReference', '_NativeReference')}
+                                    if e.tag in ('NativeReference', '_NativeReference') and applies_to(e, macos)}
                         actual_names = {r.attrib['Name'] for r in references}
                         require(set(expected) == actual_names,
                                 f"Native references differ from project: {info['id']} ({name}); "
                                 f"missing={sorted(set(expected) - actual_names)}, extra={sorted(actual_names - set(expected))}")
                         for reference in references:
                             for field in ('Kind', 'ForceLoad', 'SmartLink', 'Frameworks', 'WeakFrameworks', 'LinkerFlags'):
-                                value = expected[reference.attrib['Name']].findtext(field)
+                                value = native_metadata(expected[reference.attrib['Name']], field, macos)
                                 if value is not None:
                                     actual = reference.findtext(field) or ''
                                     if field in ('ForceLoad', 'SmartLink'):

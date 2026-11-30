@@ -1,6 +1,8 @@
 ﻿using System;
 
+#if !__MACOS__
 using UIKit;
+#endif
 using Foundation;
 using ObjCRuntime;
 using CoreGraphics;
