@@ -41,8 +41,9 @@ SIGNIN_CHECKS |= {f'maccatalyst-{shape}-maccatalyst-arm64' for shape in ('direct
 SIGNIN_CHECKS.add('ios-direct-iossimulator-arm64-rebuild')
 REPO = os.environ.get('GITHUB_REPOSITORY', 'AdamEssenmacher/GoogleApisForiOSComponents')
 WORKFLOW = 'firebase-release.yml'
-VALIDATIONS = ['unit-tests', 'package-structure', 'smoke', 'surface', 'nullability',
-               'firestore-pipeline', 'firestore-aggregate', 'firestore-filters']
+FIREBASE_VALIDATIONS = ['unit-tests', 'package-structure', 'smoke', 'surface', 'nullability',
+                        'firestore-pipeline', 'firestore-aggregate', 'firestore-filters', 'macos-smoke']
+VALIDATIONS = list(FIREBASE_VALIDATIONS)
 
 
 def configure_channel(channel):
@@ -53,8 +54,7 @@ def configure_channel(channel):
     LABEL = 'Google Sign-In' if channel == 'signin' else 'Firebase'
     TAG_PREFIX = 'google-signin-v' if channel == 'signin' else 'firebase-v'
     VALIDATIONS = (['unit-tests', 'package-structure', 'consumers', 'combined'] if channel == 'signin' else
-                   ['unit-tests', 'package-structure', 'smoke', 'surface', 'nullability',
-                    'firestore-pipeline', 'firestore-aggregate', 'firestore-filters'])
+                   list(FIREBASE_VALIDATIONS))
 
 
 def validate_scope(packages):

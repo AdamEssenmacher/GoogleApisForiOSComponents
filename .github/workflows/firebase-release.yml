@@ -158,12 +158,19 @@ jobs:
             cp tests/E2E/Firebase.Foundation/artifacts/firebase-foundation-result.json "output/firebase-results/$name.json"
             cp tests/E2E/Firebase.Foundation/artifacts/firebase-foundation-sim.log "output/firebase-results/$name.log"
           }
+          macos_lane() {
+            name="$1"; shift
+            tools/e2e/run-firebase-foundation.sh --platform macos --package-dir output/firebase-candidate --configuration Debug "$@"
+            cp tests/E2E/Firebase.Foundation/artifacts/firebase-foundation-macos-result.json "output/firebase-results/$name.json"
+            cp tests/E2E/Firebase.Foundation/artifacts/firebase-foundation-macos.log "output/firebase-results/$name.log"
+          }
           lane smoke
           lane surface --binding-surface-target all
           lane nullability --enable-nullability-validation
           lane firestore-pipeline --runtime-drift-case cloudfirestore-pipeline-bridges
           lane firestore-aggregate --runtime-drift-case cloudfirestore-aggregate-query --firestore-emulator
           lane firestore-filters --runtime-drift-case cloudfirestore-query-filters --firestore-emulator
+          macos_lane macos-smoke
       - name: Collect validation evidence
         env:
           UNIT_TEST_OUTCOME: ${{ steps.unit-tests.outcome }}
