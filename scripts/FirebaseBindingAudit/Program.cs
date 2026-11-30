@@ -26,7 +26,13 @@ internal static class ProgramEntry
                 var bindingSurfaceTarget = parsedArguments.BindingSurfaceTarget ?? throw new InvalidOperationException("--binding-surface-target is required.");
                 var manifest = BindingSurfaceCoverageManifestLoader.Load(coverageManifestPath);
                 var platform = BindingSourcePlatform.FromId(parsedArguments.Platform ?? "ios");
-                var document = new BindingSurfaceCoverageBuilder(configuration, platform).Build(repoRoot, manifest, bindingSurfaceTarget);
+                var builder = new BindingSurfaceCoverageBuilder(configuration, platform);
+                var document = builder.Build(repoRoot, manifest, bindingSurfaceTarget);
+                if (builder.SkippedTargets.Count > 0)
+                {
+                    // Standard error, because the runner parses standard output for package ids.
+                    Console.Error.WriteLine($"Not covered on {platform.Id} (no {platform.RequiredTargetFramework} target): {string.Join(", ", builder.SkippedTargets)}");
+                }
                 BindingSurfaceCoverageValidator.ThrowIfInvalid(BindingSurfaceCoverageValidator.Validate(document));
                 await BindingSurfaceCoverageBuilder.WriteAsync(
                     document,

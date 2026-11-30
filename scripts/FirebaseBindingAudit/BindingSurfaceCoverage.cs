@@ -137,6 +137,9 @@ internal sealed class BindingSurfaceCoverageBuilder
     private readonly BindingSyntaxParser parser;
     private readonly BindingSourcePlatform platform;
 
+    /// <summary>Targets the last Build left out because their package does not build for the platform.</summary>
+    public IReadOnlyList<string> SkippedTargets { get; private set; } = [];
+
     public BindingSurfaceCoverageBuilder(AuditConfiguration auditConfiguration, BindingSourcePlatform? platform = null)
     {
         this.auditConfiguration = auditConfiguration;
@@ -151,7 +154,9 @@ internal sealed class BindingSurfaceCoverageBuilder
     {
         var manifestTargetsById = manifest.Targets.ToDictionary(static target => target.Id, StringComparer.OrdinalIgnoreCase);
         var selectedTargets = SelectTargets(manifest.Targets, selectedTarget);
+        var selectsAll = string.Equals(selectedTarget, "all", StringComparison.OrdinalIgnoreCase);
         var targetDocuments = new List<BindingSurfaceCoverageTargetDocument>();
+        var skippedTargets = new List<string>();
 
         foreach (var targetManifest in selectedTargets)
         {
@@ -165,12 +170,13 @@ internal sealed class BindingSurfaceCoverageBuilder
             if (!platform.IsTargetedBy(auditTarget.BaselineDirectoryPath(repoRoot)))
             {
                 // "all" means every package that exists on this platform; naming one that does not is a mistake.
-                if (selectedTargets.Count == 1)
+                if (!selectsAll)
                 {
                     throw new InvalidOperationException(
                         $"Coverage target '{targetManifest.Id}' does not build for {platform.RequiredTargetFramework}.");
                 }
 
+                skippedTargets.Add(targetManifest.Id);
                 continue;
             }
 
@@ -233,6 +239,14 @@ internal sealed class BindingSurfaceCoverageBuilder
                 targetManifest.SourceFiles,
                 requiredPackages.Values.OrderBy(static package => package.Id, StringComparer.Ordinal).ToList(),
                 surfaces));
+        }
+
+        SkippedTargets = skippedTargets;
+        if (targetDocuments.Count == 0)
+        {
+            // An empty inventory would let a coverage lane pass without exercising anything.
+            throw new InvalidOperationException(
+                $"No coverage target builds for {platform.RequiredTargetFramework}. Skipped: {string.Join(", ", skippedTargets)}.");
         }
 
         var selectedTargetIds = targetDocuments.Select(static target => target.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);

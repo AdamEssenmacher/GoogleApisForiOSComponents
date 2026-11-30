@@ -44,6 +44,8 @@ WORKFLOW = 'firebase-release.yml'
 FIREBASE_VALIDATIONS = ['unit-tests', 'package-structure', 'smoke', 'surface', 'nullability',
                         'firestore-pipeline', 'firestore-aggregate', 'firestore-filters', 'macos-smoke',
                         'macos-surface']
+# Lanes that must show binding surface coverage evidence, not just passing cases.
+SURFACE_VALIDATIONS = {'surface', 'macos-surface'}
 VALIDATIONS = list(FIREBASE_VALIDATIONS)
 
 
@@ -691,7 +693,7 @@ def collect_validation(args):
             if name == 'combined':
                 require(any(re.fullmatch(r'PASS classes=\d+ selectors=\d+(?: claims=auth_time(?:,amr(?: wrapper=wrapperIdentifier)?)?)? firebase12=FIRAuth,FIRAnalytics,FIRFirestore', c)
                             for c in result['Checks']), 'Missing combined Firebase 12 runtime evidence')
-        if name == 'surface':
+        if name in SURFACE_VALIDATIONS:
             coverage = result.get('BindingSurfaceCoverage') or {}
             require(coverage.get('Target') == 'all' and coverage.get('SurfaceCount', 0) > 0
                     and coverage.get('FailedCount') == 0

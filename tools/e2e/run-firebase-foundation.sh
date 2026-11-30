@@ -116,6 +116,10 @@ case "$platform" in
     project_dir="$(dirname "$mac_project_file")"
     log_file="$artifacts_dir/firebase-foundation-macos.log"
     result_file="$artifacts_dir/firebase-foundation-macos-result.json"
+    # Separate names keep the iOS lane's inventory available for diagnostics.
+    binding_surface_document="$artifacts_dir/binding-surface-coverage-macos.generated.json"
+    binding_surface_props="$artifacts_dir/binding-surface-coverage-macos.generated.props"
+    binding_surface_info="$artifacts_dir/binding-surface-coverage-macos.info"
     ;;
   *)
     echo "Unknown platform: $platform (expected ios or macos)." >&2

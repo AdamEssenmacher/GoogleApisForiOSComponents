@@ -754,6 +754,91 @@ public sealed class BindingSurfaceCoverageBuilderTests
         }
     }
 
+    [Fact]
+    public void Build_MacOSViewOfAllKeepsOnlyPackagesThatTargetMacOS()
+    {
+        var repoRoot = Path.Combine(Path.GetTempPath(), $"firebase-binding-surface-builder-{Guid.NewGuid():N}");
+
+        try
+        {
+            void WritePackage(string name, string targetFrameworks)
+            {
+                var directory = Path.Combine(repoRoot, "source", "Firebase", name);
+                Directory.CreateDirectory(directory);
+                File.WriteAllText(
+                    Path.Combine(directory, name + ".csproj"),
+                    $"<Project><PropertyGroup><TargetFrameworks>{targetFrameworks}</TargetFrameworks></PropertyGroup></Project>");
+                File.WriteAllText(
+                    Path.Combine(directory, "ApiDefinition.cs"),
+                    $$"""
+                    namespace Firebase.{{name}};
+
+                    [BaseType(typeof(NSObject), Name = "FIR{{name}}")]
+                    public interface {{name}}Client
+                    {
+                        [Export("run")]
+                        void Run();
+                    }
+                    """);
+            }
+
+            WritePackage("Auth", "net10.0-ios;net10.0-maccatalyst;net10.0-macos");
+            WritePackage("Storage", "net10.0-ios;net10.0-maccatalyst");
+
+            AuditTargetDefinition AuditTarget(string name) => new()
+            {
+                Id = name,
+                PackageId = "AdamE.Firebase.iOS." + name,
+                BaselineDirectory = Path.Combine("source", "Firebase", name),
+                BaselineFiles = ["ApiDefinition.cs"]
+            };
+            BindingSurfaceCoverageTargetManifest ManifestTarget(string name) => new()
+            {
+                Id = name,
+                PackageId = "AdamE.Firebase.iOS." + name,
+                CoverageCaseMethod = $"Verify{name}BindingSurfaceAsync",
+                SourceFiles = [Path.Combine("source", "Firebase", name, "ApiDefinition.cs")]
+            };
+            var configuration = new AuditConfiguration
+            {
+                ManualAttributes = ["Wrap"],
+                BindingAttributes = ["Export"],
+                Targets = [AuditTarget("Auth"), AuditTarget("Storage")]
+            };
+            BindingSurfaceCoverageManifest Manifest(params string[] names) => new()
+            {
+                Targets = names.Select(ManifestTarget).ToList(),
+                Waivers = names.Select(static name => new BindingSurfaceWaiver { Target = name, SurfaceId = name + ":waived" }).ToList()
+            };
+
+            var builder = new BindingSurfaceCoverageBuilder(configuration, BindingSourcePlatform.MacOS);
+            var document = builder.Build(repoRoot, Manifest("Auth", "Storage"), "all");
+
+            Assert.Equal(["Auth"], document.Targets.Select(static target => target.Id));
+            Assert.Equal(["Storage"], builder.SkippedTargets);
+            // Waivers follow the surviving targets, so a skipped package cannot leave a stale one behind.
+            Assert.Equal(["Auth"], document.Waivers.Select(static waiver => waiver.Target));
+
+            // The default view keeps both packages.
+            Assert.Equal(
+                ["Auth", "Storage"],
+                new BindingSurfaceCoverageBuilder(configuration).Build(repoRoot, Manifest("Auth", "Storage"), "all").Targets.Select(static target => target.Id));
+
+            // "all" that selects nothing must fail instead of producing an inventory that passes vacuously,
+            // even when the manifest holds a single package.
+            var exception = Assert.Throws<InvalidOperationException>(() => builder.Build(repoRoot, Manifest("Storage"), "all"));
+            Assert.Contains("No coverage target builds for net10.0-macos", exception.Message);
+            Assert.Contains("Storage", exception.Message);
+        }
+        finally
+        {
+            if (Directory.Exists(repoRoot))
+            {
+                Directory.Delete(repoRoot, recursive: true);
+            }
+        }
+    }
+
     private static AuditConfiguration CreateConfiguration(string[]? helperFiles = null) =>
         new()
         {

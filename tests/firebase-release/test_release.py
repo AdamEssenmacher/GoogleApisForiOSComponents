@@ -332,6 +332,22 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(result['relevant'], relevant)
                 self.assertEqual(result['eligible'], manual)
 
+    def test_every_surface_lane_needs_coverage_evidence(self):
+        coverage = {'Target': 'all', 'SurfaceCount': 2, 'ExercisedCount': 2, 'WaivedCount': 0, 'FailedCount': 0}
+        self.assertLessEqual(release.SURFACE_VALIDATIONS, set(release.VALIDATIONS))
+        for lane in sorted(release.SURFACE_VALIDATIONS):
+            # A host built without the generated inventory runs the smoke cases and still reports success.
+            for evidence in (None, dict(coverage, SurfaceCount=0, ExercisedCount=0)):
+                with self.subTest(lane=lane, evidence=evidence), tempfile.TemporaryDirectory() as tmp:
+                    folder = Path(tmp)
+                    for name in release.VALIDATIONS[2:]:
+                        release.write(folder / (name + '.json'), {
+                            'Success': True, 'FatalError': None, 'Cases': [{'Success': True}],
+                            'BindingSurfaceCoverage': evidence if name == lane else coverage})
+                    with patch.dict(os.environ, {'UNIT_TEST_OUTCOME': 'success', 'PACKAGE_INSPECTION_OUTCOME': 'success'}):
+                        with self.assertRaisesRegex(ValueError, 'Incomplete binding surface coverage'):
+                            release.collect_validation(types.SimpleNamespace(results_dir=folder))
+
     def test_validation_evidence_rejects_failure_skipped_and_incomplete_results(self):
         for fault in (None, 'unit', 'inspection', 'case', 'surface', 'missing'):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
