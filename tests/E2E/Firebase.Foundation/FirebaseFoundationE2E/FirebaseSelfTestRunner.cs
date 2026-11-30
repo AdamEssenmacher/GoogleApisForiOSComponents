@@ -175,7 +175,22 @@ public static class FirebaseSelfTestRunner
                 await ExecuteCaseAsync(result, status, "InstallationsSurface", async () =>
                 {
                     var installations = Installations.DefaultInstance ?? throw new InvalidOperationException("Firebase.Installations.Installations.DefaultInstance returned null.");
+#if __MACOS__
+                    string installationId;
+                    try
+                    {
+                        installationId = await GetInstallationIdAsync(installations);
+                    }
+                    catch (KeychainEntitlementException ex)
+                    {
+                        // Firebase stores the installation id in the data-protection keychain, which on macOS needs
+                        // a keychain access group entitlement. An ad-hoc signed host cannot hold one, so this lane
+                        // accepts that one native error: it still proves the call and its error cross the binding.
+                        return "No installation id: " + ex.Message;
+                    }
+#else
                     var installationId = await GetInstallationIdAsync(installations);
+#endif
                     result.InstallationsIdPreview = installationId.Length > 16
                         ? installationId[..8] + "..." + installationId[^8..]
                         : installationId;
@@ -295,7 +310,10 @@ public static class FirebaseSelfTestRunner
         {
             if (error is not null)
             {
-                tcs.TrySetException(new InvalidOperationException("Firebase Installations returned an error: " + error.LocalizedDescription));
+                var message = "Firebase Installations returned an error: " + error.LocalizedDescription;
+                tcs.TrySetException(IsMissingKeychainEntitlement(error)
+                    ? new KeychainEntitlementException(message)
+                    : new InvalidOperationException(message));
                 return;
             }
 
@@ -316,6 +334,25 @@ public static class FirebaseSelfTestRunner
 
         return await tcs.Task;
     }
+
+    // errSecMissingEntitlement, reported by Security.framework when the app has no keychain access group.
+    const int MissingKeychainEntitlementStatus = -34018;
+
+    static bool IsMissingKeychainEntitlement(NSError error)
+    {
+        for (NSError? current = error; current is not null; current = current.UserInfo?[NSError.UnderlyingErrorKey] as NSError)
+        {
+            if (current.Code == MissingKeychainEntitlementStatus
+                || current.LocalizedDescription.Contains($"({MissingKeychainEntitlementStatus})", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    sealed class KeychainEntitlementException(string message) : InvalidOperationException(message);
 
     static string GetResultFilePath()
     {
