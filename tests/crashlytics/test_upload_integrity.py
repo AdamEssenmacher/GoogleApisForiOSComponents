@@ -161,6 +161,31 @@ class UploadIntegrityTests(unittest.TestCase):
                 self.assertTrue(executed, log)
                 self.assertEqual(arguments, self.tool_arguments)
 
+    def test_macos_upload_follows_the_bundle_path_the_sdk_computed(self):
+        # The macOS SDK names the bundle after ApplicationTitle when one is set and reports it as AppBundleDir.
+        macos = self.APP + ('TargetFramework=net10.0-macos', 'AppBundleDir=bin/My App.app')
+        code, executed, log = self.exercise(properties=macos, dsym='bin/My App.app.dSYM')
+        self.assertEqual(0, code, log)
+        self.assertEqual(['-gsp', '<root>/bin/My App.app/Contents/Resources/GoogleService-Info.plist', '-p', 'mac',
+                          '<root>/bin/My App.app.dSYM'], self.tool_arguments)
+        # A dSYM under the assembly name is not this app's.
+        code, executed, log = self.exercise(properties=macos, dsym='bin/App.app.dSYM', continue_on_error=True)
+        self.assertFalse(executed, log)
+        self.assertIn('My App.app.dSYM', log)
+
+    def test_universal_macos_inner_builds_neither_upload_nor_complain(self):
+        # Each per-architecture inner build runs Build before the outer build has produced a dSYM.
+        inner = self.APP + ('TargetFramework=net10.0-macos', '_IsMultiRidBuild=true')
+        for continue_on_error in (True, False):
+            with self.subTest(continue_on_error=continue_on_error):
+                code, executed, log = self.exercise(properties=inner, continue_on_error=continue_on_error)
+                self.assertEqual(0, code, log)
+                self.assertFalse(executed, log)
+                self.assertNotIn('NoDSymUtil', log)
+        # The same property on an iOS build changes nothing.
+        code, executed, log = self.exercise(properties=self.APP + ('TargetFramework=net10.0-ios', '_IsMultiRidBuild=true'))
+        self.assertTrue(executed, log)
+
     def test_macos_build_without_dsym_skips_the_upload_and_says_why(self):
         macos = self.APP + ('TargetFramework=net10.0-macos',)
         # The default tolerates upload failures, so a missing dSYM is a warning that names the fix.

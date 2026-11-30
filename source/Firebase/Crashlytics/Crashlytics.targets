@@ -15,6 +15,9 @@
     <_FirebaseCrashlyticsUploadPlatform Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True'">mac</_FirebaseCrashlyticsUploadPlatform>
     <_FirebaseCrashlyticsAppResourcesFolder></_FirebaseCrashlyticsAppResourcesFolder>
     <_FirebaseCrashlyticsAppResourcesFolder Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True'">Contents/Resources/</_FirebaseCrashlyticsAppResourcesFolder>
+    <!-- A universal macOS build runs Build once per runtime identifier before the outer build merges the
+         app and produces its dSYM. Only the outer build has anything to upload. -->
+    <_FirebaseCrashlyticsIsMacOSInnerBuild Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True' AND '$(_IsMultiRidBuild)'=='true'">True</_FirebaseCrashlyticsIsMacOSInnerBuild>
 
     <_FirebaseCrashlyticsUploadSymbolsContinueOnError Condition="'$(FirebaseCrashlyticsUploadSymbolsContinueOnError)'=='True'">True</_FirebaseCrashlyticsUploadSymbolsContinueOnError>
     <_FirebaseCrashlyticsUploadSymbolsContinueOnError Condition="'$(FirebaseCrashlyticsUploadSymbolsContinueOnError)'!='True'">False</_FirebaseCrashlyticsUploadSymbolsContinueOnError>
@@ -57,13 +60,17 @@
   </Target>
 <!-- Target to upload dSYM symbols to Firebase when using Visual Studio for Mac -->
   <Target Name="_FirebaseCrashlyticsUploadDSymToFirebaseOnMac"
-    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True'"
+    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True' AND '$(_FirebaseCrashlyticsIsMacOSInnerBuild)'!='True'"
     DependsOnTargets="_FirebaseCrashlyticsVerifyUploadTool">
-    <!-- The .NET macOS SDK only runs dsymutil when NoDSymUtil is false or the build archives, so an
-         ordinary Release build of a macOS app has no dSYM to upload. Say so instead of running the tool
-         against a path that does not exist. -->
     <PropertyGroup>
-      <_FirebaseCrashlyticsDSymPath>$(MSBuildProjectDirectory)/$(DeviceSpecificOutputPath)$(AssemblyName).app.dSYM</_FirebaseCrashlyticsDSymPath>
+      <_FirebaseCrashlyticsAppBundle>$(MSBuildProjectDirectory)\$(DeviceSpecificOutputPath)$(AssemblyName).app</_FirebaseCrashlyticsAppBundle>
+      <!-- The macOS SDK names the bundle after ApplicationTitle when one is set, so take the path it
+           computed rather than assuming the assembly name. -->
+      <_FirebaseCrashlyticsAppBundle Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True' AND '$(AppBundleDir)'!=''">$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(AppBundleDir.TrimEnd('/'))'))</_FirebaseCrashlyticsAppBundle>
+      <_FirebaseCrashlyticsDSymPath>$(_FirebaseCrashlyticsAppBundle).dSYM</_FirebaseCrashlyticsDSymPath>
+      <!-- The .NET macOS SDK only runs dsymutil when NoDSymUtil is false or the build archives, so an
+           ordinary Release build of a macOS app has no dSYM to upload. Say so instead of running the
+           tool against a path that does not exist. -->
       <_FirebaseCrashlyticsMissingMacOSDSym Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True' AND !Exists('$(_FirebaseCrashlyticsDSymPath)')">True</_FirebaseCrashlyticsMissingMacOSDSym>
       <_FirebaseCrashlyticsMissingMacOSDSymText>Crashlytics symbols were not uploaded because no dSYM exists at $(_FirebaseCrashlyticsDSymPath). A macOS app build only produces one when NoDSymUtil is false or the build archives. Set NoDSymUtil to false for the configuration you ship, or set FirebaseCrashlyticsUploadSymbolsEnabled to false.</_FirebaseCrashlyticsMissingMacOSDSymText>
     </PropertyGroup>
@@ -75,7 +82,7 @@
     
     <Message Condition="'$(_FirebaseCrashlyticsMissingMacOSDSym)'!='True'" Text="Uploading dSYM to Firebase Console using Firebase $(_FirebaseScriptName) script located at $(_FirebaseCrashlyticsSDKBaseFolder)" />
     <!-- Upload symbols to Firebase -->
-    <Exec Condition="'$(_FirebaseCrashlyticsMissingMacOSDSym)'!='True'" Command="'$(_FirebaseCrashlyticsSDKBaseFolder)$(_FirebaseScriptName)' -gsp '$(MSBuildProjectDirectory)\$(DeviceSpecificOutputPath)$(AssemblyName).app\$(_FirebaseCrashlyticsAppResourcesFolder)GoogleService-Info.plist' -p $(_FirebaseCrashlyticsUploadPlatform) '$(MSBuildProjectDirectory)\$(DeviceSpecificOutputPath)$(AssemblyName).app.dSYM'"
+    <Exec Condition="'$(_FirebaseCrashlyticsMissingMacOSDSym)'!='True'" Command="'$(_FirebaseCrashlyticsSDKBaseFolder)$(_FirebaseScriptName)' -gsp '$(_FirebaseCrashlyticsAppBundle)\$(_FirebaseCrashlyticsAppResourcesFolder)GoogleService-Info.plist' -p $(_FirebaseCrashlyticsUploadPlatform) '$(_FirebaseCrashlyticsDSymPath)'"
       ContinueOnError="$(_FirebaseCrashlyticsUploadSymbolsContinueOnError)" />
   </Target>
   <!-- Target to upload dSYM symbols to Firebase when using Visual Studio for Windows -->
