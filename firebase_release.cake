@@ -275,8 +275,9 @@ FirebaseReleaseContext CreateFirebaseReleaseContext ()
 
 string InferFirebaseReleaseFromVersion ()
 {
+	// A fourth component is a binding revision of the same native SDK; pods only exist for the first three.
 	var versions = FIREBASE_RELEASE_ARTIFACT_KEYS
-		.Select (key => ARTIFACTS [key].NugetVersion)
+		.Select (key => string.Join (".", ARTIFACTS [key].NugetVersion.Split ('.').Take (3)))
 		.Distinct ()
 		.OrderBy (version => version)
 		.ToArray ();

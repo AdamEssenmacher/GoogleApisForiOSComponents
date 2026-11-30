@@ -15,6 +15,9 @@ These packages are intended for iOS and Mac Catalyst TFMs, for example:
 - `net10.0-ios`
 - `net10.0-maccatalyst`
 
+Some packages also provide `net10.0-macos`. Check the package's listed frameworks before adding
+`macos` to the condition below.
+
 When multi-targeting, condition the reference so it restores only for Apple targets:
 
 ```xml
