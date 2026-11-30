@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -107,11 +108,11 @@ internal sealed record BindingSourcePlatform(
     string Id,
     IReadOnlyList<string> PreprocessorSymbols,
     string? UnavailableAttribute,
-    string? RequiredTargetFramework)
+    string? TargetPlatform)
 {
     public static readonly BindingSourcePlatform Default = new("ios", [], null, null);
 
-    public static readonly BindingSourcePlatform MacOS = new("macos", ["__MACOS__", "MACOS"], "NoMac", "net10.0-macos");
+    public static readonly BindingSourcePlatform MacOS = new("macos", ["__MACOS__", "MACOS"], "NoMac", "macos");
 
     public static BindingSourcePlatform FromId(string id) => id.ToLowerInvariant() switch
     {
@@ -146,7 +147,7 @@ internal sealed record BindingSourcePlatform(
     /// </summary>
     public bool IsTargetedBy(string projectDirectory)
     {
-        if (RequiredTargetFramework is null)
+        if (TargetPlatform is null)
         {
             return true;
         }
@@ -165,10 +166,12 @@ internal sealed record BindingSourcePlatform(
         if (computed is not null)
         {
             throw new InvalidOperationException(
-                $"The target frameworks in '{projectDirectory}' include '{computed}', which is not a literal; cannot tell whether it builds for {RequiredTargetFramework}.");
+                $"The target frameworks in '{projectDirectory}' include '{computed}', which is not a literal; cannot tell whether it builds for {TargetPlatform}.");
         }
 
-        return frameworks.Contains(RequiredTargetFramework, StringComparer.OrdinalIgnoreCase);
+        // Any .NET version and any platform version count: net10.0-macos, net11.0-macos, net10.0-macos15.0.
+        var moniker = new Regex($@"^net\d+\.\d+-{Regex.Escape(TargetPlatform)}(\d+(\.\d+)*)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return frameworks.Any(framework => moniker.IsMatch(framework));
     }
 
     private bool IsUnavailable(MemberDeclarationSyntax member) =>

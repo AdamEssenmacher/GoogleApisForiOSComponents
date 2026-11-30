@@ -37,7 +37,7 @@ internal static class ProgramEntry
                 if (builder.SkippedTargets.Count > 0)
                 {
                     // Standard error, because the runner parses standard output for package ids.
-                    Console.Error.WriteLine($"Not covered on {platform.Id} (no {platform.RequiredTargetFramework} target): {string.Join(", ", builder.SkippedTargets)}");
+                    Console.Error.WriteLine($"Not covered on {platform.Id} (no {platform.TargetPlatform} target framework): {string.Join(", ", builder.SkippedTargets)}");
                 }
                 BindingSurfaceCoverageValidator.ThrowIfInvalid(BindingSurfaceCoverageValidator.Validate(document));
                 await BindingSurfaceCoverageBuilder.WriteAsync(

@@ -743,7 +743,7 @@ public sealed class BindingSurfaceCoverageBuilderTests
 
             var builder = new BindingSurfaceCoverageBuilder(CreateConfiguration(), BindingSourcePlatform.MacOS);
             var exception = Assert.Throws<InvalidOperationException>(() => builder.Build(repoRoot, CreateManifest(), "Auth"));
-            Assert.Contains("net10.0-macos", exception.Message);
+            Assert.Contains("does not build for macos", exception.Message);
         }
         finally
         {
@@ -827,7 +827,7 @@ public sealed class BindingSurfaceCoverageBuilderTests
             // "all" that selects nothing must fail instead of producing an inventory that passes vacuously,
             // even when the manifest holds a single package.
             var exception = Assert.Throws<InvalidOperationException>(() => builder.Build(repoRoot, Manifest("Storage"), "all"));
-            Assert.Contains("No coverage target builds for net10.0-macos", exception.Message);
+            Assert.Contains("No coverage target builds for macos", exception.Message);
             Assert.Contains("Storage", exception.Message);
         }
         finally
@@ -842,6 +842,10 @@ public sealed class BindingSurfaceCoverageBuilderTests
     [Theory]
     [InlineData("<TargetFramework>net10.0-macos</TargetFramework>", true)]
     [InlineData("<TargetFramework>net10.0-ios</TargetFramework>", false)]
+    [InlineData("<TargetFrameworks>net10.0-ios;net10.0-maccatalyst</TargetFrameworks>", false)]
+    [InlineData("<TargetFrameworks>net10.0-ios;net10.0-macos15.0</TargetFrameworks>", true)]
+    [InlineData("<TargetFrameworks>net11.0-ios;net11.0-macos</TargetFrameworks>", true)]
+    [InlineData("<TargetFrameworks>net10.0;netstandard2.0</TargetFrameworks>", false)]
     [InlineData("<TargetFrameworks>net10.0-ios; NET10.0-MACOS</TargetFrameworks>", true)]
     [InlineData("<TargetFrameworks xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\">net10.0-macos</TargetFrameworks>", true)]
     public void MacOSView_ReadsLiteralFrameworkLists(string frameworks, bool expected)

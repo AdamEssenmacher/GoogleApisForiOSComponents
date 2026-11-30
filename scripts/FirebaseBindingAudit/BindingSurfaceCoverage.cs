@@ -173,7 +173,7 @@ internal sealed class BindingSurfaceCoverageBuilder
                 if (!selectsAll)
                 {
                     throw new InvalidOperationException(
-                        $"Coverage target '{targetManifest.Id}' does not build for {platform.RequiredTargetFramework}.");
+                        $"Coverage target '{targetManifest.Id}' does not build for {platform.TargetPlatform}.");
                 }
 
                 skippedTargets.Add(targetManifest.Id);
@@ -246,7 +246,7 @@ internal sealed class BindingSurfaceCoverageBuilder
         {
             // An empty inventory would let a coverage lane pass without exercising anything.
             throw new InvalidOperationException(
-                $"No coverage target builds for {platform.RequiredTargetFramework}. Skipped: {string.Join(", ", skippedTargets)}.");
+                $"No coverage target builds for {platform.TargetPlatform}. Skipped: {string.Join(", ", skippedTargets)}.");
         }
 
         var selectedTargetIds = targetDocuments.Select(static target => target.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
