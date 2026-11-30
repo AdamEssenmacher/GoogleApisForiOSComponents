@@ -22,11 +22,12 @@ Supported target frameworks include:
 
 - `net10.0-ios`
 - `net10.0-maccatalyst`
+- `net10.0-macos`
 
 When multi-targeting, condition package references so they restore only for Apple targets:
 
 ```xml
-<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' Or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">
+<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' Or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst' Or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'macos'">
   <PackageReference Include="AdamE.Firebase.iOS.AppCheck" Version="x.y.z" />
 </ItemGroup>
 ```
@@ -44,6 +45,8 @@ Use the official Firebase Apple docs for setup and usage. In .NET, call the equi
 Most Firebase feature packages require `AdamE.Firebase.iOS.Core` and app startup should call `Firebase.Core.App.Configure()` before feature APIs are used. This is the .NET binding for native `FirebaseApp.configure()`.
 
 If you use a debug or custom provider factory, call `Firebase.AppCheck.AppCheck.SetAppCheckProviderFactory(...)` before `Firebase.Core.App.Configure()`.
+
+On macOS, `RecaptchaProvider` and `RecaptchaProviderFactory` are unavailable, as they are on Mac Catalyst. The debug, DeviceCheck and App Attest providers are available.
 
 ## Version Alignment
 

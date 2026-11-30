@@ -15,6 +15,9 @@
     <IsPackable>false</IsPackable>
     <!-- The harness reaches binding types by reflection, so nothing may be linked away. -->
     <LinkMode>None</LinkMode>
+    <!-- The static registrar is what shipped apps use. It also emits the Objective-C protocols the bindings
+         declare, which the dynamic registrar leaves unregistered and the surface probes then cannot find. -->
+    <Registrar>static</Registrar>
     <FirebasePackageVersion>12.19.3.1</FirebasePackageVersion>
     <GoogleAppMeasurementPackageVersion>12.19.3.1</GoogleAppMeasurementPackageVersion>
     <!-- Package references are version floors; restore picks up the packaging revision CI just built. -->

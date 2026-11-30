@@ -157,8 +157,9 @@ namespace Firebase.AppCheck {
 	[BaseType (typeof (NSObject), Name = "FIRDeviceCheckProviderFactory")]
 	interface DeviceCheckProviderFactory : AppCheckProviderFactory {
 	}
-	// Firebase 12.15 public reCAPTCHA APIs are unavailable on Mac Catalyst.
+	// Firebase 12.15 public reCAPTCHA APIs are unavailable on Mac Catalyst and macOS.
 	[NoMacCatalyst]
+	[NoMac]
 	[iOS (15, 0)]
 	[DisableDefaultCtor]
 	[BaseType (typeof (NSObject), Name = "FIRRecaptchaProvider")]
@@ -172,6 +173,7 @@ namespace Firebase.AppCheck {
 	}
 
 	[NoMacCatalyst]
+	[NoMac]
 	[iOS (15, 0)]
 	[DisableDefaultCtor]
 	[BaseType (typeof (NSObject), Name = "FIRRecaptchaProviderFactory")]
