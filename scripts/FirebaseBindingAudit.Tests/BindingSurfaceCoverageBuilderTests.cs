@@ -663,6 +663,230 @@ public sealed class BindingSurfaceCoverageBuilderTests
         }
     }
 
+    [Fact]
+    public void Build_MacOSViewDropsUnavailableDeclarationsAndHonorsPlatformSymbols()
+    {
+        var repoRoot = Path.Combine(Path.GetTempPath(), $"firebase-binding-surface-builder-{Guid.NewGuid():N}");
+
+        try
+        {
+            var sourceDirectory = Path.Combine(repoRoot, "source", "Firebase", "Auth");
+            Directory.CreateDirectory(sourceDirectory);
+            File.WriteAllText(
+                Path.Combine(sourceDirectory, "Auth.csproj"),
+                "<Project><PropertyGroup><TargetFrameworks>net10.0-ios;net10.0-macos</TargetFrameworks></PropertyGroup></Project>");
+            File.WriteAllText(
+                Path.Combine(sourceDirectory, "ApiDefinition.cs"),
+                """
+                namespace Firebase.Auth;
+
+                [BaseType(typeof(NSObject), Name = "FIRAuth")]
+                public interface Auth
+                {
+                    [Export("signOut")]
+                    void SignOut();
+
+                    [NoMac]
+                    [Export("presentFrom:")]
+                    void Present(NSObject controller);
+
+                #if !__MACOS__
+                    [Export("phoneOnly")]
+                    void PhoneOnly();
+                #endif
+                }
+
+                [NoMac]
+                [BaseType(typeof(NSObject), Name = "FIRPhoneAuthProvider")]
+                public interface PhoneAuthProvider
+                {
+                    [Export("verify")]
+                    void Verify();
+                }
+                """);
+
+            IReadOnlyList<string> Members(BindingSourcePlatform? platform) =>
+                new BindingSurfaceCoverageBuilder(CreateConfiguration(), platform)
+                    .Build(repoRoot, CreateManifest(), "Auth")
+                    .Targets.Single().Surfaces
+                    .Select(static surface => surface.MemberName)
+                    .OfType<string>()
+                    .Order(StringComparer.Ordinal)
+                    .ToList();
+
+            // The default view reads the source as written, exactly as before.
+            Assert.Equal(["PhoneOnly", "Present", "SignOut", "Verify"], Members(null));
+            Assert.Equal(["SignOut"], Members(BindingSourcePlatform.MacOS));
+        }
+        finally
+        {
+            if (Directory.Exists(repoRoot))
+            {
+                Directory.Delete(repoRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void Build_MacOSViewRejectsNamedPackageThatDoesNotTargetMacOS()
+    {
+        var repoRoot = Path.Combine(Path.GetTempPath(), $"firebase-binding-surface-builder-{Guid.NewGuid():N}");
+
+        try
+        {
+            var sourceDirectory = Path.Combine(repoRoot, "source", "Firebase", "Auth");
+            Directory.CreateDirectory(sourceDirectory);
+            File.WriteAllText(
+                Path.Combine(sourceDirectory, "Auth.csproj"),
+                "<Project><PropertyGroup><TargetFrameworks>net10.0-ios;net10.0-maccatalyst</TargetFrameworks></PropertyGroup></Project>");
+            File.WriteAllText(Path.Combine(sourceDirectory, "ApiDefinition.cs"), "namespace Firebase.Auth;");
+
+            var builder = new BindingSurfaceCoverageBuilder(CreateConfiguration(), BindingSourcePlatform.MacOS);
+            var exception = Assert.Throws<InvalidOperationException>(() => builder.Build(repoRoot, CreateManifest(), "Auth"));
+            Assert.Contains("does not build for macos", exception.Message);
+        }
+        finally
+        {
+            if (Directory.Exists(repoRoot))
+            {
+                Directory.Delete(repoRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void Build_MacOSViewOfAllKeepsOnlyPackagesThatTargetMacOS()
+    {
+        var repoRoot = Path.Combine(Path.GetTempPath(), $"firebase-binding-surface-builder-{Guid.NewGuid():N}");
+
+        try
+        {
+            void WritePackage(string name, string targetFrameworks)
+            {
+                var directory = Path.Combine(repoRoot, "source", "Firebase", name);
+                Directory.CreateDirectory(directory);
+                File.WriteAllText(
+                    Path.Combine(directory, name + ".csproj"),
+                    $"<Project><PropertyGroup><TargetFrameworks>{targetFrameworks}</TargetFrameworks></PropertyGroup></Project>");
+                File.WriteAllText(
+                    Path.Combine(directory, "ApiDefinition.cs"),
+                    $$"""
+                    namespace Firebase.{{name}};
+
+                    [BaseType(typeof(NSObject), Name = "FIR{{name}}")]
+                    public interface {{name}}Client
+                    {
+                        [Export("run")]
+                        void Run();
+                    }
+                    """);
+            }
+
+            WritePackage("Auth", "net10.0-ios;net10.0-maccatalyst;net10.0-macos");
+            WritePackage("Storage", "net10.0-ios;net10.0-maccatalyst");
+
+            AuditTargetDefinition AuditTarget(string name) => new()
+            {
+                Id = name,
+                PackageId = "AdamE.Firebase.iOS." + name,
+                BaselineDirectory = Path.Combine("source", "Firebase", name),
+                BaselineFiles = ["ApiDefinition.cs"]
+            };
+            BindingSurfaceCoverageTargetManifest ManifestTarget(string name) => new()
+            {
+                Id = name,
+                PackageId = "AdamE.Firebase.iOS." + name,
+                CoverageCaseMethod = $"Verify{name}BindingSurfaceAsync",
+                SourceFiles = [Path.Combine("source", "Firebase", name, "ApiDefinition.cs")]
+            };
+            var configuration = new AuditConfiguration
+            {
+                ManualAttributes = ["Wrap"],
+                BindingAttributes = ["Export"],
+                Targets = [AuditTarget("Auth"), AuditTarget("Storage")]
+            };
+            BindingSurfaceCoverageManifest Manifest(params string[] names) => new()
+            {
+                Targets = names.Select(ManifestTarget).ToList(),
+                Waivers = names.Select(static name => new BindingSurfaceWaiver { Target = name, SurfaceId = name + ":waived" }).ToList()
+            };
+
+            var builder = new BindingSurfaceCoverageBuilder(configuration, BindingSourcePlatform.MacOS);
+            var document = builder.Build(repoRoot, Manifest("Auth", "Storage"), "all");
+
+            Assert.Equal(["Auth"], document.Targets.Select(static target => target.Id));
+            Assert.Equal(["Storage"], builder.SkippedTargets);
+            // Waivers follow the surviving targets, so a skipped package cannot leave a stale one behind.
+            Assert.Equal(["Auth"], document.Waivers.Select(static waiver => waiver.Target));
+
+            // The default view keeps both packages.
+            Assert.Equal(
+                ["Auth", "Storage"],
+                new BindingSurfaceCoverageBuilder(configuration).Build(repoRoot, Manifest("Auth", "Storage"), "all").Targets.Select(static target => target.Id));
+
+            // "all" that selects nothing must fail instead of producing an inventory that passes vacuously,
+            // even when the manifest holds a single package.
+            var exception = Assert.Throws<InvalidOperationException>(() => builder.Build(repoRoot, Manifest("Storage"), "all"));
+            Assert.Contains("No coverage target builds for macos", exception.Message);
+            Assert.Contains("Storage", exception.Message);
+        }
+        finally
+        {
+            if (Directory.Exists(repoRoot))
+            {
+                Directory.Delete(repoRoot, recursive: true);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("<TargetFramework>net10.0-macos</TargetFramework>", true)]
+    [InlineData("<TargetFramework>net10.0-ios</TargetFramework>", false)]
+    [InlineData("<TargetFrameworks>net10.0-ios;net10.0-maccatalyst</TargetFrameworks>", false)]
+    [InlineData("<TargetFrameworks>net10.0-ios;net10.0-macos15.0</TargetFrameworks>", true)]
+    [InlineData("<TargetFrameworks>net11.0-ios;net11.0-macos</TargetFrameworks>", true)]
+    [InlineData("<TargetFrameworks>net10.0;netstandard2.0</TargetFrameworks>", false)]
+    [InlineData("<TargetFrameworks>net10.0-ios; NET10.0-MACOS</TargetFrameworks>", true)]
+    [InlineData("<TargetFrameworks xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\">net10.0-macos</TargetFrameworks>", true)]
+    public void MacOSView_ReadsLiteralFrameworkLists(string frameworks, bool expected)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"firebase-binding-platform-{Guid.NewGuid():N}");
+
+        try
+        {
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, "Package.csproj"), $"<Project><PropertyGroup>{frameworks}</PropertyGroup></Project>");
+
+            Assert.Equal(expected, BindingSourcePlatform.MacOS.IsTargetedBy(directory));
+            Assert.True(BindingSourcePlatform.Default.IsTargetedBy(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("<TargetFrameworks>net10.0-ios;$(MacTargetFramework)</TargetFrameworks>", "not a literal")]
+    [InlineData("<AssemblyName>Package</AssemblyName>", "No project with a target framework list")]
+    public void MacOSView_RefusesToGuessFromUnreadableFrameworkLists(string properties, string expectedMessage)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"firebase-binding-platform-{Guid.NewGuid():N}");
+
+        try
+        {
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, "Package.csproj"), $"<Project><PropertyGroup>{properties}</PropertyGroup></Project>");
+
+            var exception = Assert.Throws<InvalidOperationException>(() => BindingSourcePlatform.MacOS.IsTargetedBy(directory));
+            Assert.Contains(expectedMessage, exception.Message);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static AuditConfiguration CreateConfiguration(string[]? helperFiles = null) =>
         new()
         {

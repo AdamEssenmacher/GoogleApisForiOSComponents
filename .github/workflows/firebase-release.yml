@@ -171,6 +171,7 @@ jobs:
           lane firestore-aggregate --runtime-drift-case cloudfirestore-aggregate-query --firestore-emulator
           lane firestore-filters --runtime-drift-case cloudfirestore-query-filters --firestore-emulator
           macos_lane macos-smoke
+          macos_lane macos-surface --binding-surface-target all
       - name: Collect validation evidence
         env:
           UNIT_TEST_OUTCOME: ${{ steps.unit-tests.outcome }}

@@ -19,7 +19,19 @@
     <GoogleAppMeasurementPackageVersion>12.19.3.1</GoogleAppMeasurementPackageVersion>
     <!-- Package references are version floors; restore picks up the packaging revision CI just built. -->
     <NoWarn>$(NoWarn);NU1603</NoWarn>
+    <BindingSurfaceCoverageTarget></BindingSurfaceCoverageTarget>
+    <BindingSurfaceCoveragePropsPath></BindingSurfaceCoveragePropsPath>
   </PropertyGroup>
+
+  <!-- Written by the runner for binding surface coverage: compile symbols, extra packages and the inventory. -->
+  <Import Project="$(BindingSurfaceCoveragePropsPath)" Condition="'$(BindingSurfaceCoveragePropsPath)' != '' and Exists('$(BindingSurfaceCoveragePropsPath)')" />
+
+  <ItemGroup Condition="'$(BindingSurfaceCoverageTarget)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BindingSurfaceCoverageTarget</_Parameter1>
+      <_Parameter2>$(BindingSurfaceCoverageTarget)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Everything except the UIKit host files is platform-neutral test logic. -->
