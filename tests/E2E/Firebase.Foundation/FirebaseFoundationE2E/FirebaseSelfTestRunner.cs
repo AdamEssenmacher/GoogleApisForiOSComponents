@@ -15,7 +15,8 @@ public static class FirebaseSelfTestRunner
     const string ResultFileName = "firebase-foundation-e2e-result.json";
     static readonly TimeSpan InstallationsTimeout = TimeSpan.FromSeconds(45);
 
-    public static async Task RunAsync(StatusViewController statusViewController)
+    /// <summary>Runs the configured lane and returns whether every case passed.</summary>
+    public static async Task<bool> RunAsync(IStatusSink status)
     {
         var result = new FirebaseE2ERunResult
         {
@@ -23,13 +24,13 @@ public static class FirebaseSelfTestRunner
             StartedAtUtc = DateTimeOffset.UtcNow,
         };
 
-        await statusViewController.AppendLineAsync($"Bundle id: {result.BundleId}");
-        await statusViewController.AppendLineAsync("Running Firebase binding smoke tests...");
+        await status.AppendLineAsync($"Bundle id: {result.BundleId}");
+        await status.AppendLineAsync("Running Firebase binding smoke tests...");
 #if ENABLE_NULLABILITY_VALIDATION
-        await statusViewController.AppendLineAsync("Firebase nullability validation mode enabled.");
+        await status.AppendLineAsync("Firebase nullability validation mode enabled.");
 #endif
 #if ENABLE_BINDING_SURFACE_COVERAGE
-        await statusViewController.AppendLineAsync("Firebase binding surface coverage mode enabled.");
+        await status.AppendLineAsync("Firebase binding surface coverage mode enabled.");
 #endif
         var runtimeDriftCases = FirebaseRuntimeDriftCases.GetConfiguredCases();
         if (runtimeDriftCases.Count > 0)
@@ -38,12 +39,12 @@ public static class FirebaseSelfTestRunner
             var caseDisplay = string.Equals(configuredCaseId, "all", StringComparison.OrdinalIgnoreCase)
                 ? $"all ({runtimeDriftCases.Count} cases)"
                 : runtimeDriftCases[0].Id;
-            await statusViewController.AppendLineAsync($"Runtime drift case mode enabled: {caseDisplay}");
+            await status.AppendLineAsync($"Runtime drift case mode enabled: {caseDisplay}");
         }
 
         try
         {
-            await ExecuteCaseAsync(result, statusViewController, "ConfigureApp", async () =>
+            await ExecuteCaseAsync(result, status, "ConfigureApp", async () =>
             {
                 EnsureBundleId();
 #if ENABLE_FIRESTORE_EMULATOR
@@ -86,7 +87,7 @@ public static class FirebaseSelfTestRunner
             });
 
 #if ENABLE_FIRESTORE_EMULATOR
-            await ExecuteCaseAsync(result, statusViewController, "ConnectFirestoreEmulator", async () =>
+            await ExecuteCaseAsync(result, status, "ConnectFirestoreEmulator", async () =>
             {
                 var emulatorHost = Environment.GetEnvironmentVariable("E2E_FIRESTORE_EMULATOR_HOST");
                 if (string.IsNullOrWhiteSpace(emulatorHost)
@@ -118,20 +119,20 @@ public static class FirebaseSelfTestRunner
             {
                 foreach (var runtimeDriftCase in runtimeDriftCases)
                 {
-                    await ExecuteCaseAsync(result, statusViewController, $"RuntimeDrift:{runtimeDriftCase.Id}", () =>
+                    await ExecuteCaseAsync(result, status, $"RuntimeDrift:{runtimeDriftCase.Id}", () =>
                         FirebaseRuntimeDriftCases.ExecuteConfiguredCaseAsync(runtimeDriftCase));
                 }
             }
 #if ENABLE_BINDING_SURFACE_COVERAGE
             else if (!string.IsNullOrWhiteSpace(FirebaseBindingSurfaceCoverage.GetConfiguredTarget()))
             {
-                await ExecuteCaseAsync(result, statusViewController, "BindingSurfaceCoverage", () =>
+                await ExecuteCaseAsync(result, status, "BindingSurfaceCoverage", () =>
                     FirebaseBindingSurfaceCoverage.VerifyConfiguredAsync(result));
             }
 #endif
             else
             {
-                await ExecuteCaseAsync(result, statusViewController, "CoreSurface", async () =>
+                await ExecuteCaseAsync(result, status, "CoreSurface", async () =>
                 {
                     var defaultApp = App.DefaultInstance ?? throw new InvalidOperationException("Firebase.Core.App.DefaultInstance returned null.");
                     var firebaseVersion = App.FirebaseVersion;
@@ -146,32 +147,32 @@ public static class FirebaseSelfTestRunner
                 });
 
 #if ENABLE_NULLABILITY_VALIDATION
-                await ExecuteCaseAsync(result, statusViewController, "CoreNullabilitySurface", () =>
+                await ExecuteCaseAsync(result, status, "CoreNullabilitySurface", () =>
                     FirebaseNullabilityValidation.VerifyCoreNullabilityAsync());
 
-                await ExecuteCaseAsync(result, statusViewController, "AnalyticsNullabilitySurface", () =>
+                await ExecuteCaseAsync(result, status, "AnalyticsNullabilitySurface", () =>
                     FirebaseNullabilityValidation.VerifyAnalyticsNullabilityAsync());
 
-                await ExecuteCaseAsync(result, statusViewController, "AppCheckNullabilitySurface", () =>
+                await ExecuteCaseAsync(result, status, "AppCheckNullabilitySurface", () =>
                     FirebaseNullabilityValidation.VerifyAppCheckNullabilityAsync());
 
-                await ExecuteCaseAsync(result, statusViewController, "CloudMessagingNullabilitySurface", () =>
+                await ExecuteCaseAsync(result, status, "CloudMessagingNullabilitySurface", () =>
                     FirebaseNullabilityValidation.VerifyCloudMessagingNullabilityAsync());
 
-                await ExecuteCaseAsync(result, statusViewController, "CloudFirestoreNullabilitySurface", () =>
+                await ExecuteCaseAsync(result, status, "CloudFirestoreNullabilitySurface", () =>
                     FirebaseNullabilityValidation.VerifyCloudFirestoreNullabilityAsync());
 
-                await ExecuteCaseAsync(result, statusViewController, "CrashlyticsNullabilitySurface", () =>
+                await ExecuteCaseAsync(result, status, "CrashlyticsNullabilitySurface", () =>
                     FirebaseNullabilityValidation.VerifyCrashlyticsNullabilityAsync());
 
-                await ExecuteCaseAsync(result, statusViewController, "DatabaseNullabilitySurface", () =>
+                await ExecuteCaseAsync(result, status, "DatabaseNullabilitySurface", () =>
                     FirebaseNullabilityValidation.VerifyDatabaseNullabilityAsync());
 
-                await ExecuteCaseAsync(result, statusViewController, "PerformanceNullabilitySurface", () =>
+                await ExecuteCaseAsync(result, status, "PerformanceNullabilitySurface", () =>
                     FirebaseNullabilityValidation.VerifyPerformanceNullabilityAsync());
 #endif
 
-                await ExecuteCaseAsync(result, statusViewController, "InstallationsSurface", async () =>
+                await ExecuteCaseAsync(result, status, "InstallationsSurface", async () =>
                 {
                     var installations = Installations.DefaultInstance ?? throw new InvalidOperationException("Firebase.Installations.Installations.DefaultInstance returned null.");
                     var installationId = await GetInstallationIdAsync(installations);
@@ -181,7 +182,7 @@ public static class FirebaseSelfTestRunner
                     return $"Installation id: {result.InstallationsIdPreview}.";
                 });
 
-                await ExecuteCaseAsync(result, statusViewController, "AnalyticsSurface", async () =>
+                await ExecuteCaseAsync(result, status, "AnalyticsSurface", async () =>
                 {
                     Analytics.SetAnalyticsCollectionEnabled(true);
                     Analytics.SetConsent(new Dictionary<ConsentType, ConsentStatus>
@@ -205,7 +206,7 @@ public static class FirebaseSelfTestRunner
         {
             result.FatalError = ex.ToString();
             E2ELogger.WriteLine($"Unhandled E2E failure: {ex}");
-            await statusViewController.AppendLineAsync("Unhandled failure: " + ex.Message);
+            await status.AppendLineAsync("Unhandled failure: " + ex.Message);
         }
 
         result.CompletedAtUtc = DateTimeOffset.UtcNow;
@@ -217,21 +218,22 @@ public static class FirebaseSelfTestRunner
         Directory.CreateDirectory(Path.GetDirectoryName(resultFilePath)!);
         File.WriteAllText(resultFilePath, indentedJson);
 
-        await statusViewController.AppendLineAsync(result.Success ? "All Firebase E2E checks passed." : "Firebase E2E checks failed.");
-        await statusViewController.AppendLineAsync("Result file: " + resultFilePath);
+        await status.AppendLineAsync(result.Success ? "All Firebase E2E checks passed." : "Firebase E2E checks failed.");
+        await status.AppendLineAsync("Result file: " + resultFilePath);
 
         E2ELogger.WriteLine("E2E_RESULT:" + compactJson);
         E2ELogger.WriteLine("E2E_STATUS:" + (result.Success ? "PASS" : "FAIL"));
+        return result.Success;
     }
 
     static async Task ExecuteCaseAsync(
         FirebaseE2ERunResult result,
-        StatusViewController statusViewController,
+        IStatusSink status,
         string name,
         Func<Task<string>> testCase)
     {
-        await statusViewController.AppendLineAsync(string.Empty);
-        await statusViewController.AppendLineAsync("Running " + name + "...");
+        await status.AppendLineAsync(string.Empty);
+        await status.AppendLineAsync("Running " + name + "...");
 
         var caseResult = new FirebaseE2ETestCaseResult
         {
@@ -245,7 +247,7 @@ public static class FirebaseSelfTestRunner
             caseResult.Detail = await testCase();
             caseResult.Success = true;
             caseResult.Message = "OK";
-            await statusViewController.AppendLineAsync("PASS " + name + ": " + caseResult.Detail);
+            await status.AppendLineAsync("PASS " + name + ": " + caseResult.Detail);
         }
         catch (Exception ex)
         {
@@ -253,7 +255,7 @@ public static class FirebaseSelfTestRunner
             caseResult.Message = ex.Message;
             caseResult.ExceptionType = ex.GetType().FullName;
             caseResult.Detail = ex.ToString();
-            await statusViewController.AppendLineAsync("FAIL " + name + ": " + ex.Message);
+            await status.AppendLineAsync("FAIL " + name + ": " + ex.Message);
         }
         finally
         {
@@ -317,6 +319,13 @@ public static class FirebaseSelfTestRunner
 
     static string GetResultFilePath()
     {
+        // A desktop host has no per-app container, so its runner names the file explicitly.
+        var requestedPath = Environment.GetEnvironmentVariable("E2E_RESULT_FILE");
+        if (!string.IsNullOrWhiteSpace(requestedPath))
+        {
+            return requestedPath;
+        }
+
         var cacheDirectory = NSSearchPath.GetDirectories(NSSearchPathDirectory.CachesDirectory, NSSearchPathDomain.User).FirstOrDefault();
         if (string.IsNullOrWhiteSpace(cacheDirectory))
         {

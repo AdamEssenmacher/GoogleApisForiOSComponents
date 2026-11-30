@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Native macOS host for the Firebase E2E harness. It shares the test logic of the iOS app in
+       ../FirebaseFoundationE2E and runs headless: no window, results on stdout and in a result file. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-macos</TargetFramework>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">osx-arm64</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>true</ImplicitUsings>
+    <SupportedOSPlatformVersion>14.0</SupportedOSPlatformVersion>
+    <RootNamespace>FirebaseFoundationE2E</RootNamespace>
+    <AssemblyName>FirebaseFoundationE2E</AssemblyName>
+    <ApplicationId>com.googleapisforioscomponents.tests.firebase.e2e</ApplicationId>
+    <Configurations>Debug;Release</Configurations>
+    <IsPackable>false</IsPackable>
+    <!-- The harness reaches binding types by reflection, so nothing may be linked away. -->
+    <LinkMode>None</LinkMode>
+    <FirebasePackageVersion>12.19.3.1</FirebasePackageVersion>
+    <!-- Package references are version floors; restore picks up the packaging revision CI just built. -->
+    <NoWarn>$(NoWarn);NU1603</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Everything except the UIKit host files is platform-neutral test logic. -->
+    <Compile Include="../FirebaseFoundationE2E/*.cs"
+             Exclude="../FirebaseFoundationE2E/Main.cs;../FirebaseFoundationE2E/AppDelegate.cs;../FirebaseFoundationE2E/SceneDelegate.cs;../FirebaseFoundationE2E/StatusViewController.cs"
+             LinkBase="Shared" />
+    <BundleResource Include="../FirebaseFoundationE2E/GoogleService-Info.plist" LogicalName="GoogleService-Info.plist"
+                    Condition="Exists('../FirebaseFoundationE2E/GoogleService-Info.plist')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AdamE.Firebase.iOS.Analytics" Version="$(FirebasePackageVersion)" />
+    <PackageReference Include="AdamE.Firebase.iOS.Core" Version="$(FirebasePackageVersion)" />
+    <PackageReference Include="AdamE.Firebase.iOS.Installations" Version="$(FirebasePackageVersion)" />
+    <PackageReference Include="AdamE.Google.iOS.GoogleAppMeasurement" Version="$(FirebasePackageVersion)" />
+  </ItemGroup>
+</Project>

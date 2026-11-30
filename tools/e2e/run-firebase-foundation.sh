@@ -3,7 +3,12 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: tools/e2e/run-firebase-foundation.sh [--package-dir output] [--configuration Release] [--enable-nullability-validation] [--runtime-drift-case <id|all>] [--binding-surface-target <target|all>] [--firestore-emulator]
+Usage: tools/e2e/run-firebase-foundation.sh [--platform ios|macos] [--allow-xcode-mismatch] [--package-dir output] [--configuration Release] [--enable-nullability-validation] [--runtime-drift-case <id|all>] [--binding-surface-target <target|all>] [--firestore-emulator]
+
+--platform macos builds the native macOS host and runs it directly on this Mac, with no
+simulator. It currently supports the default smoke lane only.
+--allow-xcode-mismatch skips the .NET SDK's Xcode version check for a local run. Results from
+such a run are provisional; release validation never passes it.
 
 --firestore-emulator starts a disposable local Firestore for cloudfirestore-aggregate-query
 or cloudfirestore-query-filters. Requires firebase-tools and Java 21 or newer.
@@ -15,6 +20,9 @@ project_dir="$repo_root/tests/E2E/Firebase.Foundation/FirebaseFoundationE2E"
 project_file="$project_dir/FirebaseFoundationE2E.csproj"
 bundle_id="com.googleapisforioscomponents.tests.firebase.e2e"
 configuration="Release"
+platform="ios"
+allow_xcode_mismatch="false"
+mac_project_file="$repo_root/tests/E2E/Firebase.Foundation/FirebaseFoundationE2E.Mac/FirebaseFoundationE2E.Mac.csproj"
 original_args=("$@")
 firestore_emulator="false"
 enable_nullability_validation="false"
@@ -47,6 +55,14 @@ while [[ $# -gt 0 ]]; do
     --configuration)
       configuration="$2"
       shift 2
+      ;;
+    --platform)
+      platform="$2"
+      shift 2
+      ;;
+    --allow-xcode-mismatch)
+      allow_xcode_mismatch="true"
+      shift
       ;;
     --enable-nullability-validation)
       enable_nullability_validation="true"
@@ -88,6 +104,24 @@ if [[ "$firestore_emulator" == "true" ]]; then
   esac
 fi
 
+case "$platform" in
+  ios) ;;
+  macos)
+    if [[ "$firestore_emulator" == "true" || "$enable_nullability_validation" == "true" || -n "$runtime_drift_case" || -n "$binding_surface_target" ]]; then
+      echo "--platform macos supports only the default smoke lane." >&2
+      exit 1
+    fi
+    project_file="$mac_project_file"
+    project_dir="$(dirname "$mac_project_file")"
+    log_file="$artifacts_dir/firebase-foundation-macos.log"
+    result_file="$artifacts_dir/firebase-foundation-macos-result.json"
+    ;;
+  *)
+    echo "Unknown platform: $platform (expected ios or macos)." >&2
+    exit 1
+    ;;
+esac
+
 if [[ "$package_dir" != /* ]]; then
   package_dir="$repo_root/$package_dir"
 fi
@@ -122,6 +156,9 @@ required_packages=(
 
 msbuild_args=()
 restore_args=()
+if [[ "$allow_xcode_mismatch" == "true" ]]; then
+  msbuild_args+=("-p:ValidateXcodeVersion=false")
+fi
 if [[ "$firestore_emulator" == "true" ]]; then
   msbuild_args+=("-p:EnableFirestoreEmulator=true")
 fi
@@ -354,7 +391,8 @@ else
 EOF
 fi
 
-config_file="$project_dir/GoogleService-Info.plist"
+# Both hosts bundle the config file that lives beside the iOS app.
+config_file="$repo_root/tests/E2E/Firebase.Foundation/FirebaseFoundationE2E/GoogleService-Info.plist"
 if [[ "$firestore_emulator" != "true" && ! -f "$config_file" ]]; then
   echo "Missing Firebase config file: $config_file" >&2
   exit 1
@@ -423,6 +461,67 @@ fi
 
 echo "Restoring FirebaseFoundationE2E from $package_dir"
 dotnet restore "$project_file" --configfile "$restore_config" --packages "$packages_cache_dir" "${restore_args[@]}" "${msbuild_args[@]}"
+
+report_result() {
+  local success
+  success="$(/usr/bin/plutil -extract Success raw -o - "$result_file" 2>/dev/null || true)"
+
+  echo "E2E result file: $result_file"
+  cat "$result_file"
+  echo
+  if [[ "$success" == "true" ]]; then
+    echo "Firebase foundation E2E passed."
+    return 0
+  fi
+
+  echo "Firebase foundation E2E failed." >&2
+  return 1
+}
+
+if [[ "$platform" == "macos" ]]; then
+  mac_rid="${E2E_MACOS_RUNTIME_IDENTIFIER:-osx-arm64}"
+
+  echo "Cleaning FirebaseFoundationE2E for macOS ($mac_rid)"
+  dotnet clean "$project_file" --configuration "$configuration" -p:RuntimeIdentifier="$mac_rid" "${msbuild_args[@]}"
+
+  echo "Building FirebaseFoundationE2E for macOS ($mac_rid)"
+  dotnet build "$project_file" --configuration "$configuration" --no-restore -p:RuntimeIdentifier="$mac_rid" "${msbuild_args[@]}"
+
+  app_path="$(find "$project_dir/bin" -path "*$configuration/net10.0-macos/$mac_rid/FirebaseFoundationE2E.app" -print -quit)"
+  if [[ ! -d "$app_path" ]]; then
+    echo "Built app not found under $project_dir/bin" >&2
+    exit 1
+  fi
+
+  timeout_seconds="${E2E_TIMEOUT_SECONDS:-90}"
+  rm -f "$result_file"
+  echo "Launching $app_path (up to $timeout_seconds seconds)"
+  E2E_RESULT_FILE="$result_file" "$app_path/Contents/MacOS/FirebaseFoundationE2E" > "$log_file" 2>&1 &
+  app_pid="$!"
+
+  elapsed=0
+  while kill -0 "$app_pid" >/dev/null 2>&1; do
+    if (( elapsed >= timeout_seconds )); then
+      kill "$app_pid" >/dev/null 2>&1 || true
+      cat "$log_file"
+      echo "Timed out waiting for the macOS E2E host to exit." >&2
+      exit 1
+    fi
+    sleep 1
+    elapsed=$((elapsed + 1))
+  done
+
+  app_exit=0
+  wait "$app_pid" || app_exit="$?"
+  cat "$log_file"
+  if [[ ! -f "$result_file" ]]; then
+    echo "The macOS E2E host exited with code $app_exit without writing a result file." >&2
+    exit 1
+  fi
+
+  report_result
+  exit "$?"
+fi
 
 echo "Cleaning FirebaseFoundationE2E for iOS simulator"
 dotnet clean "$project_file" \
@@ -501,21 +600,10 @@ done
 
 cp "$container_result_file" "$result_file"
 
-success="$(
-  /usr/bin/plutil -extract Success raw -o - "$result_file" 2>/dev/null || true
-)"
-
-echo "E2E result file: $result_file"
-cat "$result_file"
-
-if [[ "$success" == "true" ]]; then
-  echo
-  echo "Firebase foundation E2E passed."
+if report_result; then
   xcrun simctl terminate "$simulator_udid" "$bundle_id" >/dev/null 2>&1 || true
   exit 0
 fi
 
-echo
-echo "Firebase foundation E2E failed." >&2
 xcrun simctl terminate "$simulator_udid" "$bundle_id" >/dev/null 2>&1 || true
 exit 1
