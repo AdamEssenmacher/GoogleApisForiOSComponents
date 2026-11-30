@@ -20,6 +20,8 @@ def targets_property(name):
         raise AssertionError('Crashlytics.targets is missing ' + name)
     return value.strip()
 SHIMS = r'''
+<!-- Stands in for Xamarin.Build.Download, which these fixtures do not import: the cache is seeded directly. -->
+<Target Name="_XamarinBuildDownload" />
 <UsingTask TaskName="Exec" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll" Override="true">
 <ParameterGroup><Command ParameterType="System.String" Required="true"/><SessionId ParameterType="System.String"/></ParameterGroup>
 <Task><Using Namespace="System"/><Using Namespace="System.IO"/><Using Namespace="System.Diagnostics"/>
