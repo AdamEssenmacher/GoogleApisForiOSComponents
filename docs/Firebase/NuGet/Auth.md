@@ -22,11 +22,12 @@ Supported target frameworks include:
 
 - `net10.0-ios`
 - `net10.0-maccatalyst`
+- `net10.0-macos`
 
 When multi-targeting, condition package references so they restore only for Apple targets:
 
 ```xml
-<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' Or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">
+<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' Or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst' Or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'macos'">
   <PackageReference Include="AdamE.Firebase.iOS.Auth" Version="x.y.z" />
 </ItemGroup>
 ```
@@ -44,6 +45,15 @@ Use the official Firebase Apple docs for setup and usage. In .NET, call the equi
 Most Firebase feature packages require `AdamE.Firebase.iOS.Core` and app startup should call `Firebase.Core.App.Configure()` before feature APIs are used. This is the .NET binding for native `FirebaseApp.configure()`.
 
 App delegate callback helpers are exposed on `Firebase.Auth.Auth.DefaultInstance`, including `CanHandleUrl(url)`, `CanHandleNotification(userInfo)`, and `SetApnsToken(...)`. For phone-auth test flows, set `Auth.DefaultInstance.Settings.AppVerificationDisabledForTesting` before verification calls.
+
+On macOS the native SDK leaves out the parts of Auth that depend on UIKit or on push notifications, and the binding marks them unavailable there:
+
+- `AuthUIDelegate` and every member that takes one: provider sign-in, link and reauthenticate with a `FederatedAuthProvider`, and `FederatedAuthProvider.Completion`.
+- `PhoneAuthProvider`, phone number verification and `User.UpdatePhoneNumberCredential`.
+- `Auth.ApnsToken`, `SetApnsToken`, `CanHandleNotification` and `CanHandleUrl`.
+- `Auth.InitializeRecaptchaConfig`.
+
+Email and password, anonymous, custom token and credential-based sign-in are available. Auth keeps the signed-in user in the keychain. If sign-in state does not persist in a macOS app, check that the app is signed with a keychain access group (the Keychain Sharing capability).
 
 ## Version Alignment
 

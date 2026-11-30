@@ -116,6 +116,9 @@ void SetArtifactsDependencies ()
 	FIREBASE_STORAGE_ARTIFACT.MacOSMinimumSupportedVersion             = macOSMinimumSupportedVersion;
 	FIREBASE_CLOUD_FUNCTIONS_ARTIFACT.MacOSMinimumSupportedVersion     = macOSMinimumSupportedVersion;
 	FIREBASE_CRASHLYTICS_ARTIFACT.MacOSMinimumSupportedVersion         = macOSMinimumSupportedVersion;
+	FIREBASE_AUTH_ARTIFACT.MacOSMinimumSupportedVersion                = macOSMinimumSupportedVersion;
+	FIREBASE_APP_CHECK_ARTIFACT.MacOSMinimumSupportedVersion           = macOSMinimumSupportedVersion;
+	FIREBASE_CLOUD_MESSAGING_ARTIFACT.MacOSMinimumSupportedVersion     = macOSMinimumSupportedVersion;
 
 	FIREBASE_AB_TESTING_ARTIFACT.Dependencies              = new [] { FIREBASE_CORE_ARTIFACT };
 	FIREBASE_ANALYTICS_ARTIFACT.Dependencies               = new [] { FIREBASE_CORE_ARTIFACT, FIREBASE_INSTALLATIONS_ARTIFACT, GOOGLE_GOOGLE_APP_MEASUREMENT_ARTIFACT };
