@@ -18,6 +18,12 @@ internal static class ProgramEntry
             var suppressionPath = Path.Combine(repoRoot, "scripts", "firebase-binding-audit-suppressions.json");
 
             var configuration = ConfigurationLoader.Load(configPath);
+            if (parsedArguments.Platform is not null && !parsedArguments.GenerateBindingSurfaceCoverage)
+            {
+                // The audit itself always reads the default view; accepting the flag would suggest otherwise.
+                throw new InvalidOperationException("--platform is only supported with --generate-binding-surface-coverage.");
+            }
+
             if (parsedArguments.GenerateBindingSurfaceCoverage)
             {
                 var coverageManifestPath = parsedArguments.CoverageManifest ?? throw new InvalidOperationException("--coverage-manifest is required.");

@@ -839,6 +839,50 @@ public sealed class BindingSurfaceCoverageBuilderTests
         }
     }
 
+    [Theory]
+    [InlineData("<TargetFramework>net10.0-macos</TargetFramework>", true)]
+    [InlineData("<TargetFramework>net10.0-ios</TargetFramework>", false)]
+    [InlineData("<TargetFrameworks>net10.0-ios; NET10.0-MACOS</TargetFrameworks>", true)]
+    [InlineData("<TargetFrameworks xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\">net10.0-macos</TargetFrameworks>", true)]
+    public void MacOSView_ReadsLiteralFrameworkLists(string frameworks, bool expected)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"firebase-binding-platform-{Guid.NewGuid():N}");
+
+        try
+        {
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, "Package.csproj"), $"<Project><PropertyGroup>{frameworks}</PropertyGroup></Project>");
+
+            Assert.Equal(expected, BindingSourcePlatform.MacOS.IsTargetedBy(directory));
+            Assert.True(BindingSourcePlatform.Default.IsTargetedBy(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("<TargetFrameworks>net10.0-ios;$(MacTargetFramework)</TargetFrameworks>", "not a literal")]
+    [InlineData("<AssemblyName>Package</AssemblyName>", "No project with a target framework list")]
+    public void MacOSView_RefusesToGuessFromUnreadableFrameworkLists(string properties, string expectedMessage)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"firebase-binding-platform-{Guid.NewGuid():N}");
+
+        try
+        {
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, "Package.csproj"), $"<Project><PropertyGroup>{properties}</PropertyGroup></Project>");
+
+            var exception = Assert.Throws<InvalidOperationException>(() => BindingSourcePlatform.MacOS.IsTargetedBy(directory));
+            Assert.Contains(expectedMessage, exception.Message);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static AuditConfiguration CreateConfiguration(string[]? helperFiles = null) =>
         new()
         {

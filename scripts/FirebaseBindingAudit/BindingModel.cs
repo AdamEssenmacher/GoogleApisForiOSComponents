@@ -139,12 +139,37 @@ internal sealed record BindingSourcePlatform(
             : tree.WithRootAndOptions(root.RemoveNodes(unavailable, SyntaxRemoveOptions.KeepNoTrivia)!, options);
     }
 
-    /// <summary>Whether the binding project in a directory builds for this platform.</summary>
-    public bool IsTargetedBy(string projectDirectory) =>
-        RequiredTargetFramework is null ||
-        Directory.EnumerateFiles(projectDirectory, "*.csproj").Any(project =>
-            XDocument.Load(project).Descendants("TargetFrameworks")
-                .Any(element => element.Value.Split(';', StringSplitOptions.TrimEntries).Contains(RequiredTargetFramework, StringComparer.OrdinalIgnoreCase)));
+    /// <summary>
+    /// Whether the binding project in a directory builds for this platform. The answer is read from the
+    /// project file's own framework list, so it throws rather than guess when that list is missing or
+    /// is not a literal: a package wrongly judged absent would silently drop out of the inventory.
+    /// </summary>
+    public bool IsTargetedBy(string projectDirectory)
+    {
+        if (RequiredTargetFramework is null)
+        {
+            return true;
+        }
+
+        var frameworks = Directory.EnumerateFiles(projectDirectory, "*.csproj")
+            .SelectMany(static project => XDocument.Load(project).Descendants())
+            .Where(static element => element.Name.LocalName is "TargetFrameworks" or "TargetFramework")
+            .SelectMany(static element => element.Value.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            .ToList();
+        if (frameworks.Count == 0)
+        {
+            throw new InvalidOperationException($"No project with a target framework list was found in '{projectDirectory}'.");
+        }
+
+        var computed = frameworks.FirstOrDefault(static framework => framework.Contains("$(", StringComparison.Ordinal));
+        if (computed is not null)
+        {
+            throw new InvalidOperationException(
+                $"The target frameworks in '{projectDirectory}' include '{computed}', which is not a literal; cannot tell whether it builds for {RequiredTargetFramework}.");
+        }
+
+        return frameworks.Contains(RequiredTargetFramework, StringComparer.OrdinalIgnoreCase);
+    }
 
     private bool IsUnavailable(MemberDeclarationSyntax member) =>
         member.AttributeLists
