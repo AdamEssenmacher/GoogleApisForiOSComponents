@@ -299,6 +299,7 @@ List<FirebaseReleaseFileUpdate> GetFirebaseReleaseFileUpdates (FirebaseReleaseCo
 	updates.Add (CreateFirebaseReleaseFileUpdate ("tests/E2E/Firebase.Foundation/binding-surface-coverage.json", text => UpdateFirebaseReleaseBindingSurfaceCoverageManifest (text, context.TargetVersion)));
 	updates.Add (CreateFirebaseReleaseFileUpdate ("tests/E2E/Firebase.Foundation/runtime-drift-cases.json", text => UpdateFirebaseReleaseBindingSurfaceCoverageManifest (text, context.TargetVersion)));
 	updates.Add (CreateFirebaseReleaseFileUpdate ("tests/E2E/Firebase.Foundation/FirebaseFoundationE2E/FirebaseFoundationE2E.csproj", text => UpdateFirebaseReleaseE2EProject (text, context.TargetVersion)));
+	updates.Add (CreateFirebaseReleaseFileUpdate ("tests/E2E/Firebase.Foundation/FirebaseFoundationE2E.Mac/FirebaseFoundationE2E.Mac.csproj", text => UpdateFirebaseReleaseE2EProject (text, context.TargetVersion)));
 
 	foreach (var artifact in FIREBASE_RELEASE_ARTIFACT_KEYS.Select (key => ARTIFACTS [key]))
 		updates.Add (CreateFirebaseReleaseFileUpdate (GetArtifactProjectPath (artifact), text => UpdateFirebaseReleaseProjectFile (text, artifact, context)));

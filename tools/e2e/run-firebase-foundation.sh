@@ -159,6 +159,11 @@ restore_args=()
 if [[ "$allow_xcode_mismatch" == "true" ]]; then
   msbuild_args+=("-p:ValidateXcodeVersion=false")
 fi
+if [[ "$platform" == "macos" ]]; then
+  # Restore, clean and build must agree on the runtime identifier.
+  mac_rid="${E2E_MACOS_RUNTIME_IDENTIFIER:-osx-arm64}"
+  msbuild_args+=("-p:RuntimeIdentifier=$mac_rid")
+fi
 if [[ "$firestore_emulator" == "true" ]]; then
   msbuild_args+=("-p:EnableFirestoreEmulator=true")
 fi
@@ -479,19 +484,36 @@ report_result() {
 }
 
 if [[ "$platform" == "macos" ]]; then
-  mac_rid="${E2E_MACOS_RUNTIME_IDENTIFIER:-osx-arm64}"
-
   echo "Cleaning FirebaseFoundationE2E for macOS ($mac_rid)"
-  dotnet clean "$project_file" --configuration "$configuration" -p:RuntimeIdentifier="$mac_rid" "${msbuild_args[@]}"
+  dotnet clean "$project_file" --configuration "$configuration" "${msbuild_args[@]}"
 
   echo "Building FirebaseFoundationE2E for macOS ($mac_rid)"
-  dotnet build "$project_file" --configuration "$configuration" --no-restore -p:RuntimeIdentifier="$mac_rid" "${msbuild_args[@]}"
+  dotnet build "$project_file" --configuration "$configuration" --no-restore "${msbuild_args[@]}"
 
   app_path="$(find "$project_dir/bin" -path "*$configuration/net10.0-macos/$mac_rid/FirebaseFoundationE2E.app" -print -quit)"
   if [[ ! -d "$app_path" ]]; then
     echo "Built app not found under $project_dir/bin" >&2
     exit 1
   fi
+
+  app_pid=""
+  # Never leave the host running on a shared machine: ask it to stop, then force it.
+  stop_host() {
+    [[ -n "$app_pid" ]] || return 0
+    if kill -0 "$app_pid" >/dev/null 2>&1; then
+      kill "$app_pid" >/dev/null 2>&1 || true
+      for _ in 1 2 3 4 5; do
+        kill -0 "$app_pid" >/dev/null 2>&1 || break
+        sleep 1
+      done
+      kill -9 "$app_pid" >/dev/null 2>&1 || true
+    fi
+    wait "$app_pid" >/dev/null 2>&1 || true
+    app_pid=""
+  }
+  trap stop_host EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
 
   timeout_seconds="${E2E_TIMEOUT_SECONDS:-90}"
   rm -f "$result_file"
@@ -502,7 +524,7 @@ if [[ "$platform" == "macos" ]]; then
   elapsed=0
   while kill -0 "$app_pid" >/dev/null 2>&1; do
     if (( elapsed >= timeout_seconds )); then
-      kill "$app_pid" >/dev/null 2>&1 || true
+      stop_host
       cat "$log_file"
       echo "Timed out waiting for the macOS E2E host to exit." >&2
       exit 1
@@ -513,14 +535,21 @@ if [[ "$platform" == "macos" ]]; then
 
   app_exit=0
   wait "$app_pid" || app_exit="$?"
+  app_pid=""
   cat "$log_file"
   if [[ ! -f "$result_file" ]]; then
     echo "The macOS E2E host exited with code $app_exit without writing a result file." >&2
     exit 1
   fi
 
-  report_result
-  exit "$?"
+  lane_status=0
+  report_result || lane_status="$?"
+  # A result written before a crash during teardown is not a pass.
+  if (( app_exit != 0 )); then
+    echo "The macOS E2E host exited with code $app_exit." >&2
+    exit 1
+  fi
+  exit "$lane_status"
 fi
 
 echo "Cleaning FirebaseFoundationE2E for iOS simulator"

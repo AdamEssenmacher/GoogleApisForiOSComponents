@@ -16,6 +16,7 @@
     <!-- The harness reaches binding types by reflection, so nothing may be linked away. -->
     <LinkMode>None</LinkMode>
     <FirebasePackageVersion>12.19.3.1</FirebasePackageVersion>
+    <GoogleAppMeasurementPackageVersion>12.19.3.1</GoogleAppMeasurementPackageVersion>
     <!-- Package references are version floors; restore picks up the packaging revision CI just built. -->
     <NoWarn>$(NoWarn);NU1603</NoWarn>
   </PropertyGroup>
@@ -33,6 +34,6 @@
     <PackageReference Include="AdamE.Firebase.iOS.Analytics" Version="$(FirebasePackageVersion)" />
     <PackageReference Include="AdamE.Firebase.iOS.Core" Version="$(FirebasePackageVersion)" />
     <PackageReference Include="AdamE.Firebase.iOS.Installations" Version="$(FirebasePackageVersion)" />
-    <PackageReference Include="AdamE.Google.iOS.GoogleAppMeasurement" Version="$(FirebasePackageVersion)" />
+    <PackageReference Include="AdamE.Google.iOS.GoogleAppMeasurement" Version="$(GoogleAppMeasurementPackageVersion)" />
   </ItemGroup>
 </Project>
