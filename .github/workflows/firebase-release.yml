@@ -123,7 +123,7 @@ jobs:
       - name: Install build and emulator tools
         run: |
           dotnet tool restore
-          dotnet workload install ios maccatalyst
+          dotnet workload install ios maccatalyst macos
           if ! command -v pod >/dev/null 2>&1; then
             sudo gem install cocoapods
           fi
@@ -348,7 +348,7 @@ jobs:
       - name: Install pinned producer tools
         run: |
           dotnet tool restore
-          dotnet workload install ios maccatalyst
+          dotnet workload install ios maccatalyst macos
           pin=$(python3 -c 'import json; print(json.load(open("eng/signin-release.json"))["nativeBuild"]["cocoapods"])')
           # Install the pinned CocoaPods into a job-local gem home so the Mac's own gems are untouched.
           export GEM_HOME="$RUNNER_TEMP/gems"
