@@ -120,7 +120,7 @@ dotnet tool run dotnet-cake -- --target=nuget --names=Google.SignIn
 
 ## Installation and usage notes
 
-These packages target `net10.0-ios` and `net10.0-maccatalyst`. Most Firebase packages also target `net10.0-macos` for native (AppKit) macOS apps; see [Native macOS](#native-macos-net100-macos). .NET 9 is no longer supported.
+These packages target `net10.0-ios`. The Firebase packages, their Google support packages and Google Sign-In also target `net10.0-maccatalyst`. Most Firebase packages also target `net10.0-macos` for native (AppKit) macOS apps; see [Native macOS](#native-macos-net100-macos). .NET 9 is no longer supported.
 
 The Firebase bindings require Xcode 26.2 or later and Swift 6.2.3 or later. Use an Xcode version compatible with the installed .NET Apple workloads; see [local build prerequisites](docs/BUILDING.md).
 
@@ -128,10 +128,11 @@ The Firebase bindings require Xcode 26.2 or later and Swift 6.2.3 or later. Use 
 
 Mac Catalyst apps, including .NET MAUI apps running on Mac, use the `net10.0-maccatalyst` target and need nothing below. This section is for native AppKit apps that target `net10.0-macos`.
 
+- **Minimum package version:** `12.19.3.1` for the Firebase packages. Earlier versions have no macOS target and fail to restore for `net10.0-macos`.
 - **Minimum macOS version:** 14.0.
 - **Firebase packages with a macOS target:** ABTesting, Analytics, AppCheck, Auth, CloudFirestore, CloudFunctions, CloudMessaging, Core, Crashlytics, Database, Installations, RemoteConfig and Storage, together with the Google support packages they depend on.
 - **No macOS target:** AppDistribution, InAppMessaging and PerformanceMonitoring. The native SDKs do not support macOS. Google Sign-In, Maps, Places and the ML Kit packages are also iOS-only or iOS and Mac Catalyst only.
-- **Keychain access:** the native SDK stores the Firebase installation ID in the data-protection keychain. A macOS app needs a keychain access group (the Keychain Sharing capability) and a signing identity that can carry it. Without one, installation ID requests fail with a keychain entitlement error (`-34018`), which affects every product that depends on Installations.
+- **Keychain access:** the native SDK stores the Firebase installation ID in the data-protection keychain. A macOS app needs a keychain access group (the Keychain Sharing capability) and a signing identity that can carry it. Without one, installation ID requests fail with a keychain entitlement error (`-34018`), which affects every product that depends on Installations. Auth does not depend on Installations, but it keeps the signed-in user in the keychain, and sign-in state may not persist without the access group. See the Auth package README.
 - **APIs that do not exist on macOS** are left out of the macOS assemblies, so code that uses them does not compile for `net10.0-macos`. This mainly affects Auth (phone sign-in, the UIKit-based UI delegate flows, APNs token handling) and AppCheck (the reCAPTCHA provider). Each package README lists its own.
 - **Crashlytics symbol upload** needs a dSYM, which a macOS app build only produces when `NoDSymUtil` is `false` or the build archives. See the Crashlytics package README.
 - The native Firebase SDK describes its macOS support as beta, and feature coverage varies by product.
@@ -162,7 +163,7 @@ If your project targets multiple platforms, keep these packages inside Apple-onl
 </ItemGroup>
 ```
 
-Use the equivalent `maccatalyst` condition for Mac Catalyst targets, and `macos` for native macOS targets of packages that provide one.
+Use the equivalent `maccatalyst` condition for Mac Catalyst targets, and `macos` for native macOS targets of packages that provide one. Native macOS needs version `12.19.3.1` or later of the Firebase packages, rather than the version shown above.
 
 ### Windows and Visual Studio users should expect long-path limitations
 
