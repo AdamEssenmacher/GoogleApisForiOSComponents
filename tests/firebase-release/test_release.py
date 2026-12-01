@@ -453,6 +453,13 @@ class ReleaseTests(unittest.TestCase):
             config = {'releaseVersion': '12.12.0', 'nativeBuild': {'runner': 'xcode-27.1', 'xcode': '27.1'}}
             release.write(root / release.CONFIG, config)
             before = release.snapshot(metadata)
+            def with_macos_minimum(value):
+                return release.snapshot([{**metadata[0], 'macOSMinimumSupportedVersion': value}])
+
+            self.assertEqual(before[0]['fingerprint'], with_macos_minimum(None)[0]['fingerprint'])
+            with self.assertRaisesRegex(ValueError, 'without a version bump'):
+                release.check_versions(with_macos_minimum('15.0'), {'packages': with_macos_minimum('14.0')})
+
             config['releaseVersion'] = '12.12.0.1'
             release.write(root / release.CONFIG, config)
             self.assertEqual(before, release.snapshot(metadata))

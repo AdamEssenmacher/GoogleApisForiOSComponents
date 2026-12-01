@@ -797,7 +797,8 @@ public sealed class BindingSurfaceCoverageBuilderTests
                 Id = name,
                 PackageId = "AdamE.Firebase.iOS." + name,
                 CoverageCaseMethod = $"Verify{name}BindingSurfaceAsync",
-                SourceFiles = [Path.Combine("source", "Firebase", name, "ApiDefinition.cs")]
+                SourceFiles = [Path.Combine("source", "Firebase", name, "ApiDefinition.cs")],
+                RequiredExtraPackages = [new() { Id = "AdamE.Firebase.iOS.ABTesting", Version = "12.19.3" }]
             };
             var configuration = new AuditConfiguration
             {
@@ -815,6 +816,7 @@ public sealed class BindingSurfaceCoverageBuilderTests
             var document = builder.Build(repoRoot, Manifest("Auth", "Storage"), "all");
 
             Assert.Equal(["Auth"], document.Targets.Select(static target => target.Id));
+            Assert.All(document.Targets.Single().RequiredPackages, package => Assert.Equal("12.19.3.1", package.Version));
             Assert.Equal(["Storage"], builder.SkippedTargets);
             // Waivers follow the surviving targets, so a skipped package cannot leave a stale one behind.
             Assert.Equal(["Auth"], document.Waivers.Select(static waiver => waiver.Target));

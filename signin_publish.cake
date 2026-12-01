@@ -27,6 +27,7 @@ Task ("google-signin-publish-metadata").Does (() => {
             key = ARTIFACTS.First (pair => Object.ReferenceEquals (pair.Value, a)).Key,
             id = XmlPeek (project, "/Project/PropertyGroup/PackageId"), version = a.NugetVersion,
             project, firebase = false, minimumOS = a.MinimunSupportedVersion,
+            macOSMinimumSupportedVersion = a.MacOSMinimumSupportedVersion,
             dependencies = (a.Dependencies ?? new Artifact [0]).Select (d => XmlPeek ($"source/{d.ComponentGroup}/{d.CsprojName}/{d.CsprojName}.csproj", "/Project/PropertyGroup/PackageId")).ToArray (),
             pods = a.PodSpecs, extraPodfileLines = a.ExtraPodfileLines,
             downloads = ExternalDownloads.Where (pair => (a.PodSpecs ?? new PodSpec [0]).Any (p => p.Name == pair.Key)).ToDictionary (pair => pair.Key, pair => pair.Value)

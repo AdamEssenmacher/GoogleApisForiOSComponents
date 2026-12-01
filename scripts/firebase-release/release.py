@@ -252,7 +252,11 @@ def snapshot(metadata):
             dependency_id = ET.parse(path).findtext('.//PackageId')
             require(dependency_id in ids, f'Out-of-scope project reference: {dependency_id}')
             references[dependency_id] = ids[dependency_id]['version']
-        inputs = {'metadata': package, 'shared': shared_data, 'projectReferences': references,
+        # Preserve the established fingerprint for packages without a native macOS target.
+        fingerprint_metadata = dict(package)
+        if fingerprint_metadata.get('macOSMinimumSupportedVersion') is None:
+            fingerprint_metadata.pop('macOSMinimumSupportedVersion', None)
+        inputs = {'metadata': fingerprint_metadata, 'shared': shared_data, 'projectReferences': references,
                   'files': {p: digest((ROOT / p).read_bytes()) for p in sorted(files)}}
         records.append({**package, 'fingerprint': digest(json.dumps(inputs, sort_keys=True).encode())})
     return records

@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 TARGETS = ROOT / 'source/Firebase/Crashlytics/Crashlytics.targets'
 # The fixture tool records that it ran and the arguments it was given.
-TOOL = b'#!/bin/sh\nprintf executed >> "$TEST_UPLOAD_MARKER"\nprintf \'%s\\n\' "$@" > "$TEST_UPLOAD_MARKER.args"\n'
+TOOL = b'#!/bin/sh\nprintf executed >> "$TEST_UPLOAD_MARKER"\nprintf \'%s\\n\' "$@" >> "$TEST_UPLOAD_MARKER.args"\n'
 
 
 def targets_property(name):
@@ -19,11 +19,13 @@ def targets_property(name):
     if not value:
         raise AssertionError('Crashlytics.targets is missing ' + name)
     return value.strip()
-SHIMS = r'''
+DOWNLOAD_TARGET = r'''
 <!-- Stands in for Xamarin.Build.Download, which these fixtures do not import: the cache is seeded directly. -->
 <Target Name="_XamarinBuildDownload">
   <Error Condition="'$(TestDownloadUnavailable)'=='true'" Text="fixture download unavailable" />
 </Target>
+'''
+REMOTE_TASKS = r'''
 <UsingTask TaskName="Exec" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll" Override="true">
 <ParameterGroup><Command ParameterType="System.String" Required="true"/><SessionId ParameterType="System.String"/></ParameterGroup>
 <Task><Using Namespace="System"/><Using Namespace="System.IO"/><Using Namespace="System.Diagnostics"/>
@@ -64,7 +66,7 @@ class UploadIntegrityTests(unittest.TestCase):
         # Deleting it is immaterial to recovery, so the steps must not ask for it.
         self.assertNotIn(folder + '.locked', log)
 
-    def exercise(self, remote=False, content=TOOL, enabled=True, tamper=False, continue_on_error=False, recover=False, output_type="Exe", app_extension=False, properties=(), dsym=None):
+    def exercise(self, remote=False, content=TOOL, enabled=True, tamper=False, continue_on_error=False, recover=False, output_type="Exe", app_extension=False, properties=(), dsym=None, project_targets=''):
         with tempfile.TemporaryDirectory(prefix='crashlytics-integrity-') as tmp:
             root = Path(tmp).resolve()
             (root / 'global.json').write_bytes((ROOT / 'global.json').read_bytes())
@@ -77,7 +79,9 @@ class UploadIntegrityTests(unittest.TestCase):
             if dsym:
                 (root / dsym).mkdir(parents=True)
             project = root / 'fixture.proj'
-            project.write_text('<Project>' + SHIMS + '<Import Project="' + str(ROOT / 'source/Firebase/Crashlytics/Crashlytics.targets') + '"/></Project>')
+            # Local uploads use the real Exec task. Only remote builds need a session shim.
+            tasks = DOWNLOAD_TARGET + (REMOTE_TASKS if remote else '')
+            project.write_text('<Project>' + tasks + project_targets + '<Import Project="' + str(ROOT / 'source/Firebase/Crashlytics/Crashlytics.targets') + '"/></Project>')
             env = dict(os.environ, TEST_UPLOAD_MARKER=str(marker), TEST_REMOTE_ROOT=str(root / 'remote'), TEST_TAMPER_REMOTE=str(tamper).lower())
             name = '_FirebaseCrashlyticsUploadDSymToFirebaseOn' + ('Windows' if remote else 'Mac')
             command = ['dotnet', 'msbuild', str(project), '-nologo', '-t:' + name,
@@ -165,15 +169,45 @@ class UploadIntegrityTests(unittest.TestCase):
 
     def test_macos_upload_follows_the_bundle_path_the_sdk_computed(self):
         # The macOS SDK names the bundle after ApplicationTitle when one is set and reports it as AppBundleDir.
-        macos = self.APP + ('TargetFramework=net10.0-macos', 'AppBundleDir=bin/My App.app')
-        code, executed, log = self.exercise(properties=macos, dsym='bin/My App.app.dSYM')
+        macos = self.APP + ("TargetFramework=net10.0-macos", "AppBundleDir=bin/Reader's Notes.app")
+        code, executed, log = self.exercise(properties=macos, dsym="bin/Reader's Notes.app.dSYM")
         self.assertEqual(0, code, log)
-        self.assertEqual(['-gsp', '<root>/bin/My App.app/Contents/Resources/GoogleService-Info.plist', '-p', 'mac',
-                          '<root>/bin/My App.app.dSYM'], self.tool_arguments)
+        self.assertEqual(["-gsp", "<root>/bin/Reader's Notes.app/Contents/Resources/GoogleService-Info.plist", "-p", "mac",
+                          "<root>/bin/Reader's Notes.app.dSYM"], self.tool_arguments)
         # A dSYM under the assembly name is not this app's.
         code, executed, log = self.exercise(properties=macos, dsym='bin/App.app.dSYM', continue_on_error=True)
         self.assertFalse(executed, log)
-        self.assertIn('My App.app.dSYM', log)
+        self.assertIn("Reader's Notes.app.dSYM", log)
+
+    def test_macos_extension_upload_waits_for_containing_app(self):
+        macos = self.APP + ('TargetFramework=net10.0-macos',)
+        code, executed, log = self.exercise(properties=macos + ('TestDownloadUnavailable=true',),
+                                            output_type="Library", app_extension=True)
+        self.assertEqual(0, code, log)
+        self.assertFalse(executed)
+        # Feed the extension's marked SDK item to the containing app, as postprocessing.items does.
+        fixture = """
+<Target Name="_CollectItemsForPostProcessing">
+  <ItemGroup><_PostProcessingItem Include="Reader.appex/Contents/MacOS/Reader">
+    <IsAppExtension>true</IsAppExtension><SourceProjectPath>$(MSBuildProjectDirectory)</SourceProjectPath>
+  </_PostProcessingItem></ItemGroup>
+</Target>
+<Target Name="ExtensionItems" DependsOnTargets="_CollectItemsForPostProcessing" Returns="@(_PostProcessingItem)" />
+<Target Name="GenerateExtensionSymbols" BeforeTargets="_FirebaseCrashlyticsLocateDSym">
+  <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="ExtensionItems"
+           Properties="IsAppExtension=true;AppBundleDir=bin/Reader.appex">
+    <Output TaskParameter="TargetOutputs" ItemName="_GenerateDSymItems" />
+  </MSBuild>
+  <ItemGroup><_GenerateDSymItems><DSymDir>bin/Reader.appex.dSYM</DSymDir></_GenerateDSymItems></ItemGroup>
+  <MakeDir Directories="bin/Reader.appex.dSYM" />
+</Target>"""
+        code, executed, log = self.exercise(properties=macos, project_targets=fixture, dsym="bin/App.app.dSYM")
+        self.assertEqual(0, code, log)
+        self.assertTrue(executed, log)
+        self.assertEqual(['-gsp', '<root>/bin/App.app/Contents/Resources/GoogleService-Info.plist',
+                          '-p', 'mac', '<root>/bin/App.app.dSYM',
+                          '-gsp', '<root>/bin/Reader.appex/Contents/Resources/GoogleService-Info.plist',
+                          '-p', 'mac', '<root>/bin/Reader.appex.dSYM'], self.tool_arguments)
 
     def test_universal_macos_inner_builds_neither_upload_nor_complain(self):
         # Each per-architecture inner build runs Build before the outer build has produced a dSYM.

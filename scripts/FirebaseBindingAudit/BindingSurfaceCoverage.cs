@@ -1102,7 +1102,7 @@ internal sealed class BindingSurfaceCoverageBuilder
         return (attribute, attribute is null ? null : value);
     }
 
-    private static void AddPackage(
+    private void AddPackage(
         Dictionary<string, BindingSurfacePackageReference> packages,
         string packageId,
         string version)
@@ -1112,10 +1112,17 @@ internal sealed class BindingSurfaceCoverageBuilder
             return;
         }
 
+        version = string.IsNullOrWhiteSpace(version) ? FirebasePackageVersions.DefaultFirebasePackageVersion : version;
+        if (platform == BindingSourcePlatform.MacOS && packageId.StartsWith("AdamE.Firebase.iOS.", StringComparison.Ordinal)
+            && version == "12.19.3")
+        {
+            version = "12.19.3.1";
+        }
+
         packages.TryAdd(packageId, new BindingSurfacePackageReference
         {
             Id = packageId,
-            Version = string.IsNullOrWhiteSpace(version) ? FirebasePackageVersions.DefaultFirebasePackageVersion : version
+            Version = version
         });
     }
 

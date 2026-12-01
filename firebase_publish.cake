@@ -15,6 +15,7 @@ Task ("firebase-publish-metadata")
 				project,
 				firebase = a.ComponentGroup == ComponentGroup.Firebase,
 				minimumOS = a.MinimunSupportedVersion,
+				macOSMinimumSupportedVersion = a.MacOSMinimumSupportedVersion,
 				dependencies = (a.Dependencies ?? new Artifact [0]).Select (d => XmlPeek ($"source/{d.ComponentGroup}/{d.CsprojName}/{d.CsprojName}.csproj", "/Project/PropertyGroup/PackageId")).ToArray (),
 				pods = a.PodSpecs,
 				extraPodfileLines = a.ExtraPodfileLines,

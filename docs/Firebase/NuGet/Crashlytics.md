@@ -78,7 +78,9 @@ A native macOS app build only produces a dSYM when `NoDSymUtil` is `false` or th
 </PropertyGroup>
 ```
 
-If you do not want symbols uploaded from macOS builds, either set `FirebaseCrashlyticsUploadSymbolsEnabled` to `false` or add `FIRCLS001` to `NoWarn`. With warnings treated as errors, `WarningsNotAsErrors` keeps it a warning.
+For a macOS app with extensions, enable uploads in the containing app and each extension that uses Crashlytics. The containing app uploads each extension’s generated dSYM with that extension’s `GoogleService-Info.plist`.
+
+To disable uploads from macOS builds, set `FirebaseCrashlyticsUploadSymbolsEnabled` to `false`. Adding `FIRCLS001` to `NoWarn` silences the missing-dSYM warning. Uploads still run when symbols are available. With warnings treated as errors, `WarningsNotAsErrors` keeps it a warning.
 
 On macOS this package relies on Firebase Installations, which stores the installation ID in the data-protection keychain. The app needs a keychain access group (the Keychain Sharing capability); see the `AdamE.Firebase.iOS.Installations` package notes.
 
