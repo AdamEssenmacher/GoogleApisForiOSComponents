@@ -47,8 +47,12 @@
     DependsOnTargets="$(_FirebaseCrashlyticsUploadDSymToFirebaseMasterDependsOnTargets)" />
   <!-- Xamarin.Build.Download only schedules its download for iOS and Android apps. Depending on it here
        fetches the pinned tool on every other platform too; where it has already run this is a no-op. -->
+  <!-- A macOS build with no dSYM has nothing to upload, so it neither downloads nor verifies the tool:
+       an unreachable download must not fail a build that would never run it. The local upload target
+       runs _FirebaseCrashlyticsLocateDSym first, so the property is set by the time this condition is
+       evaluated. Every path that executes the tool still verifies it here first. -->
   <Target Name="_FirebaseCrashlyticsVerifyUploadTool"
-    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True'"
+    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True' AND '$(_FirebaseCrashlyticsMissingMacOSDSym)'!='True'"
     DependsOnTargets="_XamarinBuildDownload">
     <Error Condition="!Exists('$(_FirebaseCrashlyticsSDKBaseFolder)$(_FirebaseScriptName)')"
       Text="Crashlytics upload tool is missing. From $(XamarinBuildDownloadDir), delete both the $(_FirebaseCrashlyticsItemsFolder) directory and the $(_FirebaseCrashlyticsItemsFolder).unpacked marker beside it, then rebuild to download the pinned tool again. The marker records the download as complete, so deleting the directory on its own restores nothing. Delete $(_FirebaseCrashlyticsDownloadCache) as well if an earlier failed attempt left it there, because its bytes are restored in place of a fresh download." />
@@ -58,10 +62,9 @@
     <Error Condition="'%(_FirebaseCrashlyticsHashedTool.FileHash)'!='$(_FirebaseCrashlyticsScriptSha256)'"
       Text="Crashlytics upload tool SHA-256 mismatch. The tool was not executed. From $(XamarinBuildDownloadDir), delete both the $(_FirebaseCrashlyticsItemsFolder) directory and the $(_FirebaseCrashlyticsItemsFolder).unpacked marker beside it, then rebuild to download the pinned tool again. The marker records the download as complete, so deleting the directory on its own leaves the rejected bytes in place. Delete $(_FirebaseCrashlyticsDownloadCache) as well if an earlier failed attempt left it there, because its bytes are restored in place of a fresh download." />
   </Target>
-<!-- Target to upload dSYM symbols to Firebase when using Visual Studio for Mac -->
-  <Target Name="_FirebaseCrashlyticsUploadDSymToFirebaseOnMac"
-    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True' AND '$(_FirebaseCrashlyticsIsMacOSInnerBuild)'!='True'"
-    DependsOnTargets="_FirebaseCrashlyticsVerifyUploadTool">
+  <!-- Works out where the app bundle and its dSYM are, and reports a macOS build that has no dSYM. -->
+  <Target Name="_FirebaseCrashlyticsLocateDSym"
+    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True' AND '$(_FirebaseCrashlyticsIsMacOSInnerBuild)'!='True'">
     <PropertyGroup>
       <_FirebaseCrashlyticsAppBundle>$(MSBuildProjectDirectory)\$(DeviceSpecificOutputPath)$(AssemblyName).app</_FirebaseCrashlyticsAppBundle>
       <!-- The macOS SDK names the bundle after ApplicationTitle when one is set, so take the path it
@@ -77,7 +80,11 @@
     <!-- FIRCLS001 is a stable code so a consumer can suppress or demote exactly this message. -->
     <Warning Code="FIRCLS001" Condition="'$(_FirebaseCrashlyticsMissingMacOSDSym)'=='True' AND '$(_FirebaseCrashlyticsUploadSymbolsContinueOnError)'=='True'" Text="$(_FirebaseCrashlyticsMissingMacOSDSymText)" />
     <Error Code="FIRCLS001" Condition="'$(_FirebaseCrashlyticsMissingMacOSDSym)'=='True' AND '$(_FirebaseCrashlyticsUploadSymbolsContinueOnError)'!='True'" Text="$(_FirebaseCrashlyticsMissingMacOSDSymText)" />
-
+  </Target>
+<!-- Target to upload dSYM symbols to Firebase when using Visual Studio for Mac -->
+  <Target Name="_FirebaseCrashlyticsUploadDSymToFirebaseOnMac"
+    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True' AND '$(_FirebaseCrashlyticsIsMacOSInnerBuild)'!='True'"
+    DependsOnTargets="_FirebaseCrashlyticsLocateDSym;_FirebaseCrashlyticsVerifyUploadTool">
     <!-- Make file executable -->
     <Exec Condition="'$(_FirebaseCrashlyticsMissingMacOSDSym)'!='True'" Command="chmod +x '$(_FirebaseCrashlyticsSDKBaseFolder)$(_FirebaseScriptName)'" ContinueOnError="true" />
     

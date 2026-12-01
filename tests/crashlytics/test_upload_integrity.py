@@ -21,7 +21,9 @@ def targets_property(name):
     return value.strip()
 SHIMS = r'''
 <!-- Stands in for Xamarin.Build.Download, which these fixtures do not import: the cache is seeded directly. -->
-<Target Name="_XamarinBuildDownload" />
+<Target Name="_XamarinBuildDownload">
+  <Error Condition="'$(TestDownloadUnavailable)'=='true'" Text="fixture download unavailable" />
+</Target>
 <UsingTask TaskName="Exec" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll" Override="true">
 <ParameterGroup><Command ParameterType="System.String" Required="true"/><SessionId ParameterType="System.String"/></ParameterGroup>
 <Task><Using Namespace="System"/><Using Namespace="System.IO"/><Using Namespace="System.Diagnostics"/>
@@ -210,8 +212,21 @@ class UploadIntegrityTests(unittest.TestCase):
         self.assertNotEqual(0, code, log)
         self.assertFalse(executed, log)
         self.assertIn('error FIRCLS001', log)
-        # The tool is still verified before anything else, even when there is nothing to upload.
-        code, executed, log = self.exercise(properties=macos, content=b'substituted download', continue_on_error=True)
+        # With nothing to upload the tool is neither fetched nor verified, so a cold cache and an
+        # unreachable download cannot fail the build.
+        code, executed, log = self.exercise(properties=macos + ('TestDownloadUnavailable=true',), content=None,
+                                            continue_on_error=True)
+        self.assertEqual(0, code, log)
+        self.assertFalse(executed, log)
+        self.assertIn('warning FIRCLS001', log)
+        self.assertNotIn('fixture download unavailable', log)
+        # Once there is a dSYM the tool is acquired and verified before it can run.
+        with_dsym = dict(properties=macos, dsym='bin/App.app.dSYM', continue_on_error=True)
+        code, executed, log = self.exercise(content=b'substituted download', **with_dsym)
+        self.assertNotEqual(0, code, log)
+        self.assertFalse(executed)
+        code, executed, log = self.exercise(
+            **{**with_dsym, 'properties': with_dsym['properties'] + ('TestDownloadUnavailable=true',)})
         self.assertNotEqual(0, code, log)
         self.assertFalse(executed)
 
