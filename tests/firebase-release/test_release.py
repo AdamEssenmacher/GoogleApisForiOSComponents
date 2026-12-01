@@ -21,9 +21,17 @@ release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
 
 
+def fat_macho(*cpu_types):
+    return b'\xca\xfe\xba\xbe' + len(cpu_types).to_bytes(4, 'big') + b''.join(
+        t.to_bytes(4, 'big') + bytes(16) for t in cpu_types)
+
+
+FAT_MACHO = fat_macho(0x0100000C, 0x01000007)
+
+
 def package(package_id='AdamE.Firebase.iOS.Core', value='12.12.0', dependency='', commit='abc', extra=None,
             macos=False, macos_slice=True, macos_frameworks='Foundation AppKit',
-            macos_architectures=('arm64', 'x86_64')):
+            macos_architectures=('arm64', 'x86_64'), macos_binary=None):
     """macos adds a net10.0-macos target whose manifest links macos_frameworks; macos_slice controls its native slice."""
     buffer = io.BytesIO()
     resource = io.BytesIO()
@@ -45,7 +53,8 @@ def package(package_id='AdamE.Firebase.iOS.Core', value='12.12.0', dependency=''
         with zipfile.ZipFile(target, 'w') as native:
             put(native, 'manifest', manifest(frameworks))
             for library in libraries:
-                put(native, f"Core.xcframework/{library['LibraryIdentifier']}/Core.framework/Core", 'binary')
+                put(native, f"Core.xcframework/{library['LibraryIdentifier']}/Core.framework/Core",
+                    macos_binary or FAT_MACHO if library['SupportedPlatform'] == 'macos' else 'binary')
             put(native, 'Core.xcframework/Info.plist', plistlib.dumps({'AvailableLibraries': libraries}))
     with zipfile.ZipFile(buffer, 'w') as archive:
         put(archive, 'package.nuspec', f'<package><metadata><id>{package_id}</id><version>{value}</version>'
@@ -150,6 +159,10 @@ class ReleaseTests(unittest.TestCase):
             for data, error in ((package(), 'Missing net10.0-macos assembly'),
                                 (package(macos=True, macos_slice=False), 'Missing native macOS slice'),
                                 (package(macos=True, macos_architectures=('arm64',)), 'Incomplete native macOS architectures'),
+                                (package(macos=True, macos_binary=fat_macho(0x0100000C)),
+                                 'binary architectures differ from Info.plist'),
+                                (package(macos=True, macos_binary=b'\xcf\xfa\xed\xfe\x0c\x00\x00\x01' + bytes(24)),
+                                 'binary architectures differ from Info.plist'),
                                 (package(macos=True, extra={'lib/net10.0-macos/Firebase.Extra.resources/manifest': ''}),
                                  'Uncompressed native resources'),
                                 (package(macos=True, macos_frameworks='Foundation UIKit'), 'Native Frameworks metadata differs')):
@@ -313,6 +326,7 @@ class ReleaseTests(unittest.TestCase):
             release.plan(types.SimpleNamespace(metadata='unused', online=False, base='base', manual=False, output=dest))
             result = json.loads(dest.read_text())
             self.assertFalse(result['eligible'])
+            self.assertFalse(result['unpublished'])
             self.assertFalse(result['relevant'])
 
     def test_pending_release_only_validates_changes_in_current_diff(self):
@@ -335,6 +349,8 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(result['changed'], [p['id']])
                 self.assertEqual(result['relevant'], relevant)
                 self.assertEqual(result['eligible'], manual)
+                # Stays set when nothing in this run triggered the release, so Sign-In keeps waiting.
+                self.assertTrue(result['unpublished'])
 
     def test_every_surface_lane_needs_coverage_evidence(self):
         coverage = {'Target': 'all', 'SurfaceCount': 2, 'ExercisedCount': 2, 'WaivedCount': 0, 'FailedCount': 0}

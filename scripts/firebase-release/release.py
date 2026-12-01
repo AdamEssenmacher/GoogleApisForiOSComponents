@@ -397,15 +397,19 @@ def plan(args):
     eligible = bool(release_version and triggered and (not latest or version(release_version) > version(latest['releaseVersion'])))
     if eligible:
         reasons.append('eligible release')
+    # Unlike eligible, this ignores what triggered the run: a configured release that has not shipped
+    # stays unpublished across later commits, including after a denied or failed deployment.
+    unpublished = bool(release_version and (not latest or version(release_version) > version(latest['releaseVersion'])))
     result = {'schemaVersion': 1, 'sourceCommit': run('git', 'rev-parse', 'HEAD'),
               'releaseVersion': release_version, 'packages': packages, 'changed': changed,
-              'eligible': eligible, 'relevant': bool(reasons), 'reasons': reasons, 'nativeBuild': native_build(config)}
+              'eligible': eligible, 'unpublished': unpublished, 'relevant': bool(reasons), 'reasons': reasons, 'nativeBuild': native_build(config)}
     if CHANNEL == 'signin':
         result['channel'] = CHANNEL
     write(args.output, result)
     if os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-            output.write(f"relevant={str(result['relevant']).lower()}\neligible={str(eligible).lower()}\n")
+            output.write(f"relevant={str(result['relevant']).lower()}\neligible={str(eligible).lower()}\n"
+                         f"unpublished={str(unpublished).lower()}\n")
             output.write(f"runner={result['nativeBuild']['runner']}\nxcode={result['nativeBuild']['xcode']}\n")
     print(f"{LABEL} validation required: {result['relevant']}; release eligible: {eligible}; changed packages: {len(changed)}")
     print('Validation reasons: ' + (', '.join(reasons) if reasons else 'no matching inputs changed'))
@@ -537,6 +541,33 @@ def native_metadata(element, field, macos):
     return values[-1] if values else None
 
 
+MACHO_CPU_TYPES = {0x0100000C: 'arm64', 0x01000007: 'x86_64'}
+
+
+def macho_architectures(data):
+    """Architectures in a Mach-O binary's own header: a universal file lists several, a thin file one."""
+    magic = data[:4]
+    if magic in (b'\xca\xfe\xba\xbe', b'\xca\xfe\xba\xbf'):
+        size = 20 if magic.endswith(b'\xbe') else 32
+        count = int.from_bytes(data[4:8], 'big')
+        types = [int.from_bytes(data[8 + i * size:12 + i * size], 'big') for i in range(count)]
+    elif magic in (b'\xcf\xfa\xed\xfe', b'\xce\xfa\xed\xfe'):
+        types = [int.from_bytes(data[4:8], 'little')]
+    else:
+        return set()
+    return {MACHO_CPU_TYPES.get(t, hex(t)) for t in types}
+
+
+def read_following_links(archive, name):
+    """Read a ZIP entry, following the symbolic links a versioned macOS framework bundle uses."""
+    for _ in range(4):
+        entry = archive.getinfo(name)
+        if (entry.external_attr >> 16) & 0o170000 != 0o120000:
+            return archive.read(entry)
+        name = os.path.normpath(os.path.join(os.path.dirname(name), archive.read(entry).decode()))
+    raise ValueError(f'Too many symbolic links: {name}')
+
+
 def inspect_package(data, package, packages, new_commit=None):
     info = package_info(data)
     require(info['id'] == package['id'] and version(info['version']) == version(package['version']), 'Package identity mismatch')
@@ -580,6 +611,13 @@ def inspect_package(data, package, packages, new_commit=None):
                             require(len(slices) == 1, f'Missing native macOS slice: {framework}')
                             require(set(slices[0].get('SupportedArchitectures', ())) == {'arm64', 'x86_64'},
                                     f'Incomplete native macOS architectures: {framework}')
+                            # The plist is only a claim; an Intel app links against the binary itself.
+                            library = slices[0]['LibraryPath']
+                            binary = slices[0].get('BinaryPath') or library + '/' + Path(library).stem
+                            binary = framework + '/' + slices[0]['LibraryIdentifier'] + '/' + binary
+                            require(binary in native.namelist(), f'Missing native macOS binary: {binary}')
+                            require(macho_architectures(read_following_links(native, binary)) == {'arm64', 'x86_64'},
+                                    f'Native macOS binary architectures differ from Info.plist: {framework}')
                         else:
                             variants = {lib.get('SupportedPlatformVariant', '') for lib in libraries if lib['SupportedPlatform'] == 'ios'}
                             require({'', 'simulator', 'maccatalyst'} <= variants, f'Missing native platform slices: {framework}')
