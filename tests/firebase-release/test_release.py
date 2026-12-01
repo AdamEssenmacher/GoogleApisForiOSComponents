@@ -22,7 +22,8 @@ spec.loader.exec_module(release)
 
 
 def package(package_id='AdamE.Firebase.iOS.Core', value='12.12.0', dependency='', commit='abc', extra=None,
-            macos=False, macos_slice=True, macos_frameworks='Foundation AppKit'):
+            macos=False, macos_slice=True, macos_frameworks='Foundation AppKit',
+            macos_architectures=('arm64', 'x86_64')):
     """macos adds a net10.0-macos target whose manifest links macos_frameworks; macos_slice controls its native slice."""
     buffer = io.BytesIO()
     resource = io.BytesIO()
@@ -38,7 +39,7 @@ def package(package_id='AdamE.Firebase.iOS.Core', value='12.12.0', dependency=''
                  for variant in ('', 'simulator', 'maccatalyst')]
     if macos and macos_slice:
         libraries.append({'LibraryIdentifier': 'macos-arm64_x86_64', 'LibraryPath': 'Core.framework',
-                          'SupportedPlatform': 'macos'})
+                          'SupportedPlatform': 'macos', 'SupportedArchitectures': list(macos_architectures)})
     for target, frameworks in ((resource, '<Frameworks>Foundation UIKit</Frameworks>' if macos else ''),
                                (macos_resource, f'<Frameworks>{macos_frameworks}</Frameworks>')):
         with zipfile.ZipFile(target, 'w') as native:
@@ -148,6 +149,9 @@ class ReleaseTests(unittest.TestCase):
             release.inspect_package(package(macos=True), p, scope, 'abc')
             for data, error in ((package(), 'Missing net10.0-macos assembly'),
                                 (package(macos=True, macos_slice=False), 'Missing native macOS slice'),
+                                (package(macos=True, macos_architectures=('arm64',)), 'Incomplete native macOS architectures'),
+                                (package(macos=True, extra={'lib/net10.0-macos/Firebase.Extra.resources/manifest': ''}),
+                                 'Uncompressed native resources'),
                                 (package(macos=True, macos_frameworks='Foundation UIKit'), 'Native Frameworks metadata differs')):
                 with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
                     release.inspect_package(data, p, scope, 'abc')

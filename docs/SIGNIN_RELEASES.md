@@ -5,6 +5,16 @@ Both use the protected `firebase-release` deployment environment, NuGet Trusted 
 same publication concurrency group. PR validation never publishes. A maintainer merges each PR and
 separately approves its deployment; merging alone does not authorize publication.
 
+## Releasing together with Firebase
+
+When one commit makes both channels eligible, Firebase publishes first and `signin-publish` is
+skipped in that run. Both channels build the shared support packages, and two builds of the same
+version are not byte-identical, so the second publication would stop with
+`Existing package conflict`. After the Firebase release completes, run the workflow manually on the
+same main commit: Firebase is no longer eligible, the Sign-In candidate reuses the published shared
+packages, and `signin-publish` waits for approval as usual. Do not merge other package changes to
+main in between.
+
 ## Setup and sequence
 
 The automation setup starts with `eng/signin-release.json` set to `releaseVersion: null`. This

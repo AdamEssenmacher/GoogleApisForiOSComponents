@@ -557,8 +557,11 @@ def inspect_package(data, package, packages, new_commit=None):
     for platform in platforms:
         require(any(n.startswith('lib/' + platform) and n.endswith('.dll') for n in names),
                 f"Missing {platform} assembly: {info['id']}")
-        require(any(n.startswith('lib/' + platform) and ('.resources/' in n or n.endswith('.resources.zip')) for n in names),
+        require(any(n.startswith('lib/' + platform) and n.endswith('.resources.zip') for n in names),
                 f"Missing {platform} native resources: {info['id']}")
+    # Only the compressed layout is inspected below, so the loose one must not slip through unread.
+    require(not any(n.startswith('lib/') and '.resources/' in n for n in names),
+            f"Uncompressed native resources: {info['id']}")
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         for name in names:
             if name.startswith('lib/net10.0-') and name.endswith('.resources.zip'):
@@ -572,8 +575,11 @@ def inspect_package(data, package, packages, new_commit=None):
                         require(framework.endswith('.xcframework'), f'Unexpected native reference: {framework}')
                         libraries = plistlib.loads(native.read(framework + '/Info.plist'))['AvailableLibraries']
                         if macos:
-                            require(any(lib['SupportedPlatform'] == 'macos' and not lib.get('SupportedPlatformVariant')
-                                        for lib in libraries), f'Missing native macOS slice: {framework}')
+                            slices = [lib for lib in libraries
+                                      if lib['SupportedPlatform'] == 'macos' and not lib.get('SupportedPlatformVariant')]
+                            require(len(slices) == 1, f'Missing native macOS slice: {framework}')
+                            require(set(slices[0].get('SupportedArchitectures', ())) == {'arm64', 'x86_64'},
+                                    f'Incomplete native macOS architectures: {framework}')
                         else:
                             variants = {lib.get('SupportedPlatformVariant', '') for lib in libraries if lib['SupportedPlatform'] == 'ios'}
                             require({'', 'simulator', 'maccatalyst'} <= variants, f'Missing native platform slices: {framework}')
