@@ -31,6 +31,7 @@ jobs:
     outputs:
       relevant: ${{ steps.plan.outputs.relevant }}
       eligible: ${{ steps.plan.outputs.eligible }}
+      unpublished: ${{ steps.plan.outputs.unpublished }}
       runner: ${{ steps.plan.outputs.runner }}
       xcode: ${{ steps.plan.outputs.xcode }}
     steps:
@@ -438,11 +439,17 @@ jobs:
             echo 'No Sign-In package or validation inputs changed.'
           fi
 
+  # Firebase publishes first. Both channels build the shared support packages, and two builds of
+  # one version are not byte-identical, so Sign-In never publishes while the configured Firebase
+  # release is unpublished, whichever run or commit that release was first planned in. Run the
+  # workflow again once the Firebase release exists: the Sign-In candidate then reuses the
+  # published shared packages (docs/SIGNIN_RELEASES.md).
   signin-publish:
-    needs: [signin-plan, signin-validation]
+    needs: [plan, signin-plan, signin-validation]
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.plan.outputs.unpublished == 'false' &&
       needs.signin-plan.outputs.eligible == 'true' && needs.signin-validation.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 60

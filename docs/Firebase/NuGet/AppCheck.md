@@ -46,7 +46,7 @@ Most Firebase feature packages require `AdamE.Firebase.iOS.Core` and app startup
 
 If you use a debug or custom provider factory, call `Firebase.AppCheck.AppCheck.SetAppCheckProviderFactory(...)` before `Firebase.Core.App.Configure()`.
 
-On macOS, `RecaptchaProvider` and `RecaptchaProviderFactory` are unavailable, as they are on Mac Catalyst. The debug, DeviceCheck and App Attest providers are available.
+On macOS, `RecaptchaProvider` and `RecaptchaProviderFactory` are unavailable, as they are on Mac Catalyst. The debug, DeviceCheck and App Attest providers are available. The binding exposes the App Attest provider on every supported macOS version, but App Attest itself only works on macOS 27 and later; on earlier versions it cannot produce a token. Check the native `DCAppAttestService.isSupported` value before choosing that provider.
 
 ## Version Alignment
 
