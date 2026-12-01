@@ -816,7 +816,11 @@ public sealed class BindingSurfaceCoverageBuilderTests
             var document = builder.Build(repoRoot, Manifest("Auth", "Storage"), "all");
 
             Assert.Equal(["Auth"], document.Targets.Select(static target => target.Id));
-            Assert.All(document.Targets.Single().RequiredPackages, package => Assert.Equal("12.19.3.1", package.Version));
+            var packages = document.Targets.Single().RequiredPackages.ToDictionary(package => package.Id, package => package.Version);
+            Assert.Equal("12.19.3.1", packages["AdamE.Firebase.iOS.ABTesting"]);
+            var expectedAuthVersion = Version.Parse(FirebasePackageVersions.DefaultFirebasePackageVersion);
+            Assert.Equal(expectedAuthVersion < new Version("12.19.3.1") ? "12.19.3.1" : expectedAuthVersion.ToString(),
+                packages["AdamE.Firebase.iOS.Auth"]);
             Assert.Equal(["Storage"], builder.SkippedTargets);
             // Waivers follow the surviving targets, so a skipped package cannot leave a stale one behind.
             Assert.Equal(["Auth"], document.Waivers.Select(static waiver => waiver.Target));

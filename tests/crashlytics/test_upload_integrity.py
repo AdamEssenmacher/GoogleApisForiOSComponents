@@ -12,6 +12,22 @@ ROOT = Path(__file__).resolve().parents[2]
 TARGETS = ROOT / 'source/Firebase/Crashlytics/Crashlytics.targets'
 # The fixture tool records that it ran and the arguments it was given.
 TOOL = b'#!/bin/sh\nprintf executed >> "$TEST_UPLOAD_MARKER"\nprintf \'%s\\n\' "$@" >> "$TEST_UPLOAD_MARKER.args"\n'
+TOOL += b'case "$5" in *.appex.dSYM) exit "${TEST_EXTENSION_EXIT:-0}";; esac\n'
+
+# Model the SDK's app generation list separately from what exists on disk.
+APP_SYMBOL_ITEMS = """
+<PropertyGroup>
+  <AppBundleExtension>.app</AppBundleExtension>
+  <AppBundleDir Condition="'$(AppBundleDir)'==''">$(DeviceSpecificOutputPath)$(AssemblyName).app</AppBundleDir>
+  <_AppBundleName>$([System.IO.Path]::GetFileNameWithoutExtension($(AppBundleDir)))</_AppBundleName>
+</PropertyGroup>
+<ItemGroup Condition="'$(NoDSymUtil)'!='true'">
+  <_GenerateDSymItems Include="$(AppBundleDir)/Contents/MacOS/$(AssemblyName)">
+    <DSymName>$(_AppBundleName).app.dSYM</DSymName><DSymDir>$(AppBundleDir).dSYM</DSymDir>
+  </_GenerateDSymItems>
+</ItemGroup>
+"""
+
 
 
 def targets_property(name):
@@ -66,7 +82,7 @@ class UploadIntegrityTests(unittest.TestCase):
         # Deleting it is immaterial to recovery, so the steps must not ask for it.
         self.assertNotIn(folder + '.locked', log)
 
-    def exercise(self, remote=False, content=TOOL, enabled=True, tamper=False, continue_on_error=False, recover=False, output_type="Exe", app_extension=False, properties=(), dsym=None, project_targets=''):
+    def exercise(self, remote=False, content=TOOL, enabled=True, tamper=False, continue_on_error=False, recover=False, output_type="Exe", app_extension=False, properties=(), dsym=None, project_targets='', extension_exit=0):
         with tempfile.TemporaryDirectory(prefix='crashlytics-integrity-') as tmp:
             root = Path(tmp).resolve()
             (root / 'global.json').write_bytes((ROOT / 'global.json').read_bytes())
@@ -81,8 +97,8 @@ class UploadIntegrityTests(unittest.TestCase):
             project = root / 'fixture.proj'
             # Local uploads use the real Exec task. Only remote builds need a session shim.
             tasks = DOWNLOAD_TARGET + (REMOTE_TASKS if remote else '')
-            project.write_text('<Project>' + tasks + project_targets + '<Import Project="' + str(ROOT / 'source/Firebase/Crashlytics/Crashlytics.targets') + '"/></Project>')
-            env = dict(os.environ, TEST_UPLOAD_MARKER=str(marker), TEST_REMOTE_ROOT=str(root / 'remote'), TEST_TAMPER_REMOTE=str(tamper).lower())
+            project.write_text('<Project>' + APP_SYMBOL_ITEMS + tasks + project_targets + '<Import Project="' + str(ROOT / 'source/Firebase/Crashlytics/Crashlytics.targets') + '"/></Project>')
+            env = dict(os.environ, TEST_EXTENSION_EXIT=str(extension_exit), TEST_UPLOAD_MARKER=str(marker), TEST_REMOTE_ROOT=str(root / 'remote'), TEST_TAMPER_REMOTE=str(tamper).lower())
             name = '_FirebaseCrashlyticsUploadDSymToFirebaseOn' + ('Windows' if remote else 'Mac')
             command = ['dotnet', 'msbuild', str(project), '-nologo', '-t:' + name,
                        '-p:XamarinBuildDownloadDir=' + str(root / 'cache') + '/',
@@ -189,16 +205,16 @@ class UploadIntegrityTests(unittest.TestCase):
         fixture = """
 <Target Name="_CollectItemsForPostProcessing">
   <ItemGroup><_PostProcessingItem Include="Reader.appex/Contents/MacOS/Reader">
-    <IsAppExtension>true</IsAppExtension><SourceProjectPath>$(MSBuildProjectDirectory)</SourceProjectPath>
+    <DSymDir>bin/Reader.appex.dSYM</DSymDir><IsAppExtension>true</IsAppExtension><SourceProjectPath>$(MSBuildProjectDirectory)</SourceProjectPath>
   </_PostProcessingItem></ItemGroup>
 </Target>
 <Target Name="ExtensionItems" DependsOnTargets="_CollectItemsForPostProcessing" Returns="@(_PostProcessingItem)" />
 <Target Name="GenerateExtensionSymbols" BeforeTargets="_FirebaseCrashlyticsLocateDSym">
   <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="ExtensionItems"
-           Properties="IsAppExtension=true;AppBundleDir=bin/Reader.appex">
-    <Output TaskParameter="TargetOutputs" ItemName="_GenerateDSymItems" />
+           Properties="IsAppExtension=true;AppBundleDir=bin/Reader.appex;FirebaseCrashlyticsUploadSymbolsContinueOnError=$(ExtensionContinueOnError)">
+    <Output TaskParameter="TargetOutputs" ItemName="_PostProcessingItem" />
   </MSBuild>
-  <ItemGroup><_GenerateDSymItems><DSymDir>bin/Reader.appex.dSYM</DSymDir></_GenerateDSymItems></ItemGroup>
+  <ItemGroup><_GenerateDSymItems Include="@(_PostProcessingItem)" Condition="'$(SkipExtensionSymbols)'!='true'" /></ItemGroup>
   <MakeDir Directories="bin/Reader.appex.dSYM" />
 </Target>"""
         code, executed, log = self.exercise(properties=macos, project_targets=fixture, dsym="bin/App.app.dSYM")
@@ -208,6 +224,36 @@ class UploadIntegrityTests(unittest.TestCase):
                           '-p', 'mac', '<root>/bin/App.app.dSYM',
                           '-gsp', '<root>/bin/Reader.appex/Contents/Resources/GoogleService-Info.plist',
                           '-p', 'mac', '<root>/bin/Reader.appex.dSYM'], self.tool_arguments)
+
+        for strict_extension in (True, False):
+            policy = 'ExtensionContinueOnError=' + str(not strict_extension)
+            for missing in (True, False):
+                with self.subTest(strict_extension=strict_extension, missing=missing):
+                    code, executed, log = self.exercise(
+                        properties=macos + (policy, 'SkipExtensionSymbols=' + str(missing)),
+                        continue_on_error=strict_extension, project_targets=fixture,
+                        dsym='bin/App.app.dSYM', extension_exit=3)
+                    self.assertEqual(code != 0, strict_extension, log)
+                    if missing:
+                        severity = 'error' if strict_extension else 'warning'
+                        self.assertIn(severity + ' FIRCLS001', log)
+                        self.assertIn('Reader.appex.dSYM', log)
+                        self.assertNotIn('<root>/bin/Reader.appex.dSYM', self.tool_arguments or [])
+                    else:
+                        self.assertIn('<root>/bin/Reader.appex.dSYM', self.tool_arguments)
+                        self.assertIn('code 3', log)
+
+    def test_stale_macos_dsym_skips_acquisition_and_uses_app_failure_policy(self):
+        for tolerate in (True, False):
+            with self.subTest(tolerate=tolerate):
+                code, executed, log = self.exercise(
+                    properties=self.APP + ('TargetFramework=net10.0-macos', 'NoDSymUtil=true',
+                                           'TestDownloadUnavailable=true'),
+                    dsym='bin/App.app.dSYM', content=None, continue_on_error=tolerate)
+                self.assertEqual(code == 0, tolerate, log)
+                self.assertFalse(executed)
+                self.assertIn(('warning' if tolerate else 'error') + ' FIRCLS001', log)
+                self.assertNotIn('fixture download unavailable', log)
 
     def test_universal_macos_inner_builds_neither_upload_nor_complain(self):
         # Each per-architecture inner build runs Build before the outer build has produced a dSYM.
