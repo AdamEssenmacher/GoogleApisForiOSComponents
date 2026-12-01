@@ -82,7 +82,7 @@ class UploadIntegrityTests(unittest.TestCase):
         # Deleting it is immaterial to recovery, so the steps must not ask for it.
         self.assertNotIn(folder + '.locked', log)
 
-    def exercise(self, remote=False, content=TOOL, enabled=True, tamper=False, continue_on_error=False, recover=False, output_type="Exe", app_extension=False, properties=(), dsym=None, project_targets='', extension_exit=0):
+    def exercise(self, remote=False, content=TOOL, enabled=True, tamper=False, continue_on_error=False, recover=False, output_type="Exe", app_extension=False, properties=(), dsym=None, project_targets='', extension_exit=0, directory_targets=''):
         with tempfile.TemporaryDirectory(prefix='crashlytics-integrity-') as tmp:
             root = Path(tmp).resolve()
             (root / 'global.json').write_bytes((ROOT / 'global.json').read_bytes())
@@ -97,16 +97,21 @@ class UploadIntegrityTests(unittest.TestCase):
             project = root / 'fixture.proj'
             # Local uploads use the real Exec task. Only remote builds need a session shim.
             tasks = DOWNLOAD_TARGET + (REMOTE_TASKS if remote else '')
-            project.write_text('<Project>' + APP_SYMBOL_ITEMS + tasks + project_targets + '<Import Project="' + str(ROOT / 'source/Firebase/Crashlytics/Crashlytics.targets') + '"/></Project>')
+            (root / 'Directory.Build.targets').write_text('<Project>' + directory_targets + '</Project>')
+            project.write_text(
+                '<Project><Import Project="' + str(TARGETS.with_suffix('.props')) + '"/>' +
+                APP_SYMBOL_ITEMS + tasks + project_targets + '<Import Project="' + str(TARGETS) +
+                '"/><Import Project="Directory.Build.targets"/></Project>')
             env = dict(os.environ, TEST_EXTENSION_EXIT=str(extension_exit), TEST_UPLOAD_MARKER=str(marker), TEST_REMOTE_ROOT=str(root / 'remote'), TEST_TAMPER_REMOTE=str(tamper).lower())
             name = '_FirebaseCrashlyticsUploadDSymToFirebaseOn' + ('Windows' if remote else 'Mac')
             command = ['dotnet', 'msbuild', str(project), '-nologo', '-t:' + name,
                        '-p:XamarinBuildDownloadDir=' + str(root / 'cache') + '/',
                        '-p:_FirebaseCrashlyticsScriptSha256=' + hashlib.sha256(TOOL).hexdigest(),
                        '-p:FirebaseCrashlyticsUploadSymbolsEnabled=' + str(enabled),
-                       '-p:FirebaseCrashlyticsUploadSymbolsContinueOnError=' + str(continue_on_error),
                        '-p:IsMacEnabled=true', '-p:BuildSessionId=fixture',
                        '-p:OutputType=' + output_type, '-p:IsAppExtension=' + str(app_extension)]
+            if continue_on_error is not None:
+                command.append('-p:FirebaseCrashlyticsUploadSymbolsContinueOnError=' + str(continue_on_error))
             command += ['-p:' + item for item in properties]
             result = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
             if recover:
@@ -210,8 +215,11 @@ class UploadIntegrityTests(unittest.TestCase):
 </Target>
 <Target Name="ExtensionItems" DependsOnTargets="_CollectItemsForPostProcessing" Returns="@(_PostProcessingItem)" />
 <Target Name="GenerateExtensionSymbols" BeforeTargets="_FirebaseCrashlyticsLocateDSym">
+  <PropertyGroup Condition="'$(ExtensionContinueOnError)'!=''">
+    <ExtensionPolicyOverride>FirebaseCrashlyticsUploadSymbolsContinueOnError=$(ExtensionContinueOnError)</ExtensionPolicyOverride>
+  </PropertyGroup>
   <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="ExtensionItems"
-           Properties="IsAppExtension=true;AppBundleDir=bin/Reader.appex;FirebaseCrashlyticsUploadSymbolsContinueOnError=$(ExtensionContinueOnError)">
+           Properties="IsAppExtension=true;AppBundleDir=bin/Reader.appex;$(ExtensionPolicyOverride)">
     <Output TaskParameter="TargetOutputs" ItemName="_PostProcessingItem" />
   </MSBuild>
   <ItemGroup><_GenerateDSymItems Include="@(_PostProcessingItem)" Condition="'$(SkipExtensionSymbols)'!='true'" /></ItemGroup>
@@ -242,6 +250,26 @@ class UploadIntegrityTests(unittest.TestCase):
                     else:
                         self.assertIn('<root>/bin/Reader.appex.dSYM', self.tool_arguments)
                         self.assertIn('code 3', log)
+
+        # Apply strict mode to the extension only, after NuGet imports the package targets.
+        code, _, log = self.exercise(
+            properties=macos, continue_on_error=None, project_targets=fixture,
+            dsym='bin/App.app.dSYM', extension_exit=3,
+            directory_targets="""<PropertyGroup Condition="'$(IsAppExtension)'=='true'">
+                <FirebaseCrashlyticsUploadSymbolsContinueOnError>false</FirebaseCrashlyticsUploadSymbolsContinueOnError>
+              </PropertyGroup>""")
+        self.assertNotEqual(0, code, log)
+        self.assertIn('code 3', log)
+
+    def test_directory_targets_can_require_app_symbols(self):
+        code, executed, log = self.exercise(
+            properties=self.APP + ('TargetFramework=net10.0-macos',), continue_on_error=None,
+            directory_targets="""<PropertyGroup>
+                <FirebaseCrashlyticsUploadSymbolsContinueOnError>false</FirebaseCrashlyticsUploadSymbolsContinueOnError>
+              </PropertyGroup>""")
+        self.assertNotEqual(0, code, log)
+        self.assertIn('error FIRCLS001', log)
+        self.assertFalse(executed)
 
     def test_stale_macos_dsym_skips_acquisition_and_uses_app_failure_policy(self):
         for tolerate in (True, False):

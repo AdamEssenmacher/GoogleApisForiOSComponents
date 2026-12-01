@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Xml.Linq;
+using FirebaseBindingAudit;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -71,6 +73,22 @@ public class ReleaseMetadataUpdateTests
     {
         try { return Helpers.Value.GetMethod(name)!.Invoke(null, args); }
         catch (TargetInvocationException e) when (e.InnerException is not null) { throw e.InnerException; }
+    }
+
+    [Fact]
+    public void IosSurfaceHostRequestsTheReleaseRevisionForTargetAndExtraPackages()
+    {
+        var root = RepositoryRoot();
+        using var release = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "eng", "firebase-release.json")));
+        var version = release.RootElement.GetProperty("releaseVersion").GetString();
+        var config = ConfigurationLoader.Load(Path.Combine(root, "scripts", "firebase-binding-audit.json"));
+        var manifest = BindingSurfaceCoverageManifestLoader.Load(
+            Path.Combine(root, "tests", "E2E", "Firebase.Foundation", "binding-surface-coverage.json"));
+        var document = new BindingSurfaceCoverageBuilder(config).Build(root, manifest, "RemoteConfig");
+        var packages = document.Targets.Single().RequiredPackages.ToDictionary(package => package.Id);
+
+        Assert.Equal(version, packages["AdamE.Firebase.iOS.RemoteConfig"].Version);
+        Assert.Equal(version, packages["AdamE.Firebase.iOS.ABTesting"].Version);
     }
 
     [Fact]

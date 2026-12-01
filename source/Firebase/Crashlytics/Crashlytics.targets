@@ -19,9 +19,6 @@
          app and produces its dSYM. Only the outer build has anything to upload. -->
     <_FirebaseCrashlyticsIsMacOSInnerBuild Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True' AND '$(_IsMultiRidBuild)'=='true'">True</_FirebaseCrashlyticsIsMacOSInnerBuild>
 
-    <_FirebaseCrashlyticsUploadSymbolsContinueOnError Condition="'$(FirebaseCrashlyticsUploadSymbolsContinueOnError)'=='True'">True</_FirebaseCrashlyticsUploadSymbolsContinueOnError>
-    <_FirebaseCrashlyticsUploadSymbolsContinueOnError Condition="'$(FirebaseCrashlyticsUploadSymbolsContinueOnError)'!='True'">False</_FirebaseCrashlyticsUploadSymbolsContinueOnError>
-
     <!-- Properties used to upload dSYM symbols to Firebase when using Visual Studio for Mac -->
     <_FirebaseCrashlyticsUploadDSymToFirebaseMasterAfterTargets Condition="'$(OS)'=='Unix'">Build</_FirebaseCrashlyticsUploadDSymToFirebaseMasterAfterTargets>
     <_FirebaseCrashlyticsUploadDSymToFirebaseMasterBeforeTargets Condition="'$(OS)'=='Unix'"></_FirebaseCrashlyticsUploadDSymToFirebaseMasterBeforeTargets>
@@ -69,7 +66,7 @@
     <ItemGroup>
       <_PostProcessingItem Condition="'%(_PostProcessingItem.IsAppExtension)'=='true' AND '%(_PostProcessingItem.SourceProjectPath)'=='$(MSBuildProjectDirectory)'">
         <CrashlyticsPlist>$([MSBuild]::NormalizePath($(MSBuildProjectDirectory), $(AppBundleDir), 'Contents/Resources/GoogleService-Info.plist'))</CrashlyticsPlist>
-        <CrashlyticsContinueOnError>$(_FirebaseCrashlyticsUploadSymbolsContinueOnError)</CrashlyticsContinueOnError>
+        <CrashlyticsContinueOnError>$(FirebaseCrashlyticsUploadSymbolsContinueOnError)</CrashlyticsContinueOnError>
       </_PostProcessingItem>
     </ItemGroup>
   </Target>
@@ -86,7 +83,7 @@
     <ItemGroup>
       <_FirebaseCrashlyticsUpload Include="$(_FirebaseCrashlyticsDSymPath)" Condition="'$(_FirebaseCrashlyticsIsMacOS)'!='True'">
         <CrashlyticsPlist>$(_FirebaseCrashlyticsAppBundle)/$(_FirebaseCrashlyticsAppResourcesFolder)GoogleService-Info.plist</CrashlyticsPlist>
-        <CrashlyticsContinueOnError>$(_FirebaseCrashlyticsUploadSymbolsContinueOnError)</CrashlyticsContinueOnError>
+        <CrashlyticsContinueOnError>$(FirebaseCrashlyticsUploadSymbolsContinueOnError)</CrashlyticsContinueOnError>
       </_FirebaseCrashlyticsUpload>
     </ItemGroup>
     <ItemGroup Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True'">
@@ -96,7 +93,7 @@
         Condition="'%(_GenerateDSymItems.DSymName)'=='$(_AppBundleName)$(AppBundleExtension).dSYM' AND Exists('%(_GenerateDSymItems.DSymDir)')" />
       <_FirebaseCrashlyticsUpload Include="@(_FirebaseCrashlyticsAppSymbols->'%(DSymDir)')">
         <CrashlyticsPlist>$(_FirebaseCrashlyticsAppBundle)/Contents/Resources/GoogleService-Info.plist</CrashlyticsPlist>
-        <CrashlyticsContinueOnError>$(_FirebaseCrashlyticsUploadSymbolsContinueOnError)</CrashlyticsContinueOnError>
+        <CrashlyticsContinueOnError>$(FirebaseCrashlyticsUploadSymbolsContinueOnError)</CrashlyticsContinueOnError>
       </_FirebaseCrashlyticsUpload>
       <_FirebaseCrashlyticsExtensionSymbols Include="@(_GenerateDSymItems)"
         Condition="'%(_GenerateDSymItems.CrashlyticsPlist)'!='' AND Exists('%(_GenerateDSymItems.DSymDir)')" />
@@ -105,7 +102,7 @@
       <_FirebaseCrashlyticsMissingExtension Remove="@(_FirebaseCrashlyticsExtensionSymbols)" />
       <_FirebaseCrashlyticsMissing Include="@(_FirebaseCrashlyticsMissingExtension->'%(DSymDir)')" />
       <_FirebaseCrashlyticsMissing Include="$(_FirebaseCrashlyticsDSymPath)" Condition="'@(_FirebaseCrashlyticsAppSymbols)'==''">
-        <CrashlyticsContinueOnError>$(_FirebaseCrashlyticsUploadSymbolsContinueOnError)</CrashlyticsContinueOnError>
+        <CrashlyticsContinueOnError>$(FirebaseCrashlyticsUploadSymbolsContinueOnError)</CrashlyticsContinueOnError>
       </_FirebaseCrashlyticsMissing>
     </ItemGroup>
     <PropertyGroup>
@@ -148,6 +145,6 @@
     
     <Message Text="Uploading dSYM to Firebase Console using Firebase $(_FirebaseScriptName) script" />
     <!-- Upload symbols to Firebase -->
-    <Exec SessionId="$(BuildSessionId)" Command="'./$(_FirebaseScriptName)' -gsp './$(DeviceSpecificOutputPath)$(AssemblyName).app/$(_FirebaseCrashlyticsAppResourcesFolder)GoogleService-Info.plist' -p $(_FirebaseCrashlyticsUploadPlatform) './$(DeviceSpecificOutputPath)$(AssemblyName).app.dSYM'" ContinueOnError="$(_FirebaseCrashlyticsUploadSymbolsContinueOnError)" />
+    <Exec SessionId="$(BuildSessionId)" Command="'./$(_FirebaseScriptName)' -gsp './$(DeviceSpecificOutputPath)$(AssemblyName).app/$(_FirebaseCrashlyticsAppResourcesFolder)GoogleService-Info.plist' -p $(_FirebaseCrashlyticsUploadPlatform) './$(DeviceSpecificOutputPath)$(AssemblyName).app.dSYM'" ContinueOnError="$(FirebaseCrashlyticsUploadSymbolsContinueOnError)" />
   </Target>
 </Project>
