@@ -55,6 +55,12 @@ The runner keeps the job's `.env` and `.path` from registration. Set `DOTNET_INS
 runner's `.env` to a directory inside the runner folder, so `actions/setup-dotnet` and
 `dotnet workload install` never touch a machine-wide .NET install.
 
+The Firebase `validate` job also runs native macOS test apps directly on the runner, with no
+simulator, in its `macos-smoke` and `macos-surface` lanes. It needs nothing beyond the pinned Xcode,
+and the test app is ad-hoc signed. `validate` and `signin-validate` both install the `macos` workload
+alongside `ios` and `maccatalyst`, but `signin-validate` runs no macOS lane: the Sign-In consumers
+cover iOS and Mac Catalyst only.
+
 ## Register a runner
 
 1. Download and extract the macOS ARM64 runner into its own folder, for example
