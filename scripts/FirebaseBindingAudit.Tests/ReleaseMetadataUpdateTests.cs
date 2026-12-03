@@ -85,8 +85,8 @@ public class ReleaseMetadataUpdateTests
         var document = new BindingSurfaceCoverageBuilder(config).Build(root, manifest, "RemoteConfig");
         var packages = document.Targets.Single().RequiredPackages.ToDictionary(package => package.Id);
 
-        // A binding revision can advance the release version without touching these two packages, so
-        // each reference is checked against its own project rather than the release number.
+        // Each generated reference must name the version its own project packs, because that is the
+        // version that gets published. The release number is not a stand-in for it.
         string PackageVersion(string name) => XDocument
             .Load(Path.Combine(root, "source", "Firebase", name, name + ".csproj"))
             .Descendants("PackageVersion").Single().Value;
