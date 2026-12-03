@@ -419,16 +419,26 @@ jobs:
   signin-validation:
     name: Google Sign-In validation
     if: always()
-    needs: [signin-plan, signin-validate]
+    needs: [plan, signin-plan, signin-validate]
     runs-on: ubuntu-latest
     steps:
       - env:
           PLAN_RESULT: ${{ needs.signin-plan.result }}
+          FIREBASE_PLAN_RESULT: ${{ needs.plan.result }}
+          ELIGIBLE: ${{ needs.signin-plan.outputs.eligible }}
           RELEVANT: ${{ needs.signin-plan.outputs.relevant }}
           VALIDATE_RESULT: ${{ needs.signin-validate.result }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           test "$PLAN_RESULT" = success
+          # signin-publish reads the Firebase plan to decide whether Firebase must publish first. If
+          # that job did not succeed the publish job is skipped, so say why instead of leaving a
+          # validated Sign-In release silently unpublished.
+          if [ "$ELIGIBLE" = true ] && [ "$GITHUB_REF" = refs/heads/main ] && [ "$EVENT_NAME" != pull_request ] \
+              && [ "$FIREBASE_PLAN_RESULT" != success ]; then
+            echo "::error::Sign-In publication is skipped because the Firebase plan job ended as '$FIREBASE_PLAN_RESULT', so the Firebase-first rule could not be checked. Re-run the failed jobs."
+            exit 1
+          fi
           if [ "$RELEVANT" = true ] && [ "$EVENT_NAME" != pull_request ]; then
             test "$VALIDATE_RESULT" = success
           elif [ "$RELEVANT" = true ]; then
