@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Security.Cryptography;
-using System.Text.Json;
 using System.Xml.Linq;
 using FirebaseBindingAudit;
 using Microsoft.CodeAnalysis;
@@ -75,16 +74,23 @@ public class ReleaseMetadataUpdateTests
         catch (TargetInvocationException e) when (e.InnerException is not null) { throw e.InnerException; }
     }
 
-    [Fact]
-    public void IosSurfaceHostRequestsEachPackagesOwnVersionForTargetAndExtraPackages()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SurfaceHostRequestsEachPackagesOwnVersionForTargetAndExtraPackages(bool macOS)
     {
         var root = RepositoryRoot();
         var config = ConfigurationLoader.Load(Path.Combine(root, "scripts", "firebase-binding-audit.json"));
         var manifest = BindingSurfaceCoverageManifestLoader.Load(
             Path.Combine(root, "tests", "E2E", "Firebase.Foundation", "binding-surface-coverage.json"));
-        var document = new BindingSurfaceCoverageBuilder(config).Build(root, manifest, "all");
+        // The macOS host takes its own path through the builder's package versions, so both are checked.
+        var builder = macOS
+            ? new BindingSurfaceCoverageBuilder(config, BindingSourcePlatform.MacOS)
+            : new BindingSurfaceCoverageBuilder(config);
+        var document = builder.Build(root, manifest, "all");
+        Assert.Equal(macOS, builder.SkippedTargets.Count > 0);
         Assert.Equal(
-            manifest.Targets.Select(target => target.Id).Order(StringComparer.Ordinal),
+            manifest.Targets.Select(target => target.Id).Except(builder.SkippedTargets).Order(StringComparer.Ordinal),
             document.Targets.Select(target => target.Id).Order(StringComparer.Ordinal));
 
         // Each generated reference must name the version its own project packs, because that is the
