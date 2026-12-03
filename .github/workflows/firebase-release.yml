@@ -424,11 +424,21 @@ jobs:
     steps:
       - env:
           PLAN_RESULT: ${{ needs.signin-plan.result }}
+          FIREBASE_PLAN_RESULT: ${{ needs.plan.result }}
+          ELIGIBLE: ${{ needs.signin-plan.outputs.eligible }}
           RELEVANT: ${{ needs.signin-plan.outputs.relevant }}
           VALIDATE_RESULT: ${{ needs.signin-validate.result }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           test "$PLAN_RESULT" = success
+          # signin-publish reads the Firebase plan to decide whether Firebase must publish first. If
+          # that job did not succeed the publish job is skipped, so say why instead of leaving a
+          # validated Sign-In release silently unpublished.
+          if [ "$ELIGIBLE" = true ] && [ "$GITHUB_REF" = refs/heads/main ] && [ "$EVENT_NAME" != pull_request ] \
+              && [ "$FIREBASE_PLAN_RESULT" != success ]; then
+            echo "::error::Sign-In publication is skipped because the Firebase plan job ended as '$FIREBASE_PLAN_RESULT', so the Firebase-first rule could not be checked. Re-run the failed jobs."
+            exit 1
+          fi
           if [ "$RELEVANT" = true ] && [ "$EVENT_NAME" != pull_request ]; then
             test "$VALIDATE_RESULT" = success
           elif [ "$RELEVANT" = true ]; then
@@ -447,8 +457,11 @@ jobs:
           needs.signin-plan.outputs.eligible == 'true' &&
           needs.plan.result == 'success' &&
           needs.plan.outputs.unpublished == 'true'
-        run: |
-          echo '::notice::Sign-In publication is waiting for the configured Firebase release. After Firebase publishes, manually run this workflow again on main at the same commit.'
+        run: >-
+          echo "::notice::Sign-In publication is waiting for the configured Firebase release.
+          After Firebase publishes, manually dispatch this workflow on main if it still points to this commit.
+          If main has advanced, review the release inputs before dispatching.
+          See ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/docs/SIGNIN_RELEASES.md#releasing-together-with-firebase"
 
   # Firebase publishes first. Both channels build the shared support packages, and two builds of
   # one version are not byte-identical, so Sign-In never publishes while the configured Firebase

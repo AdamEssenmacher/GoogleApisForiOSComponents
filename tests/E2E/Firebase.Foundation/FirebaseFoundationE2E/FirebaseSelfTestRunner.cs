@@ -21,6 +21,11 @@ public static class FirebaseSelfTestRunner
         var result = new FirebaseE2ERunResult
         {
             BundleId = NSBundle.MainBundle.BundleIdentifier ?? ExpectedBundleId,
+#if __MACOS__
+            Platform = "macos",
+#else
+            Platform = "ios",
+#endif
             StartedAtUtc = DateTimeOffset.UtcNow,
         };
 
