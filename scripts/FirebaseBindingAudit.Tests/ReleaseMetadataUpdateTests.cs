@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Security.Cryptography;
-using System.Text.Json;
 using System.Xml.Linq;
 using FirebaseBindingAudit;
 using Microsoft.CodeAnalysis;
@@ -75,20 +74,45 @@ public class ReleaseMetadataUpdateTests
         catch (TargetInvocationException e) when (e.InnerException is not null) { throw e.InnerException; }
     }
 
-    [Fact]
-    public void IosSurfaceHostRequestsTheReleaseRevisionForTargetAndExtraPackages()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SurfaceHostRequestsEachPackagesOwnVersionForTargetAndExtraPackages(bool macOS)
     {
         var root = RepositoryRoot();
-        using var release = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "eng", "firebase-release.json")));
-        var version = release.RootElement.GetProperty("releaseVersion").GetString();
         var config = ConfigurationLoader.Load(Path.Combine(root, "scripts", "firebase-binding-audit.json"));
         var manifest = BindingSurfaceCoverageManifestLoader.Load(
             Path.Combine(root, "tests", "E2E", "Firebase.Foundation", "binding-surface-coverage.json"));
-        var document = new BindingSurfaceCoverageBuilder(config).Build(root, manifest, "RemoteConfig");
-        var packages = document.Targets.Single().RequiredPackages.ToDictionary(package => package.Id);
+        // The macOS host takes its own path through the builder's package versions, so both are checked.
+        var builder = macOS
+            ? new BindingSurfaceCoverageBuilder(config, BindingSourcePlatform.MacOS)
+            : new BindingSurfaceCoverageBuilder(config);
+        var document = builder.Build(root, manifest, "all");
+        Assert.Equal(macOS, builder.SkippedTargets.Count > 0);
+        Assert.Equal(
+            manifest.Targets.Select(target => target.Id).Except(builder.SkippedTargets).Order(StringComparer.Ordinal),
+            document.Targets.Select(target => target.Id).Order(StringComparer.Ordinal));
 
-        Assert.Equal(version, packages["AdamE.Firebase.iOS.RemoteConfig"].Version);
-        Assert.Equal(version, packages["AdamE.Firebase.iOS.ABTesting"].Version);
+        // Each generated reference must name the version its own project packs, because that is the
+        // version that gets published. The release number is not a stand-in for it.
+        var packedVersions = Directory
+            .EnumerateFiles(Path.Combine(root, "source", "Firebase"), "*.csproj", SearchOption.AllDirectories)
+            .Select(XDocument.Load)
+            .Where(project => project.Descendants("PackageId").Any())
+            .ToDictionary(
+                project => project.Descendants("PackageId").Single().Value,
+                project => project.Descendants("PackageVersion").Single().Value);
+        var references = document.Targets
+            .SelectMany(target => target.RequiredPackages.Select(package => (Target: target.Id, package.Id, package.Version)))
+            .ToList();
+        Assert.Contains(references, reference => reference.Id != manifest.Targets.Single(t => t.Id == reference.Target).PackageId);
+        foreach (var reference in references)
+        {
+            Assert.True(packedVersions.TryGetValue(reference.Id, out var packed),
+                $"{reference.Target}: no project under source/Firebase packs {reference.Id}");
+            Assert.True(packed == reference.Version,
+                $"{reference.Target}: references {reference.Id} {reference.Version}, but its project packs {packed}");
+        }
     }
 
     [Fact]
