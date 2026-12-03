@@ -21,6 +21,10 @@ release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
 
 
+def lane_platform(name):
+    return 'macos' if name.startswith('macos-') else 'ios'
+
+
 def fat_macho(*cpu_types):
     return b'\xca\xfe\xba\xbe' + len(cpu_types).to_bytes(4, 'big') + b''.join(
         t.to_bytes(4, 'big') + bytes(16) for t in cpu_types)
@@ -362,11 +366,25 @@ class ReleaseTests(unittest.TestCase):
                     folder = Path(tmp)
                     for name in release.VALIDATIONS[2:]:
                         release.write(folder / (name + '.json'), {
-                            'Success': True, 'FatalError': None, 'Cases': [{'Success': True}],
+                            'Success': True, 'FatalError': None, 'Cases': [{'Success': True}], 'Platform': lane_platform(name),
                             'BindingSurfaceCoverage': evidence if name == lane else coverage})
                     with patch.dict(os.environ, {'UNIT_TEST_OUTCOME': 'success', 'PACKAGE_INSPECTION_OUTCOME': 'success'}):
                         with self.assertRaisesRegex(ValueError, 'Incomplete binding surface coverage'):
                             release.collect_validation(types.SimpleNamespace(results_dir=folder))
+
+    def test_validation_evidence_must_come_from_the_lanes_own_platform(self):
+        coverage = {'Target': 'all', 'SurfaceCount': 2, 'ExercisedCount': 2, 'WaivedCount': 0, 'FailedCount': 0}
+        # iOS results filed under a macOS lane, the reverse, and a host that does not say.
+        for lane, platform in (('macos-smoke', 'ios'), ('macos-surface', 'ios'), ('smoke', 'macos'), ('macos-smoke', None)):
+            with self.subTest(lane=lane, platform=platform), tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                for name in release.VALIDATIONS[2:]:
+                    release.write(folder / (name + '.json'), {
+                        'Success': True, 'FatalError': None, 'Cases': [{'Success': True}],
+                        'Platform': platform if name == lane else lane_platform(name), 'BindingSurfaceCoverage': coverage})
+                with patch.dict(os.environ, {'UNIT_TEST_OUTCOME': 'success', 'PACKAGE_INSPECTION_OUTCOME': 'success'}):
+                    with self.assertRaisesRegex(ValueError, lane + ' evidence is from another platform'):
+                        release.collect_validation(types.SimpleNamespace(results_dir=folder))
 
     def test_validation_evidence_rejects_failure_skipped_and_incomplete_results(self):
         for fault in (None, 'unit', 'inspection', 'case', 'surface', 'missing'):
@@ -375,6 +393,7 @@ class ReleaseTests(unittest.TestCase):
                 for name in release.VALIDATIONS[2:]:
                     release.write(folder / (name + '.json'), {
                         'Success': True, 'FatalError': None, 'Cases': [{'Success': fault != 'case'}],
+                        'Platform': lane_platform(name),
                         'BindingSurfaceCoverage': {'Target': 'all', 'SurfaceCount': 2,
                             'ExercisedCount': 1 if fault == 'surface' else 2, 'WaivedCount': 0, 'FailedCount': 0}})
                 if fault == 'missing':
