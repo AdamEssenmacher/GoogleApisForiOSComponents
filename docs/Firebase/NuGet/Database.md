@@ -22,11 +22,12 @@ Supported target frameworks include:
 
 - `net10.0-ios`
 - `net10.0-maccatalyst`
+- `net10.0-macos`
 
 When multi-targeting, condition package references so they restore only for Apple targets:
 
 ```xml
-<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' Or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">
+<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' Or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst' Or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'macos'">
   <PackageReference Include="AdamE.Firebase.iOS.Database" Version="x.y.z" />
 </ItemGroup>
 ```

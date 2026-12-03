@@ -1,14 +1,15 @@
 # Building Locally
 
-This repository builds .NET iOS and Mac Catalyst bindings plus NuGet packages using Cake.
+This repository builds .NET iOS and Mac Catalyst bindings plus NuGet packages using Cake. Most Firebase bindings also build for native macOS (`net10.0-macos`).
 
 ## Prerequisites
 
 - .NET SDK from `global.json`.
-- Xcode matching `nativeBuild.xcode` in `eng/firebase-release.json` (currently 27.1). The pinned
+- Xcode matching `nativeBuild.xcode` in `eng/firebase-release.json` (currently 27.2). The pinned
   .NET Apple workload set requires that exact Xcode major.minor version.
 - The Firebase bindings require at least Xcode 26.2 and Swift 6.2.3. The selected Xcode must also be compatible with the repository's pinned .NET Apple workloads.
 - CocoaPods (`pod`).
+- The `ios`, `maccatalyst` and `macos` .NET workloads (`dotnet workload restore Xamarin.Google.sln`).
 
 Restore the checked-in Cake tool manifest before building:
 

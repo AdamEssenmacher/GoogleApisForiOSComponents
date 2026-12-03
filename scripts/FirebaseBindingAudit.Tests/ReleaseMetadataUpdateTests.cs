@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Xml.Linq;
+using FirebaseBindingAudit;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -71,6 +72,47 @@ public class ReleaseMetadataUpdateTests
     {
         try { return Helpers.Value.GetMethod(name)!.Invoke(null, args); }
         catch (TargetInvocationException e) when (e.InnerException is not null) { throw e.InnerException; }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SurfaceHostRequestsEachPackagesOwnVersionForTargetAndExtraPackages(bool macOS)
+    {
+        var root = RepositoryRoot();
+        var config = ConfigurationLoader.Load(Path.Combine(root, "scripts", "firebase-binding-audit.json"));
+        var manifest = BindingSurfaceCoverageManifestLoader.Load(
+            Path.Combine(root, "tests", "E2E", "Firebase.Foundation", "binding-surface-coverage.json"));
+        // The macOS host takes its own path through the builder's package versions, so both are checked.
+        var builder = macOS
+            ? new BindingSurfaceCoverageBuilder(config, BindingSourcePlatform.MacOS)
+            : new BindingSurfaceCoverageBuilder(config);
+        var document = builder.Build(root, manifest, "all");
+        Assert.Equal(macOS, builder.SkippedTargets.Count > 0);
+        Assert.Equal(
+            manifest.Targets.Select(target => target.Id).Except(builder.SkippedTargets).Order(StringComparer.Ordinal),
+            document.Targets.Select(target => target.Id).Order(StringComparer.Ordinal));
+
+        // Each generated reference must name the version its own project packs, because that is the
+        // version that gets published. The release number is not a stand-in for it.
+        var packedVersions = Directory
+            .EnumerateFiles(Path.Combine(root, "source", "Firebase"), "*.csproj", SearchOption.AllDirectories)
+            .Select(XDocument.Load)
+            .Where(project => project.Descendants("PackageId").Any())
+            .ToDictionary(
+                project => project.Descendants("PackageId").Single().Value,
+                project => project.Descendants("PackageVersion").Single().Value);
+        var references = document.Targets
+            .SelectMany(target => target.RequiredPackages.Select(package => (Target: target.Id, package.Id, package.Version)))
+            .ToList();
+        Assert.Contains(references, reference => reference.Id != manifest.Targets.Single(t => t.Id == reference.Target).PackageId);
+        foreach (var reference in references)
+        {
+            Assert.True(packedVersions.TryGetValue(reference.Id, out var packed),
+                $"{reference.Target}: no project under source/Firebase packs {reference.Id}");
+            Assert.True(packed == reference.Version,
+                $"{reference.Target}: references {reference.Id} {reference.Version}, but its project packs {packed}");
+        }
     }
 
     [Fact]

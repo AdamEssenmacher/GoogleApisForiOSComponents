@@ -6,7 +6,7 @@ This repository is a community-supported continuation of the Xamarin Google/Fire
 - `AdamE.Google.iOS.*`
 - `AdamE.MLKit.iOS.*`
 
-The goal is to give .NET for iOS and Mac Catalyst developers a common binding baseline for Google, Firebase, and ML Kit native SDKs. That helps downstream libraries share the same native dependencies instead of each shipping incompatible copies of overlapping xcframeworks.
+The goal is to give .NET for iOS, Mac Catalyst and macOS developers a common binding baseline for Google, Firebase, and ML Kit native SDKs. That helps downstream libraries share the same native dependencies instead of each shipping incompatible copies of overlapping xcframeworks.
 
 This repo contains the binding projects, Cake build automation, and documentation used to build and validate those packages.
 
@@ -120,9 +120,22 @@ dotnet tool run dotnet-cake -- --target=nuget --names=Google.SignIn
 
 ## Installation and usage notes
 
-These packages target `net10.0-ios` and `net10.0-maccatalyst`. .NET 9 is no longer supported.
+These packages target `net10.0-ios`. The Firebase packages, their Google support packages and Google Sign-In also target `net10.0-maccatalyst`. Most Firebase packages also target `net10.0-macos` for native (AppKit) macOS apps; see [Native macOS](#native-macos-net100-macos). .NET 9 is no longer supported.
 
 The Firebase bindings require Xcode 26.2 or later and Swift 6.2.3 or later. Use an Xcode version compatible with the installed .NET Apple workloads; see [local build prerequisites](docs/BUILDING.md).
+
+### Native macOS (`net10.0-macos`)
+
+Mac Catalyst apps, including .NET MAUI apps running on Mac, use the `net10.0-maccatalyst` target and need nothing below. This section is for native AppKit apps that target `net10.0-macos`.
+
+- **Minimum package version:** `12.19.3.1` for the Firebase packages. Earlier versions have no macOS target and fail to restore for `net10.0-macos`.
+- **Minimum macOS version:** 14.0.
+- **Firebase packages with a macOS target:** ABTesting, Analytics, AppCheck, Auth, CloudFirestore, CloudFunctions, CloudMessaging, Core, Crashlytics, Database, Installations, RemoteConfig and Storage, together with the Google support packages they depend on.
+- **No macOS target:** AppDistribution, InAppMessaging and PerformanceMonitoring. The native SDKs do not support macOS. Google Sign-In, Maps, Places and the ML Kit packages are also iOS-only or iOS and Mac Catalyst only.
+- **Keychain access:** the native SDK stores the Firebase installation ID in the data-protection keychain. A macOS app needs a keychain access group (the Keychain Sharing capability) and a signing identity that can carry it. Without one, installation ID requests fail with a keychain entitlement error (`-34018`), which affects every product that depends on Installations. Two products that do not depend on Installations also write to that keychain and need the access group: Auth saves the signed-in user there, so sign-in fails with a keychain error, and AppCheck stores each token there, so token requests fail with a keychain error.
+- **APIs that do not exist on macOS** are left out of the macOS assemblies, so code that uses them does not compile for `net10.0-macos`. This mainly affects Auth (phone sign-in, the UIKit-based UI delegate flows, APNs token handling) and AppCheck (the reCAPTCHA provider). Each package README lists its own.
+- **Crashlytics symbol upload** needs a dSYM, which a macOS app build only produces when `NoDSymUtil` is `false` or the build archives. See the Crashlytics package README.
+- The native Firebase SDK describes its macOS support as beta, and feature coverage varies by product.
 
 ### `Firebase.Installations` may need an explicit reference
 
@@ -150,7 +163,7 @@ If your project targets multiple platforms, keep these packages inside Apple-onl
 </ItemGroup>
 ```
 
-Use the equivalent `maccatalyst` condition for Mac Catalyst targets.
+Use the equivalent `maccatalyst` condition for Mac Catalyst targets, and `macos` for native macOS targets of packages that provide one. Native macOS needs version `12.19.3.1` or later of the Firebase packages, rather than the version shown above.
 
 ### Windows and Visual Studio users should expect long-path limitations
 
@@ -170,9 +183,9 @@ Archiving can still be more reliable on macOS or from the command line.
 
 The lists below distinguish the required published baseline on [nuget.org](https://www.nuget.org/profiles/adamessenmacher) under the `adamessenmacher` owner profile from the versions prepared in [`components.cake`](components.cake). Prepared versions are not publication confirmation.
 
-Firebase and GoogleAppMeasurement `12.19.0` are the required published baseline for this update. Verify their publication through the [approved CI publishing workflow](docs/FIREBASE_RELEASES.md) before merging the 12.19.3 preparation. See the [12.19 native review and validation notes](docs/firebase-12.19-update.md), the [12.18 notes](docs/firebase-12.18-update.md), and the earlier [12.17 notes](docs/firebase-12.17-update.md).
+Firebase and GoogleAppMeasurement `12.19.3` are the required published baseline for this update. See the [12.19.3 native review and validation notes](docs/firebase-12.19.3-update.md), the [12.19 notes](docs/firebase-12.19-update.md), and the earlier [12.18 notes](docs/firebase-12.18-update.md).
 
-This checkout prepares Firebase and GoogleAppMeasurement `12.19.3`. Publication remains pending. See the [12.19.3 native review and validation notes](docs/firebase-12.19.3-update.md).
+This checkout prepares the binding-only revision `12.19.3.1` on the same native SDKs. It rebuilds every package in the Firebase release set and adds a native macOS (`net10.0-macos`) target to the Firebase packages whose native SDK supports it. Publication remains pending and follows the [approved CI publishing workflow](docs/FIREBASE_RELEASES.md).
 
 ### Published and prepared versions
 
@@ -180,22 +193,22 @@ This checkout prepares Firebase and GoogleAppMeasurement `12.19.3`. Publication 
 
 | Package | Required published baseline | Prepared version |
 | --- | --- | --- |
-| `ABTesting` | `12.19.0` | `12.19.3` |
-| `Analytics` | `12.19.0` | `12.19.3` |
-| `AppCheck` | `12.19.0` | `12.19.3` |
-| `AppDistribution` | `12.19.0` | `12.19.3` |
-| `Auth` | `12.19.0` | `12.19.3` |
-| `CloudFirestore` | `12.19.0` | `12.19.3` |
-| `CloudFunctions` | `12.19.0` | `12.19.3` |
-| `CloudMessaging` | `12.19.0` | `12.19.3` |
-| `Core` | `12.19.0` | `12.19.3` |
-| `Crashlytics` | `12.19.0` | `12.19.3` |
-| `Database` | `12.19.0` | `12.19.3` |
-| `InAppMessaging` | `12.19.0` | `12.19.3` |
-| `Installations` | `12.19.0` | `12.19.3` |
-| `PerformanceMonitoring` | `12.19.0` | `12.19.3` |
-| `RemoteConfig` | `12.19.0` | `12.19.3` |
-| `Storage` | `12.19.0` | `12.19.3` |
+| `ABTesting` | `12.19.3` | `12.19.3.1` |
+| `Analytics` | `12.19.3` | `12.19.3.1` |
+| `AppCheck` | `12.19.3` | `12.19.3.1` |
+| `AppDistribution` | `12.19.3` | `12.19.3.1` |
+| `Auth` | `12.19.3` | `12.19.3.1` |
+| `CloudFirestore` | `12.19.3` | `12.19.3.1` |
+| `CloudFunctions` | `12.19.3` | `12.19.3.1` |
+| `CloudMessaging` | `12.19.3` | `12.19.3.1` |
+| `Core` | `12.19.3` | `12.19.3.1` |
+| `Crashlytics` | `12.19.3` | `12.19.3.1` |
+| `Database` | `12.19.3` | `12.19.3.1` |
+| `InAppMessaging` | `12.19.3` | `12.19.3.1` |
+| `Installations` | `12.19.3` | `12.19.3.1` |
+| `PerformanceMonitoring` | `12.19.3` | `12.19.3.1` |
+| `RemoteConfig` | `12.19.3` | `12.19.3.1` |
+| `Storage` | `12.19.3` | `12.19.3.1` |
 
 #### Google packages (`AdamE.Google.iOS.*`)
 
@@ -203,7 +216,7 @@ This checkout prepares Firebase and GoogleAppMeasurement `12.19.3`. Publication 
 | --- | --- | --- |
 | `Maps` | `9.2.0.8` | `9.2.0.10` |
 | `Places` | `7.4.0.2` | `7.4.0.4` |
-| `SignIn` | `10.0.0` | `10.1.0.0` |
+| `SignIn` | `10.1.0` | `10.1.0.1` |
 
 #### Google support packages (`AdamE.Google.iOS.*`)
 
@@ -211,13 +224,13 @@ These packages are usually consumed transitively rather than referenced directly
 
 | Package | Required published baseline | Prepared version |
 | --- | --- | --- |
-| `AppCheckCore` | `11.3.2` | `11.3.2` |
-| `GoogleAppMeasurement` | `12.19.0` | `12.19.3` |
-| `GoogleDataTransport` | `10.1.0.6` | `10.1.0.6` |
-| `GoogleUtilities` | `8.1.5` | `8.1.5` |
-| `GTMSessionFetcher` | `3.5.0.8` | `3.5.0.8` |
-| `Nanopb` | `3.30910.0.6` | `3.30910.0.6` |
-| `PromisesObjC` | `2.4.0.8` | `2.4.0.8` |
+| `AppCheckCore` | `11.3.2` | `11.3.2.1` |
+| `GoogleAppMeasurement` | `12.19.3` | `12.19.3.1` |
+| `GoogleDataTransport` | `10.1.0.6` | `10.1.0.7` |
+| `GoogleUtilities` | `8.1.5` | `8.1.5.1` |
+| `GTMSessionFetcher` | `3.5.0.8` | `3.5.0.9` |
+| `Nanopb` | `3.30910.0.6` | `3.30910.0.7` |
+| `PromisesObjC` | `2.4.0.8` | `2.4.0.9` |
 
 #### ML Kit packages (`AdamE.MLKit.iOS.*`)
 
@@ -257,7 +270,7 @@ If you see errors like `Could not find a part of the path...`, `Could not find o
 
 ### Builds hanging in multi-targeted projects
 
-If a project targets Android, Windows, or other non-Apple TFMs, do not place these package references in an unconditional `ItemGroup`. Condition them so they only apply to the iOS or Mac Catalyst targets.
+If a project targets Android, Windows, or other non-Apple TFMs, do not place these package references in an unconditional `ItemGroup`. Condition them so they only apply to the iOS, Mac Catalyst or macOS targets.
 
 ### 7-zip extraction issues
 

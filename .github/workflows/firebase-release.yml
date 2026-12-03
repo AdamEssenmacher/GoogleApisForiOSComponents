@@ -31,6 +31,7 @@ jobs:
     outputs:
       relevant: ${{ steps.plan.outputs.relevant }}
       eligible: ${{ steps.plan.outputs.eligible }}
+      unpublished: ${{ steps.plan.outputs.unpublished }}
       runner: ${{ steps.plan.outputs.runner }}
       xcode: ${{ steps.plan.outputs.xcode }}
     steps:
@@ -123,7 +124,7 @@ jobs:
       - name: Install build and emulator tools
         run: |
           dotnet tool restore
-          dotnet workload install ios maccatalyst
+          dotnet workload install ios maccatalyst macos
           if ! command -v pod >/dev/null 2>&1; then
             sudo gem install cocoapods
           fi
@@ -158,12 +159,20 @@ jobs:
             cp tests/E2E/Firebase.Foundation/artifacts/firebase-foundation-result.json "output/firebase-results/$name.json"
             cp tests/E2E/Firebase.Foundation/artifacts/firebase-foundation-sim.log "output/firebase-results/$name.log"
           }
+          macos_lane() {
+            name="$1"; shift
+            tools/e2e/run-firebase-foundation.sh --platform macos --package-dir output/firebase-candidate --configuration Debug "$@"
+            cp tests/E2E/Firebase.Foundation/artifacts/firebase-foundation-macos-result.json "output/firebase-results/$name.json"
+            cp tests/E2E/Firebase.Foundation/artifacts/firebase-foundation-macos.log "output/firebase-results/$name.log"
+          }
           lane smoke
           lane surface --binding-surface-target all
           lane nullability --enable-nullability-validation
           lane firestore-pipeline --runtime-drift-case cloudfirestore-pipeline-bridges
           lane firestore-aggregate --runtime-drift-case cloudfirestore-aggregate-query --firestore-emulator
           lane firestore-filters --runtime-drift-case cloudfirestore-query-filters --firestore-emulator
+          macos_lane macos-smoke
+          macos_lane macos-surface --binding-surface-target all
       - name: Collect validation evidence
         env:
           UNIT_TEST_OUTCOME: ${{ steps.unit-tests.outcome }}
@@ -348,7 +357,7 @@ jobs:
       - name: Install pinned producer tools
         run: |
           dotnet tool restore
-          dotnet workload install ios maccatalyst
+          dotnet workload install ios maccatalyst macos
           pin=$(python3 -c 'import json; print(json.load(open("eng/signin-release.json"))["nativeBuild"]["cocoapods"])')
           # Install the pinned CocoaPods into a job-local gem home so the Mac's own gems are untouched.
           export GEM_HOME="$RUNNER_TEMP/gems"
@@ -410,16 +419,26 @@ jobs:
   signin-validation:
     name: Google Sign-In validation
     if: always()
-    needs: [signin-plan, signin-validate]
+    needs: [plan, signin-plan, signin-validate]
     runs-on: ubuntu-latest
     steps:
       - env:
           PLAN_RESULT: ${{ needs.signin-plan.result }}
+          FIREBASE_PLAN_RESULT: ${{ needs.plan.result }}
+          ELIGIBLE: ${{ needs.signin-plan.outputs.eligible }}
           RELEVANT: ${{ needs.signin-plan.outputs.relevant }}
           VALIDATE_RESULT: ${{ needs.signin-validate.result }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           test "$PLAN_RESULT" = success
+          # signin-publish reads the Firebase plan to decide whether Firebase must publish first. If
+          # that job did not succeed the publish job is skipped, so say why instead of leaving a
+          # validated Sign-In release silently unpublished.
+          if [ "$ELIGIBLE" = true ] && [ "$GITHUB_REF" = refs/heads/main ] && [ "$EVENT_NAME" != pull_request ] \
+              && [ "$FIREBASE_PLAN_RESULT" != success ]; then
+            echo "::error::Sign-In publication is skipped because the Firebase plan job ended as '$FIREBASE_PLAN_RESULT', so the Firebase-first rule could not be checked. Re-run the failed jobs."
+            exit 1
+          fi
           if [ "$RELEVANT" = true ] && [ "$EVENT_NAME" != pull_request ]; then
             test "$VALIDATE_RESULT" = success
           elif [ "$RELEVANT" = true ]; then
@@ -430,11 +449,17 @@ jobs:
             echo 'No Sign-In package or validation inputs changed.'
           fi
 
+  # Firebase publishes first. Both channels build the shared support packages, and two builds of
+  # one version are not byte-identical, so Sign-In never publishes while the configured Firebase
+  # release is unpublished, whichever run or commit that release was first planned in. Run the
+  # workflow again once the Firebase release exists: the Sign-In candidate then reuses the
+  # published shared packages (docs/SIGNIN_RELEASES.md).
   signin-publish:
-    needs: [signin-plan, signin-validation]
+    needs: [plan, signin-plan, signin-validation]
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.plan.outputs.unpublished == 'false' &&
       needs.signin-plan.outputs.eligible == 'true' && needs.signin-validation.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 60

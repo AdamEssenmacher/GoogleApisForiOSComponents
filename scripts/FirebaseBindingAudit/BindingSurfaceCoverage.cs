@@ -10,7 +10,7 @@ namespace FirebaseBindingAudit;
 
 internal static class FirebasePackageVersions
 {
-    public const string DefaultFirebasePackageVersion = "12.19.3";
+    public const string DefaultFirebasePackageVersion = "12.19.3.1";
 }
 
 internal sealed class BindingSurfaceCoverageManifest
@@ -135,11 +135,16 @@ internal sealed class BindingSurfaceCoverageBuilder
     private static readonly BindingSurfaceNativeSelector[] EmptySelectors = [];
     private readonly AuditConfiguration auditConfiguration;
     private readonly BindingSyntaxParser parser;
+    private readonly BindingSourcePlatform platform;
 
-    public BindingSurfaceCoverageBuilder(AuditConfiguration auditConfiguration)
+    /// <summary>Targets the last Build left out because their package does not build for the platform.</summary>
+    public IReadOnlyList<string> SkippedTargets { get; private set; } = [];
+
+    public BindingSurfaceCoverageBuilder(AuditConfiguration auditConfiguration, BindingSourcePlatform? platform = null)
     {
         this.auditConfiguration = auditConfiguration;
-        parser = new BindingSyntaxParser(auditConfiguration.ManualAttributes, auditConfiguration.BindingAttributes);
+        this.platform = platform ?? BindingSourcePlatform.Default;
+        parser = new BindingSyntaxParser(auditConfiguration.ManualAttributes, auditConfiguration.BindingAttributes, this.platform);
     }
 
     public BindingSurfaceCoverageDocument Build(
@@ -149,7 +154,9 @@ internal sealed class BindingSurfaceCoverageBuilder
     {
         var manifestTargetsById = manifest.Targets.ToDictionary(static target => target.Id, StringComparer.OrdinalIgnoreCase);
         var selectedTargets = SelectTargets(manifest.Targets, selectedTarget);
+        var selectsAll = string.Equals(selectedTarget, "all", StringComparison.OrdinalIgnoreCase);
         var targetDocuments = new List<BindingSurfaceCoverageTargetDocument>();
+        var skippedTargets = new List<string>();
 
         foreach (var targetManifest in selectedTargets)
         {
@@ -158,6 +165,19 @@ internal sealed class BindingSurfaceCoverageBuilder
             if (auditTarget is null)
             {
                 throw new InvalidOperationException($"Coverage target '{targetManifest.Id}' is not present in scripts/firebase-binding-audit.json.");
+            }
+
+            if (!platform.IsTargetedBy(auditTarget.BaselineDirectoryPath(repoRoot)))
+            {
+                // "all" means every package that exists on this platform; naming one that does not is a mistake.
+                if (!selectsAll)
+                {
+                    throw new InvalidOperationException(
+                        $"Coverage target '{targetManifest.Id}' does not build for {platform.TargetPlatform}.");
+                }
+
+                skippedTargets.Add(targetManifest.Id);
+                continue;
             }
 
             var sourceFiles = targetManifest.SourceFiles
@@ -191,7 +211,7 @@ internal sealed class BindingSurfaceCoverageBuilder
             var helperFileSet = helperFiles.ToHashSet(StringComparer.Ordinal);
             var snapshot = parser.Parse(comparableFiles, helperFiles);
             var surfaces = BuildSurfaces(targetManifest.Id, snapshot, helperFileSet)
-                .Concat(BuildPublicHelperSurfaces(targetManifest.Id, helperFiles))
+                .Concat(BuildPublicHelperSurfaces(targetManifest.Id, helperFiles, platform))
                 .OrderBy(static surface => surface.SurfaceId, StringComparer.Ordinal)
                 .ToList();
             var duplicateSurfaceIds = surfaces
@@ -221,7 +241,15 @@ internal sealed class BindingSurfaceCoverageBuilder
                 surfaces));
         }
 
-        var selectedTargetIds = selectedTargets.Select(static target => target.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        SkippedTargets = skippedTargets;
+        if (targetDocuments.Count == 0)
+        {
+            // An empty inventory would let a coverage lane pass without exercising anything.
+            throw new InvalidOperationException(
+                $"No coverage target builds for {platform.TargetPlatform}. Skipped: {string.Join(", ", skippedTargets)}.");
+        }
+
+        var selectedTargetIds = targetDocuments.Select(static target => target.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var selectedWaivers = manifest.Waivers
             .Where(waiver => selectedTargetIds.Contains(waiver.Target))
             .OrderBy(static waiver => waiver.Target, StringComparer.Ordinal)
@@ -605,7 +633,7 @@ internal sealed class BindingSurfaceCoverageBuilder
         return normalized;
     }
 
-    private static IEnumerable<BindingSurfaceDescriptor> BuildPublicHelperSurfaces(string target, IReadOnlyList<string> helperFiles)
+    private static IEnumerable<BindingSurfaceDescriptor> BuildPublicHelperSurfaces(string target, IReadOnlyList<string> helperFiles, BindingSourcePlatform platform)
     {
         foreach (var helperFile in helperFiles)
         {
@@ -614,8 +642,8 @@ internal sealed class BindingSurfaceCoverageBuilder
                 continue;
             }
 
-            var syntaxTree = CSharpSyntaxTree.ParseText(File.ReadAllText(helperFile), path: helperFile);
-            var root = syntaxTree.GetCompilationUnitRoot();
+            var syntaxTree = platform.Parse(helperFile);
+            var root = (CompilationUnitSyntax)syntaxTree.GetRoot();
             foreach (var delegateDeclaration in root.DescendantNodes().OfType<DelegateDeclarationSyntax>())
             {
                 if (!IsEffectivelyPublic(delegateDeclaration))
@@ -1074,7 +1102,7 @@ internal sealed class BindingSurfaceCoverageBuilder
         return (attribute, attribute is null ? null : value);
     }
 
-    private static void AddPackage(
+    private void AddPackage(
         Dictionary<string, BindingSurfacePackageReference> packages,
         string packageId,
         string version)
@@ -1084,10 +1112,17 @@ internal sealed class BindingSurfaceCoverageBuilder
             return;
         }
 
+        version = string.IsNullOrWhiteSpace(version) ? FirebasePackageVersions.DefaultFirebasePackageVersion : version;
+        if (platform == BindingSourcePlatform.MacOS && packageId.StartsWith("AdamE.Firebase.iOS.", StringComparison.Ordinal)
+            && version == "12.19.3")
+        {
+            version = "12.19.3.1";
+        }
+
         packages.TryAdd(packageId, new BindingSurfacePackageReference
         {
             Id = packageId,
-            Version = string.IsNullOrWhiteSpace(version) ? FirebasePackageVersions.DefaultFirebasePackageVersion : version
+            Version = version
         });
     }
 

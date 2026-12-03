@@ -3,7 +3,6 @@
 using CoreGraphics;
 using Foundation;
 using ObjCRuntime;
-using UIKit;
 
 namespace Firebase.Crashlytics {
 	delegate void HasUnsentReportsHandler (bool hasUnsentReports);

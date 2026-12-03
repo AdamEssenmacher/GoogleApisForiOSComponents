@@ -22,11 +22,12 @@ Supported target frameworks include:
 
 - `net10.0-ios`
 - `net10.0-maccatalyst`
+- `net10.0-macos`
 
 When multi-targeting, condition package references so they restore only for Apple targets:
 
 ```xml
-<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' Or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">
+<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' Or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst' Or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'macos'">
   <PackageReference Include="AdamE.Firebase.iOS.Crashlytics" Version="x.y.z" />
 </ItemGroup>
 ```
@@ -67,7 +68,21 @@ To keep upload enabled but fail the build if upload fails:
 </PropertyGroup>
 ```
 
-For one-off builds, pass the same values as command-line MSBuild properties, such as `dotnet build -c Release /p:FirebaseCrashlyticsUploadSymbolsEnabled=false`. Prefer the app `.csproj`, `Directory.Build.targets`, or command-line properties over `Directory.Build.props` so the value is applied after NuGet package props set their defaults. The upload target expects the app bundle to contain `GoogleService-Info.plist`.
+For one-off builds, pass the same values as command-line MSBuild properties, such as `dotnet build -c Release /p:FirebaseCrashlyticsUploadSymbolsEnabled=false`. Prefer the app `.csproj`, `Directory.Build.targets`, or command-line properties over `Directory.Build.props` so the value is applied after NuGet package props set their defaults. The upload target expects the app bundle to contain `GoogleService-Info.plist`. For a native macOS app it reads that file from the bundle's `Contents/Resources` folder and uploads symbols for the `mac` platform.
+
+A native macOS app build only produces a dSYM when `NoDSymUtil` is `false` or the build archives, so an ordinary `Release` build has nothing to upload. In that case the upload is skipped with warning `FIRCLS001` (an error with the same code when `FirebaseCrashlyticsUploadSymbolsContinueOnError` is `false`). To upload symbols from macOS builds, set this for the configuration you ship:
+
+```xml
+<PropertyGroup Condition="'$(Configuration)' == 'Release'">
+  <NoDSymUtil>false</NoDSymUtil>
+</PropertyGroup>
+```
+
+For a macOS app with extensions, enable uploads in the containing app and each extension that uses Crashlytics. The containing app uploads each extension’s generated dSYM with that extension’s `GoogleService-Info.plist`.
+
+To disable uploads from macOS builds, set `FirebaseCrashlyticsUploadSymbolsEnabled` to `false`. Adding `FIRCLS001` to `NoWarn` silences the missing-dSYM warning. Uploads still run when symbols are available. With warnings treated as errors, `WarningsNotAsErrors` keeps it a warning.
+
+On macOS this package relies on Firebase Installations, which stores the installation ID in the data-protection keychain. The app needs a keychain access group (the Keychain Sharing capability); see the `AdamE.Firebase.iOS.Installations` package notes.
 
 ## Version Alignment
 

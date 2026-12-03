@@ -9,8 +9,15 @@
     <!-- Xamarin.Build.Download names its download cache after the item plus the ToFile extension. -->
     <_FirebaseCrashlyticsDownloadCache>$(_FirebaseCrashlyticsItemsFolder)$([System.IO.Path]::GetExtension('$(_FirebaseScriptName)'))</_FirebaseCrashlyticsDownloadCache>
     
-    <_FirebaseCrashlyticsUploadSymbolsContinueOnError Condition="'$(FirebaseCrashlyticsUploadSymbolsContinueOnError)'=='True'">True</_FirebaseCrashlyticsUploadSymbolsContinueOnError>
-    <_FirebaseCrashlyticsUploadSymbolsContinueOnError Condition="'$(FirebaseCrashlyticsUploadSymbolsContinueOnError)'!='True'">False</_FirebaseCrashlyticsUploadSymbolsContinueOnError>
+    <!-- A native macOS app keeps its resources under Contents/Resources and uploads as the mac platform. -->
+    <_FirebaseCrashlyticsIsMacOS Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'macos'">True</_FirebaseCrashlyticsIsMacOS>
+    <_FirebaseCrashlyticsUploadPlatform>ios</_FirebaseCrashlyticsUploadPlatform>
+    <_FirebaseCrashlyticsUploadPlatform Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True'">mac</_FirebaseCrashlyticsUploadPlatform>
+    <_FirebaseCrashlyticsAppResourcesFolder></_FirebaseCrashlyticsAppResourcesFolder>
+    <_FirebaseCrashlyticsAppResourcesFolder Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True'">Contents/Resources/</_FirebaseCrashlyticsAppResourcesFolder>
+    <!-- A universal macOS build runs Build once per runtime identifier before the outer build merges the
+         app and produces its dSYM. Only the outer build has anything to upload. -->
+    <_FirebaseCrashlyticsIsMacOSInnerBuild Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True' AND '$(_IsMultiRidBuild)'=='true'">True</_FirebaseCrashlyticsIsMacOSInnerBuild>
 
     <!-- Properties used to upload dSYM symbols to Firebase when using Visual Studio for Mac -->
     <_FirebaseCrashlyticsUploadDSymToFirebaseMasterAfterTargets Condition="'$(OS)'=='Unix'">Build</_FirebaseCrashlyticsUploadDSymToFirebaseMasterAfterTargets>
@@ -35,8 +42,15 @@
     AfterTargets="$(_FirebaseCrashlyticsUploadDSymToFirebaseMasterAfterTargets)"
     BeforeTargets="$(_FirebaseCrashlyticsUploadDSymToFirebaseMasterBeforeTargets)"
     DependsOnTargets="$(_FirebaseCrashlyticsUploadDSymToFirebaseMasterDependsOnTargets)" />
+  <!-- Xamarin.Build.Download only schedules its download for iOS and Android apps. Depending on it here
+       fetches the pinned tool on every other platform too; where it has already run this is a no-op. -->
+  <!-- A macOS build with no dSYM has nothing to upload, so it neither downloads nor verifies the tool:
+       an unreachable download must not fail a build that would never run it. The local upload target
+       runs _FirebaseCrashlyticsLocateDSym first, so the upload list is populated by the time this condition is
+       evaluated. Every path that executes the tool still verifies it here first. -->
   <Target Name="_FirebaseCrashlyticsVerifyUploadTool"
-    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True'">
+    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True' AND ('$(OS)'!='Unix' OR '$(_FirebaseCrashlyticsIsMacOS)'!='True' OR '@(_FirebaseCrashlyticsUpload)'!='')"
+    DependsOnTargets="_XamarinBuildDownload">
     <Error Condition="!Exists('$(_FirebaseCrashlyticsSDKBaseFolder)$(_FirebaseScriptName)')"
       Text="Crashlytics upload tool is missing. From $(XamarinBuildDownloadDir), delete both the $(_FirebaseCrashlyticsItemsFolder) directory and the $(_FirebaseCrashlyticsItemsFolder).unpacked marker beside it, then rebuild to download the pinned tool again. The marker records the download as complete, so deleting the directory on its own restores nothing. Delete $(_FirebaseCrashlyticsDownloadCache) as well if an earlier failed attempt left it there, because its bytes are restored in place of a fresh download." />
     <GetFileHash Files="$(_FirebaseCrashlyticsSDKBaseFolder)$(_FirebaseScriptName)" Algorithm="SHA256">
@@ -45,17 +59,71 @@
     <Error Condition="'%(_FirebaseCrashlyticsHashedTool.FileHash)'!='$(_FirebaseCrashlyticsScriptSha256)'"
       Text="Crashlytics upload tool SHA-256 mismatch. The tool was not executed. From $(XamarinBuildDownloadDir), delete both the $(_FirebaseCrashlyticsItemsFolder) directory and the $(_FirebaseCrashlyticsItemsFolder).unpacked marker beside it, then rebuild to download the pinned tool again. The marker records the download as complete, so deleting the directory on its own leaves the rejected bytes in place. Delete $(_FirebaseCrashlyticsDownloadCache) as well if an earlier failed attempt left it there, because its bytes are restored in place of a fresh download." />
   </Target>
+  <!-- The SDK carries post-processing metadata from each extension into the containing app.
+       Preserve the extension's Firebase configuration until the app has generated its dSYM. -->
+  <Target Name="_FirebaseCrashlyticsMarkExtensionSymbols" AfterTargets="_CollectItemsForPostProcessing"
+    Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True' AND '$(IsAppExtension)'=='True' AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True'">
+    <ItemGroup>
+      <_PostProcessingItem Condition="'%(_PostProcessingItem.IsAppExtension)'=='true' AND '%(_PostProcessingItem.SourceProjectPath)'=='$(MSBuildProjectDirectory)'">
+        <CrashlyticsPlist>$([MSBuild]::NormalizePath($(MSBuildProjectDirectory), $(AppBundleDir), 'Contents/Resources/GoogleService-Info.plist'))</CrashlyticsPlist>
+        <CrashlyticsContinueOnError>$(FirebaseCrashlyticsUploadSymbolsContinueOnError)</CrashlyticsContinueOnError>
+      </_PostProcessingItem>
+    </ItemGroup>
+  </Target>
+  <!-- Works out where the app bundle and its dSYM are, and reports a macOS build that has no dSYM. -->
+  <Target Name="_FirebaseCrashlyticsLocateDSym"
+    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True' AND '$(_FirebaseCrashlyticsIsMacOSInnerBuild)'!='True' AND ('$(_FirebaseCrashlyticsIsMacOS)'!='True' OR '$(IsAppExtension)'!='True')">
+    <PropertyGroup>
+      <_FirebaseCrashlyticsAppBundle>$(MSBuildProjectDirectory)/$(DeviceSpecificOutputPath)$(AssemblyName).app</_FirebaseCrashlyticsAppBundle>
+      <!-- The macOS SDK names the bundle after ApplicationTitle when one is set, so take the path it
+           computed rather than assuming the assembly name. -->
+      <_FirebaseCrashlyticsAppBundle Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True' AND '$(AppBundleDir)'!=''">$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(AppBundleDir.TrimEnd('/'))'))</_FirebaseCrashlyticsAppBundle>
+      <_FirebaseCrashlyticsDSymPath>$(_FirebaseCrashlyticsAppBundle).dSYM</_FirebaseCrashlyticsDSymPath>
+    </PropertyGroup>
+    <ItemGroup>
+      <_FirebaseCrashlyticsUpload Include="$(_FirebaseCrashlyticsDSymPath)" Condition="'$(_FirebaseCrashlyticsIsMacOS)'!='True'">
+        <CrashlyticsPlist>$(_FirebaseCrashlyticsAppBundle)/$(_FirebaseCrashlyticsAppResourcesFolder)GoogleService-Info.plist</CrashlyticsPlist>
+        <CrashlyticsContinueOnError>$(FirebaseCrashlyticsUploadSymbolsContinueOnError)</CrashlyticsContinueOnError>
+      </_FirebaseCrashlyticsUpload>
+    </ItemGroup>
+    <ItemGroup Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True'">
+      <!-- The SDK computes this list for the current build. A dSYM directory left by a
+           previous build with different NoDSymUtil settings is insufficient. -->
+      <_FirebaseCrashlyticsAppSymbols Include="@(_GenerateDSymItems)"
+        Condition="'%(_GenerateDSymItems.DSymName)'=='$(_AppBundleName)$(AppBundleExtension).dSYM' AND Exists('%(_GenerateDSymItems.DSymDir)')" />
+      <_FirebaseCrashlyticsUpload Include="@(_FirebaseCrashlyticsAppSymbols->'%(DSymDir)')">
+        <CrashlyticsPlist>$(_FirebaseCrashlyticsAppBundle)/Contents/Resources/GoogleService-Info.plist</CrashlyticsPlist>
+        <CrashlyticsContinueOnError>$(FirebaseCrashlyticsUploadSymbolsContinueOnError)</CrashlyticsContinueOnError>
+      </_FirebaseCrashlyticsUpload>
+      <_FirebaseCrashlyticsExtensionSymbols Include="@(_GenerateDSymItems)"
+        Condition="'%(_GenerateDSymItems.CrashlyticsPlist)'!='' AND Exists('%(_GenerateDSymItems.DSymDir)')" />
+      <_FirebaseCrashlyticsUpload Include="@(_FirebaseCrashlyticsExtensionSymbols->'%(DSymDir)')" />
+      <_FirebaseCrashlyticsMissingExtension Include="@(_PostProcessingItem)" Condition="'%(_PostProcessingItem.CrashlyticsPlist)'!=''" />
+      <_FirebaseCrashlyticsMissingExtension Remove="@(_FirebaseCrashlyticsExtensionSymbols)" />
+      <_FirebaseCrashlyticsMissing Include="@(_FirebaseCrashlyticsMissingExtension->'%(DSymDir)')" />
+      <_FirebaseCrashlyticsMissing Include="$(_FirebaseCrashlyticsDSymPath)" Condition="'@(_FirebaseCrashlyticsAppSymbols)'==''">
+        <CrashlyticsContinueOnError>$(FirebaseCrashlyticsUploadSymbolsContinueOnError)</CrashlyticsContinueOnError>
+      </_FirebaseCrashlyticsMissing>
+    </ItemGroup>
+    <PropertyGroup>
+      <_FirebaseCrashlyticsMissingMacOSDSymText>Set NoDSymUtil to false for the configuration you ship, or set FirebaseCrashlyticsUploadSymbolsEnabled to false.</_FirebaseCrashlyticsMissingMacOSDSymText>
+    </PropertyGroup>
+    <Warning Code="FIRCLS001" Condition="'%(_FirebaseCrashlyticsMissing.CrashlyticsContinueOnError)'=='True'" Text="Crashlytics has no current dSYM for %(_FirebaseCrashlyticsMissing.Identity). $(_FirebaseCrashlyticsMissingMacOSDSymText)" />
+    <Error Code="FIRCLS001" Condition="'@(_FirebaseCrashlyticsMissing)'!='' AND '%(_FirebaseCrashlyticsMissing.CrashlyticsContinueOnError)'!='True'" Text="Crashlytics has no current dSYM for %(_FirebaseCrashlyticsMissing.Identity). $(_FirebaseCrashlyticsMissingMacOSDSymText)" />
+  </Target>
 <!-- Target to upload dSYM symbols to Firebase when using Visual Studio for Mac -->
   <Target Name="_FirebaseCrashlyticsUploadDSymToFirebaseOnMac"
-    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True'"
-    DependsOnTargets="_FirebaseCrashlyticsVerifyUploadTool">
-    <!-- Make file executable -->
-    <Exec Command="chmod +x '$(_FirebaseCrashlyticsSDKBaseFolder)$(_FirebaseScriptName)'" ContinueOnError="true" />
-    
-    <Message Text="Uploading dSYM to Firebase Console using Firebase $(_FirebaseScriptName) script located at $(_FirebaseCrashlyticsSDKBaseFolder)" />
-    <!-- Upload symbols to Firebase -->
-    <Exec Command="'$(_FirebaseCrashlyticsSDKBaseFolder)$(_FirebaseScriptName)' -gsp '$(MSBuildProjectDirectory)\$(DeviceSpecificOutputPath)$(AssemblyName).app\GoogleService-Info.plist' -p ios '$(MSBuildProjectDirectory)\$(DeviceSpecificOutputPath)$(AssemblyName).app.dSYM'"
-      ContinueOnError="$(_FirebaseCrashlyticsUploadSymbolsContinueOnError)" />
+    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True' AND '$(_FirebaseCrashlyticsIsMacOSInnerBuild)'!='True' AND ('$(_FirebaseCrashlyticsIsMacOS)'!='True' OR '$(IsAppExtension)'!='True')"
+    DependsOnTargets="_FirebaseCrashlyticsLocateDSym;_FirebaseCrashlyticsVerifyUploadTool">
+    <PropertyGroup>
+      <_FirebaseCrashlyticsTool>$([MSBuild]::NormalizePath($(_FirebaseCrashlyticsSDKBaseFolder), $(_FirebaseScriptName)))</_FirebaseCrashlyticsTool>
+    </PropertyGroup>
+    <Exec Condition="'@(_FirebaseCrashlyticsUpload)'!=''" Command="chmod +x &quot;$CRASHLYTICS_TOOL&quot;"
+      EnvironmentVariables="CRASHLYTICS_TOOL=$(_FirebaseCrashlyticsTool)" ContinueOnError="true" />
+    <Exec Condition="'@(_FirebaseCrashlyticsUpload)'!=''"
+      Command="&quot;$CRASHLYTICS_TOOL&quot; -gsp &quot;$CRASHLYTICS_PLIST&quot; -p $(_FirebaseCrashlyticsUploadPlatform) &quot;$CRASHLYTICS_DSYM&quot;"
+      EnvironmentVariables="CRASHLYTICS_TOOL=$(_FirebaseCrashlyticsTool);CRASHLYTICS_PLIST=%(_FirebaseCrashlyticsUpload.CrashlyticsPlist);CRASHLYTICS_DSYM=%(_FirebaseCrashlyticsUpload.FullPath)"
+      ContinueOnError="%(_FirebaseCrashlyticsUpload.CrashlyticsContinueOnError)" />
   </Target>
   <!-- Target to upload dSYM symbols to Firebase when using Visual Studio for Windows -->
   <Target Name="_FirebaseCrashlyticsUploadDSymToFirebaseOnWindows"
@@ -77,6 +145,6 @@
     
     <Message Text="Uploading dSYM to Firebase Console using Firebase $(_FirebaseScriptName) script" />
     <!-- Upload symbols to Firebase -->
-    <Exec SessionId="$(BuildSessionId)" Command="'./$(_FirebaseScriptName)' -gsp './$(DeviceSpecificOutputPath)$(AssemblyName).app/GoogleService-Info.plist' -p ios './$(DeviceSpecificOutputPath)$(AssemblyName).app.dSYM'" ContinueOnError="$(_FirebaseCrashlyticsUploadSymbolsContinueOnError)" />
+    <Exec SessionId="$(BuildSessionId)" Command="'./$(_FirebaseScriptName)' -gsp './$(DeviceSpecificOutputPath)$(AssemblyName).app/$(_FirebaseCrashlyticsAppResourcesFolder)GoogleService-Info.plist' -p $(_FirebaseCrashlyticsUploadPlatform) './$(DeviceSpecificOutputPath)$(AssemblyName).app.dSYM'" ContinueOnError="$(FirebaseCrashlyticsUploadSymbolsContinueOnError)" />
   </Target>
 </Project>

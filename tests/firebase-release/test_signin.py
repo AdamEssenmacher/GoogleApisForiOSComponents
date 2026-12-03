@@ -32,7 +32,8 @@ class SignInTests(unittest.TestCase):
         release.configure_channel('firebase')
         self.assertEqual(release.CONFIG, 'eng/firebase-release.json')
         self.assertEqual(release.TAG_PREFIX, 'firebase-v')
-        self.assertEqual(len(release.VALIDATIONS), 8)
+        self.assertEqual(len(release.VALIDATIONS), 10)
+        self.assertLessEqual({'macos-smoke', 'macos-surface'}, set(release.VALIDATIONS))
 
     def test_exact_scope(self):
         release.validate_scope(packages())

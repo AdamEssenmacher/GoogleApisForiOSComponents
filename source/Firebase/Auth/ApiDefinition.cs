@@ -1,6 +1,8 @@
 ﻿using System;
 
+#if !__MACOS__
 using UIKit;
+#endif
 using Foundation;
 using ObjCRuntime;
 using CoreGraphics;
@@ -247,6 +249,7 @@ namespace Firebase.Auth
 		string CustomAuthDomain { get; set; }
 
 		// @property (nonatomic, readonly, copy) NSData * _Nullable APNSToken;
+		[NoMac]
 		[NullAllowed]
 		[Export ("APNSToken", ArgumentSemantic.Copy)]
 		NSData ApnsToken { get; }
@@ -271,10 +274,12 @@ namespace Firebase.Auth
 		[Export ("signInWithEmail:link:completion:")]
 		void SignInWithLink (string email, string link, [NullAllowed] AuthDataResultHandler completion);
 
+#if !__MACOS__
 		// -(void)signInWithProvider:(id<FIRFederatedAuthProvider> _Nonnull)provider UIDelegate:(id<FIRAuthUIDelegate> _Nullable)UIDelegate completion:(FIRAuthDataResultCallback _Nullable)completion;
 		[Async]
 		[Export ("signInWithProvider:UIDelegate:completion:")]
 		void SignInWithProvider (IFederatedAuthProvider provider, [NullAllowed] IAuthUIDelegate uiDelegate, [NullAllowed] AuthDataResultHandler completion);
+#endif
 
 		// - (void) signInWithCredential:(FIRAuthCredential*) credential completion:(nullable FIRAuthDataResultCallback) completion;
 		[Async]
@@ -340,6 +345,9 @@ namespace Firebase.Auth
 		bool IsSignIn (string link);
 
 		// -(void)initializeRecaptchaConfigWithCompletion:(void (^ _Nullable)(NSError * _Nullable))completion;
+		// The native SDK compiles this selector for iOS only; the Mac Catalyst and macOS slices lack it.
+		[NoMac]
+		[NoMacCatalyst]
 		[Async]
 		[Export ("initializeRecaptchaConfigWithCompletion:")]
 		void InitializeRecaptchaConfig ([NullAllowed] AuthVoidErrorHandler completion);
@@ -374,14 +382,17 @@ namespace Firebase.Auth
 		void RevokeToken (string authorizationCode, [NullAllowed] AuthVoidErrorHandler completion);
 
 		// - (BOOL)canHandleURL:(nonnull NSURL *)URL;
+		[NoMac]
 		[Export ("canHandleURL:")]
 		bool CanHandleUrl (NSUrl url);
 
 		// -(void)setAPNSToken:(NSData * _Nonnull)token type:(FIRAuthAPNSTokenType)type;
+		[NoMac]
 		[Export ("setAPNSToken:type:")]
 		void SetApnsToken (NSData token, AuthApnsTokenType type);
 
 		// -(BOOL)canHandleNotification:(NSDictionary * _Nonnull)userInfo;
+		[NoMac]
 		[Export ("canHandleNotification:")]
 		bool CanHandleNotification (NSDictionary userInfo);
 
@@ -465,6 +476,8 @@ namespace Firebase.Auth
 		NSDictionary<NSString, NSObject> Claims { get; }
 	}
 
+	// The UI delegate presents UIKit view controllers, so it and every member taking one exist only where UIKit does.
+#if !__MACOS__
 	interface IAuthUIDelegate
 	{
 	}
@@ -485,6 +498,7 @@ namespace Firebase.Auth
 		[Export ("dismissViewControllerAnimated:completion:")]
 		void DismissViewController (bool animated, [NullAllowed] Action completion);
 	}
+#endif
 
 	// @interface FIREmailAuthProvider : NSObject
 	[DisableDefaultCtor]
@@ -539,10 +553,12 @@ namespace Firebase.Auth
 	[Protocol]
 	[BaseType (typeof (NSObject), Name = "FIRFederatedAuthProvider")]
 	interface FederatedAuthProvider {
+#if !__MACOS__
 		// @required -(void)getCredentialWithUIDelegate:(id<FIRAuthUIDelegate> _Nullable)UIDelegate completion:(FIRAuthCredentialCallback _Nullable)completion;
 		[Abstract]
 		[Export ("getCredentialWithUIDelegate:completion:")]
 		void Completion ([NullAllowed] IAuthUIDelegate uiDelegate, [NullAllowed] AuthCredentialCallbackHandler completion);
+#endif
 	}
 
 	// typedef void (^FIRGameCenterCredentialCallback)(FIRAuthCredential * _Nullable, NSError * _Nullable);
@@ -777,6 +793,7 @@ namespace Firebase.Auth
 	delegate void VerificationResultHandler ([NullAllowed] string verificationId, [NullAllowed] NSError error);
 
 	// @interface FIRPhoneAuthProvider : NSObject
+	[NoMac]
 	[DisableDefaultCtor]
 	[BaseType (typeof (NSObject), Name = "FIRPhoneAuthProvider")]
 	interface PhoneAuthProvider
@@ -799,6 +816,7 @@ namespace Firebase.Auth
 		[Export ("providerWithAuth:")]
 		PhoneAuthProvider Create (Auth auth);
 
+#if !__MACOS__
 		// - (void)verifyPhoneNumber:(NSString *)phoneNumber UIDelegate:(nullable id<FIRAuthUIDelegate>)UIDelegate completion:(nullable FIRVerificationResultCallback) completion;
 		[Async]
 		[Export ("verifyPhoneNumber:UIDelegate:completion:")]
@@ -813,6 +831,7 @@ namespace Firebase.Auth
 		[Async]
 		[Export ("verifyPhoneNumberWithMultiFactorInfo:UIDelegate:multiFactorSession:completion:")]
 		void VerifyPhoneNumber (PhoneMultiFactorInfo phoneMultiFactorInfo, [NullAllowed] IAuthUIDelegate uiDelegate, [NullAllowed] MultiFactorSession session, [NullAllowed] VerificationResultHandler completion);
+#endif
 
 		// -(FIRPhoneAuthCredential * _Nonnull)credentialWithVerificationID:(NSString * _Nonnull)verificationID verificationCode:(NSString * _Nonnull)verificationCode;
 		[Export ("credentialWithVerificationID:verificationCode:")]
@@ -917,6 +936,7 @@ namespace Firebase.Auth
 		void UpdatePassword (string password, [NullAllowed] UserProfileChangeHandler completion);
 
 		// -(void)updatePhoneNumberCredential:(FIRPhoneAuthCredential * _Nonnull)phoneNumberCredential completion:(FIRUserProfileChangeCallback _Nullable)completion;
+		[NoMac]
 		[Async]
 		[Export ("updatePhoneNumberCredential:completion:")]
 		void UpdatePhoneNumberCredential (PhoneAuthCredential phoneNumberCredential, [NullAllowed] UserProfileChangeHandler completion);
@@ -935,10 +955,12 @@ namespace Firebase.Auth
 		[Export ("reauthenticateWithCredential:completion:")]
 		void Reauthenticate (AuthCredential credential, [NullAllowed] AuthDataResultHandler completion);
 
+#if !__MACOS__
 		// -(void)reauthenticateWithProvider:(id<FIRFederatedAuthProvider> _Nonnull)provider UIDelegate:(id<FIRAuthUIDelegate> _Nullable)UIDelegate completion:(FIRAuthDataResultCallback _Nullable)completion __attribute__((swift_name("reauthenticate(with:uiDelegate:completion:)"))) __attribute__((availability(ios, introduced=8.0)));
 		[Async]
 		[Export ("reauthenticateWithProvider:UIDelegate:completion:")]
 		void Reauthenticate (FederatedAuthProvider provider, [NullAllowed] AuthUIDelegate @delegate, [NullAllowed] AuthDataResultHandler completion);
+#endif
 
 		// -(void)getIDTokenResultWithCompletion:(FIRAuthTokenResultCallback _Nullable)completion;
 		[Async]
@@ -965,10 +987,12 @@ namespace Firebase.Auth
 		[Export ("linkWithCredential:completion:")]
 		void Link (AuthCredential credential, [NullAllowed] AuthDataResultHandler completion);
 
+#if !__MACOS__
 		// -(void)linkWithProvider:(id<FIRFederatedAuthProvider> _Nonnull)provider UIDelegate:(id<FIRAuthUIDelegate> _Nullable)UIDelegate completion:(FIRAuthDataResultCallback _Nullable)completion __attribute__((swift_name("link(with:uiDelegate:completion:)"))) __attribute__((availability(ios, introduced=8.0)));
 		[Async]
 		[Export ("linkWithProvider:UIDelegate:completion:")]
 		void Link (FederatedAuthProvider provider, [NullAllowed] AuthUIDelegate @delegate, [NullAllowed] AuthDataResultHandler completion);
+#endif
 
 		// -(void)unlinkFromProvider:(NSString * _Nonnull)provider completion:(FIRAuthResultCallback _Nullable)completion;
 		[Async]

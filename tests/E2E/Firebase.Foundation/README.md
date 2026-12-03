@@ -64,6 +64,26 @@ The runner writes logs and JSON results under:
 
 `Release` remains available for manual runs, but the automated simulator lane uses `Debug` to avoid the heavier AOT/LLVM step on lower-memory machines.
 
+## macOS lanes
+
+`FirebaseFoundationE2E.Mac` is a native macOS (`net10.0-macos`) host that shares the test logic of the iOS app. It has no window: it prints progress to standard output, writes the same result file, and exits.
+
+```sh
+tools/e2e/run-firebase-foundation.sh --platform macos
+```
+
+The lanes need no simulator. Two are supported: the default smoke cases, and binding surface coverage:
+
+```sh
+tools/e2e/run-firebase-foundation.sh --platform macos --binding-surface-target all
+```
+
+On macOS the coverage inventory is built from a macOS view of the binding sources: it defines the macOS preprocessor symbols, leaves out every declaration marked `[NoMac]`, and includes only the packages whose project targets `net10.0-macos`. `all` therefore means every package available on macOS; naming a package that is not fails.
+
+The host is ad-hoc signed, so it has no keychain access group. On macOS the native SDK keeps the installation ID in the data-protection keychain, so `InstallationsSurface` accepts one native error on this platform, the missing keychain entitlement (`-34018`), and records it in the case detail. Any other error still fails the case.
+
+`--allow-xcode-mismatch` skips the .NET SDK's Xcode version check for a local run on a different Xcode. Treat such a run as provisional; release validation never passes the flag.
+
 ## Optional nullability validation mode
 
 This project also supports an opt-in nullability validation lane that exercises the shipped consumer APIs for the current Firebase nullability fixes and verifies those APIs still work with the broadened contracts. The lane is binding-focused: configuration-dependent Firebase errors are acceptable as long as the managed API crosses into native correctly and does not fail with a binding-layer exception. It currently covers the fixes that are safely exercisable in the E2E app; Cloud Functions remains out of scope for the nullability lane, and selector-oriented runtime cases are handled through the targeted runtime drift mode instead.

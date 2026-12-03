@@ -83,7 +83,7 @@ class ReviewRegressionTests(unittest.TestCase):
             self.assertEqual(['AppCheckCore'], owners, framework)
         dependencies = {item.attrib['Include']: item.attrib.get('Version')
                         for item in projects['Core'].iter('PackageReference')}
-        self.assertEqual('[11.3.2,12.0.0)', dependencies['AdamE.Google.iOS.AppCheckCore'])
+        self.assertEqual('[11.3.2.1,12.0.0)', dependencies['AdamE.Google.iOS.AppCheckCore'])
 
     def test_exact_resolution_tracks_shared_appcheck_native_dependencies(self):
         legacy = {'GoogleSignIn': '9.1.0', 'AppAuth': '2.0.0', 'GTMAppAuth': '5.0.0',
@@ -189,6 +189,12 @@ class ReviewRegressionTests(unittest.TestCase):
                      dict(SupportedPlatform='ios', SupportedPlatformVariant='maccatalyst',
                           SupportedArchitectures=['arm64', 'x86_64'])]
         validation.native_libraries(libraries, 'fixture')
+        # A framework owned by a package that also targets macOS carries exactly one more slice.
+        macos = libraries + [dict(SupportedPlatform='macos', SupportedArchitectures=['arm64', 'x86_64'])]
+        validation.native_libraries(macos, 'fixture', macos=True)
+        for mismatch, flag in ((macos, False), (libraries, True)):
+            with self.subTest(macos=flag), self.assertRaises(ValueError):
+                validation.native_libraries(mismatch, 'fixture', macos=flag)
         missing_device = copy.deepcopy(libraries)
         missing_device[0]['SupportedPlatform'] = 'macos'
         wrong_device = copy.deepcopy(libraries)

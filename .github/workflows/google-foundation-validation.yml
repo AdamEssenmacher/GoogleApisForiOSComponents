@@ -79,14 +79,14 @@ jobs:
     needs: plan
     if: needs.plan.outputs.places == 'true'
     # Native builds run only on the maintainers' self-hosted Mac (docs/SELF_HOSTED_MACOS_RUNNER.md).
-    runs-on: [self-hosted, macOS, ARM64, xcode-27.1]
+    runs-on: [self-hosted, macOS, ARM64, xcode-27.2]
     timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Select Xcode 27.1
-        run: tools/ci/select-xcode.sh 27.1
+      - name: Select Xcode 27.2
+        run: tools/ci/select-xcode.sh 27.2
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v5
@@ -141,14 +141,14 @@ jobs:
     needs: plan
     if: needs.plan.outputs.maps == 'true'
     # Native builds run only on the maintainers' self-hosted Mac (docs/SELF_HOSTED_MACOS_RUNNER.md).
-    runs-on: [self-hosted, macOS, ARM64, xcode-27.1]
+    runs-on: [self-hosted, macOS, ARM64, xcode-27.2]
     timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Select Xcode 27.1
-        run: tools/ci/select-xcode.sh 27.1
+      - name: Select Xcode 27.2
+        run: tools/ci/select-xcode.sh 27.2
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v5

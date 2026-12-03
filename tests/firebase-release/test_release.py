@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,27 +21,52 @@ release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
 
 
-def package(package_id='AdamE.Firebase.iOS.Core', value='12.12.0', dependency='', commit='abc', extra=None):
+def lane_platform(name):
+    return 'macos' if name.startswith('macos-') else 'ios'
+
+
+def fat_macho(*cpu_types):
+    return b'\xca\xfe\xba\xbe' + len(cpu_types).to_bytes(4, 'big') + b''.join(
+        t.to_bytes(4, 'big') + bytes(16) for t in cpu_types)
+
+
+FAT_MACHO = fat_macho(0x0100000C, 0x01000007)
+
+
+def package(package_id='AdamE.Firebase.iOS.Core', value='12.12.0', dependency='', commit='abc', extra=None,
+            macos=False, macos_slice=True, macos_frameworks='Foundation AppKit',
+            macos_architectures=('arm64', 'x86_64'), macos_binary=None):
+    """macos adds a net10.0-macos target whose manifest links macos_frameworks; macos_slice controls its native slice."""
     buffer = io.BytesIO()
     resource = io.BytesIO()
+    macos_resource = io.BytesIO()
     def put(archive, name, data):
         # ZipInfo pins the 1980 timestamp so repeated calls produce identical bytes.
         archive.writestr(zipfile.ZipInfo(name), data)
-    with zipfile.ZipFile(resource, 'w') as native:
-        put(native, 'manifest', '<BindingAssembly><NativeReference Name="Core.xcframework"><Kind>Framework</Kind></NativeReference></BindingAssembly>')
-        libraries = []
-        for variant in ('', 'simulator', 'maccatalyst'):
-            identifier = 'ios-arm64' + ('-' + variant if variant else '')
-            libraries.append({'LibraryIdentifier': identifier, 'LibraryPath': 'Core.framework',
-                              'SupportedPlatform': 'ios', 'SupportedPlatformVariant': variant})
-            put(native, f'Core.xcframework/{identifier}/Core.framework/Core', 'binary')
-        put(native, 'Core.xcframework/Info.plist', plistlib.dumps({'AvailableLibraries': libraries}))
+    def manifest(frameworks):
+        return ('<BindingAssembly><NativeReference Name="Core.xcframework"><Kind>Framework</Kind>'
+                f'{frameworks}</NativeReference></BindingAssembly>')
+    libraries = [{'LibraryIdentifier': 'ios-arm64' + ('-' + variant if variant else ''), 'LibraryPath': 'Core.framework',
+                  'SupportedPlatform': 'ios', 'SupportedPlatformVariant': variant}
+                 for variant in ('', 'simulator', 'maccatalyst')]
+    if macos and macos_slice:
+        libraries.append({'LibraryIdentifier': 'macos-arm64_x86_64', 'LibraryPath': 'Core.framework',
+                          'SupportedPlatform': 'macos', 'SupportedArchitectures': list(macos_architectures)})
+    for target, frameworks in ((resource, '<Frameworks>Foundation UIKit</Frameworks>' if macos else ''),
+                               (macos_resource, f'<Frameworks>{macos_frameworks}</Frameworks>')):
+        with zipfile.ZipFile(target, 'w') as native:
+            put(native, 'manifest', manifest(frameworks))
+            for library in libraries:
+                put(native, f"Core.xcframework/{library['LibraryIdentifier']}/Core.framework/Core",
+                    macos_binary or FAT_MACHO if library['SupportedPlatform'] == 'macos' else 'binary')
+            put(native, 'Core.xcframework/Info.plist', plistlib.dumps({'AvailableLibraries': libraries}))
     with zipfile.ZipFile(buffer, 'w') as archive:
         put(archive, 'package.nuspec', f'<package><metadata><id>{package_id}</id><version>{value}</version>'
             f'<repository commit="{commit}"/><dependencies>{dependency}</dependencies></metadata></package>')
-        for platform in ('ios', 'maccatalyst'):
+        for platform in ('ios', 'maccatalyst') + (('macos',) if macos else ()):
             put(archive, f'lib/net10.0-{platform}/Firebase.Core.dll', 'assembly')
-            put(archive, f'lib/net10.0-{platform}/Firebase.Core.resources.zip', resource.getvalue())
+            put(archive, f'lib/net10.0-{platform}/Firebase.Core.resources.zip',
+                (macos_resource if platform == 'macos' else resource).getvalue())
         for name, data in (extra or {}).items():
             put(archive, name, data)
     return buffer.getvalue()
@@ -119,6 +145,47 @@ class ReleaseTests(unittest.TestCase):
             project.write_text('<Project><ItemGroup><_NativeReference Include="Missing.xcframework"/></ItemGroup></Project>')
             with self.assertRaisesRegex(ValueError, 'missing=.*Missing.xcframework'):
                 release.inspect_package(package(), p, {p['id']: p}, 'abc')
+
+    def test_macos_target_is_inspected_per_platform(self):
+        condition = "$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'macos'"
+        def write(project, frameworks='net10.0-ios;net10.0-maccatalyst;net10.0-macos'):
+            project.write_text(
+                f'<Project><PropertyGroup><TargetFrameworks>{frameworks}</TargetFrameworks></PropertyGroup><ItemGroup>'
+                '<NativeReference Include="../Core.xcframework"><Kind>Framework</Kind>'
+                f'<Frameworks>Foundation UIKit</Frameworks><Frameworks Condition="{condition}">Foundation AppKit</Frameworks>'
+                '</NativeReference></ItemGroup></Project>')
+        with tempfile.TemporaryDirectory() as tmp, patch.object(release, 'ROOT', Path(tmp)):
+            project = Path(tmp) / 'Core.csproj'
+            p = {**self.p, 'project': 'Core.csproj'}
+            scope = {p['id']: p}
+            write(project)
+            release.inspect_package(package(macos=True), p, scope, 'abc')
+            for data, error in ((package(), 'Missing net10.0-macos assembly'),
+                                (package(macos=True, macos_slice=False), 'Missing native macOS slice'),
+                                (package(macos=True, macos_architectures=('arm64',)), 'Incomplete native macOS architectures'),
+                                (package(macos=True, macos_binary=fat_macho(0x0100000C)),
+                                 'binary architectures differ from Info.plist'),
+                                (package(macos=True, macos_binary=b'\xcf\xfa\xed\xfe\x0c\x00\x00\x01' + bytes(24)),
+                                 'binary architectures differ from Info.plist'),
+                                (package(macos=True, extra={'lib/net10.0-macos/Firebase.Extra.resources/manifest': ''}),
+                                 'Uncompressed native resources'),
+                                (package(macos=True, macos_frameworks='Foundation UIKit'), 'Native Frameworks metadata differs')):
+                with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                    release.inspect_package(data, p, scope, 'abc')
+            # A project that does not target macOS must not ship macOS assets.
+            write(project, 'net10.0-ios;net10.0-maccatalyst')
+            with self.assertRaisesRegex(ValueError, 'Unexpected net10.0-macos assets'):
+                release.inspect_package(package(macos=True), p, scope, 'abc')
+
+    def test_platform_condition_selects_native_references(self):
+        project = ET.fromstring(
+            '<Project><ItemGroup><NativeReference Include="A.xcframework"/>'
+            '''<NativeReference Include="B.xcframework" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'macos'"/>'''
+            '''<NativeReference Include="C.xcframework" Condition="'$(Other)'!='True'"/></ItemGroup></Project>''')
+        def names(macos):
+            return [e.attrib['Include'][0] for e in project.iter('NativeReference') if release.applies_to(e, macos)]
+        self.assertEqual(['A', 'B', 'C'], names(False))
+        self.assertEqual(['A', 'C'], names(True))
 
     def test_only_404_means_missing(self):
         for code in (401, 403, 429, 500, 404):
@@ -263,6 +330,7 @@ class ReleaseTests(unittest.TestCase):
             release.plan(types.SimpleNamespace(metadata='unused', online=False, base='base', manual=False, output=dest))
             result = json.loads(dest.read_text())
             self.assertFalse(result['eligible'])
+            self.assertFalse(result['unpublished'])
             self.assertFalse(result['relevant'])
 
     def test_pending_release_only_validates_changes_in_current_diff(self):
@@ -285,6 +353,38 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(result['changed'], [p['id']])
                 self.assertEqual(result['relevant'], relevant)
                 self.assertEqual(result['eligible'], manual)
+                # Stays set when nothing in this run triggered the release, so Sign-In keeps waiting.
+                self.assertTrue(result['unpublished'])
+
+    def test_every_surface_lane_needs_coverage_evidence(self):
+        coverage = {'Target': 'all', 'SurfaceCount': 2, 'ExercisedCount': 2, 'WaivedCount': 0, 'FailedCount': 0}
+        self.assertLessEqual(release.SURFACE_VALIDATIONS, set(release.VALIDATIONS))
+        for lane in sorted(release.SURFACE_VALIDATIONS):
+            # A host built without the generated inventory runs the smoke cases and still reports success.
+            for evidence in (None, dict(coverage, SurfaceCount=0, ExercisedCount=0)):
+                with self.subTest(lane=lane, evidence=evidence), tempfile.TemporaryDirectory() as tmp:
+                    folder = Path(tmp)
+                    for name in release.VALIDATIONS[2:]:
+                        release.write(folder / (name + '.json'), {
+                            'Success': True, 'FatalError': None, 'Cases': [{'Success': True}], 'Platform': lane_platform(name),
+                            'BindingSurfaceCoverage': evidence if name == lane else coverage})
+                    with patch.dict(os.environ, {'UNIT_TEST_OUTCOME': 'success', 'PACKAGE_INSPECTION_OUTCOME': 'success'}):
+                        with self.assertRaisesRegex(ValueError, 'Incomplete binding surface coverage'):
+                            release.collect_validation(types.SimpleNamespace(results_dir=folder))
+
+    def test_validation_evidence_must_come_from_the_lanes_own_platform(self):
+        coverage = {'Target': 'all', 'SurfaceCount': 2, 'ExercisedCount': 2, 'WaivedCount': 0, 'FailedCount': 0}
+        # iOS results filed under a macOS lane, the reverse, and a host that does not say.
+        for lane, platform in (('macos-smoke', 'ios'), ('macos-surface', 'ios'), ('smoke', 'macos'), ('macos-smoke', None)):
+            with self.subTest(lane=lane, platform=platform), tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                for name in release.VALIDATIONS[2:]:
+                    release.write(folder / (name + '.json'), {
+                        'Success': True, 'FatalError': None, 'Cases': [{'Success': True}],
+                        'Platform': platform if name == lane else lane_platform(name), 'BindingSurfaceCoverage': coverage})
+                with patch.dict(os.environ, {'UNIT_TEST_OUTCOME': 'success', 'PACKAGE_INSPECTION_OUTCOME': 'success'}):
+                    with self.assertRaisesRegex(ValueError, lane + ' evidence is from another platform'):
+                        release.collect_validation(types.SimpleNamespace(results_dir=folder))
 
     def test_validation_evidence_rejects_failure_skipped_and_incomplete_results(self):
         for fault in (None, 'unit', 'inspection', 'case', 'surface', 'missing'):
@@ -293,6 +393,7 @@ class ReleaseTests(unittest.TestCase):
                 for name in release.VALIDATIONS[2:]:
                     release.write(folder / (name + '.json'), {
                         'Success': True, 'FatalError': None, 'Cases': [{'Success': fault != 'case'}],
+                        'Platform': lane_platform(name),
                         'BindingSurfaceCoverage': {'Target': 'all', 'SurfaceCount': 2,
                             'ExercisedCount': 1 if fault == 'surface' else 2, 'WaivedCount': 0, 'FailedCount': 0}})
                 if fault == 'missing':
@@ -371,6 +472,13 @@ class ReleaseTests(unittest.TestCase):
             config = {'releaseVersion': '12.12.0', 'nativeBuild': {'runner': 'xcode-27.1', 'xcode': '27.1'}}
             release.write(root / release.CONFIG, config)
             before = release.snapshot(metadata)
+            def with_macos_minimum(value):
+                return release.snapshot([{**metadata[0], 'macOSMinimumSupportedVersion': value}])
+
+            self.assertEqual(before[0]['fingerprint'], with_macos_minimum(None)[0]['fingerprint'])
+            with self.assertRaisesRegex(ValueError, 'without a version bump'):
+                release.check_versions(with_macos_minimum('15.0'), {'packages': with_macos_minimum('14.0')})
+
             config['releaseVersion'] = '12.12.0.1'
             release.write(root / release.CONFIG, config)
             self.assertEqual(before, release.snapshot(metadata))

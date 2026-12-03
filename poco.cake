@@ -184,6 +184,9 @@ class PodSpec
 	public FrameworkSource FrameworkSource { get; private set; }
 	// If true, the podspec can be built using Xcode. True by default.
 	public bool CanBeBuild { get; private set; }
+	// If false, the pod has no macOS support and is left out of the macOS slice
+	// of a component that is otherwise built for macOS. True by default.
+	public bool SupportsMacOS { get; set; } = true;
 
 	public PodSource Source { get; private set; }
 
@@ -265,6 +268,9 @@ class Artifact : IEquatable<Artifact>
 	public string NugetVersion { get; set; }
 	// The minimun iOS supported version of the component.
 	public string MinimunSupportedVersion { get; set; }
+	// The minimun macOS (AppKit) supported version of the component.
+	// If null, the component is not built for macOS.
+	public string MacOSMinimumSupportedVersion { get; set; }
 	// If it's a Firebase or Google component.
 	public ComponentGroup ComponentGroup { get; set; }
 	// The C# project name. This will have the Id property value if not specified.

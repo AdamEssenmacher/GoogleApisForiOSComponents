@@ -1,4 +1,6 @@
 using System.Text;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -97,15 +99,99 @@ internal sealed record ManualSurfaceItem(
     public IReadOnlyList<string> ManualAttributes { get; init; } = [];
 }
 
+/// <summary>
+/// How binding sources are read for one platform. The default reads them exactly as written, with no
+/// preprocessor symbols. A platform view defines that platform's symbols and drops every declaration
+/// carrying its unavailability attribute, which is what the binding generator does for that platform.
+/// </summary>
+internal sealed record BindingSourcePlatform(
+    string Id,
+    IReadOnlyList<string> PreprocessorSymbols,
+    string? UnavailableAttribute,
+    string? TargetPlatform)
+{
+    public static readonly BindingSourcePlatform Default = new("ios", [], null, null);
+
+    public static readonly BindingSourcePlatform MacOS = new("macos", ["__MACOS__", "MACOS"], "NoMac", "macos");
+
+    public static BindingSourcePlatform FromId(string id) => id.ToLowerInvariant() switch
+    {
+        "ios" => Default,
+        "macos" => MacOS,
+        _ => throw new InvalidOperationException($"Unknown platform '{id}'. Expected ios or macos.")
+    };
+
+    public SyntaxTree Parse(string path)
+    {
+        var options = new CSharpParseOptions(preprocessorSymbols: PreprocessorSymbols);
+        var tree = CSharpSyntaxTree.ParseText(File.ReadAllText(path), options, path);
+        if (UnavailableAttribute is null)
+        {
+            return tree;
+        }
+
+        var root = tree.GetCompilationUnitRoot();
+        var unavailable = root.DescendantNodes()
+            .OfType<MemberDeclarationSyntax>()
+            .Where(IsUnavailable)
+            .ToList();
+        return unavailable.Count == 0
+            ? tree
+            : tree.WithRootAndOptions(root.RemoveNodes(unavailable, SyntaxRemoveOptions.KeepNoTrivia)!, options);
+    }
+
+    /// <summary>
+    /// Whether the binding project in a directory builds for this platform. The answer is read from the
+    /// project file's own framework list, so it throws rather than guess when that list is missing or
+    /// is not a literal: a package wrongly judged absent would silently drop out of the inventory.
+    /// </summary>
+    public bool IsTargetedBy(string projectDirectory)
+    {
+        if (TargetPlatform is null)
+        {
+            return true;
+        }
+
+        var frameworks = Directory.EnumerateFiles(projectDirectory, "*.csproj")
+            .SelectMany(static project => XDocument.Load(project).Descendants())
+            .Where(static element => element.Name.LocalName is "TargetFrameworks" or "TargetFramework")
+            .SelectMany(static element => element.Value.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            .ToList();
+        if (frameworks.Count == 0)
+        {
+            throw new InvalidOperationException($"No project with a target framework list was found in '{projectDirectory}'.");
+        }
+
+        var computed = frameworks.FirstOrDefault(static framework => framework.Contains("$(", StringComparison.Ordinal));
+        if (computed is not null)
+        {
+            throw new InvalidOperationException(
+                $"The target frameworks in '{projectDirectory}' include '{computed}', which is not a literal; cannot tell whether it builds for {TargetPlatform}.");
+        }
+
+        // Any .NET version and any platform version count: net10.0-macos, net11.0-macos, net10.0-macos15.0.
+        var moniker = new Regex($@"^net\d+\.\d+-{Regex.Escape(TargetPlatform)}(\d+(\.\d+)*)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return frameworks.Any(framework => moniker.IsMatch(framework));
+    }
+
+    private bool IsUnavailable(MemberDeclarationSyntax member) =>
+        member.AttributeLists
+            .SelectMany(static list => list.Attributes)
+            .Select(static attribute => attribute.Name is QualifiedNameSyntax qualified ? qualified.Right.Identifier.Text : attribute.Name.ToString())
+            .Any(name => name == UnavailableAttribute || name == UnavailableAttribute + "Attribute");
+}
+
 internal sealed class BindingSyntaxParser
 {
     private readonly HashSet<string> manualAttributes;
     private readonly List<string> bindingAttributes;
+    private readonly BindingSourcePlatform platform;
     private Dictionary<string, SyntaxTree> enumTrees = [];
     private CSharpCompilation? enumCompilation;
 
-    public BindingSyntaxParser(IEnumerable<string> manualAttributes, IEnumerable<string> bindingAttributes)
+    public BindingSyntaxParser(IEnumerable<string> manualAttributes, IEnumerable<string> bindingAttributes, BindingSourcePlatform? platform = null)
     {
+        this.platform = platform ?? BindingSourcePlatform.Default;
         this.manualAttributes = new HashSet<string>(manualAttributes, StringComparer.Ordinal);
         this.bindingAttributes = bindingAttributes
             .Distinct(StringComparer.Ordinal)
@@ -117,7 +203,7 @@ internal sealed class BindingSyntaxParser
         var comparable = comparableFiles.Distinct(StringComparer.Ordinal).ToArray();
         var helpers = helperFiles.Distinct(StringComparer.Ordinal).ToArray();
         enumTrees = comparable.Concat(helpers).Distinct(StringComparer.Ordinal).Where(File.Exists)
-            .ToDictionary(p => p, p => (SyntaxTree)CSharpSyntaxTree.ParseText(File.ReadAllText(p), path: p));
+            .ToDictionary(p => p, p => this.platform.Parse(p));
         enumCompilation = CSharpCompilation.Create("AuditEnumConstants", enumTrees.Values,
             [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));

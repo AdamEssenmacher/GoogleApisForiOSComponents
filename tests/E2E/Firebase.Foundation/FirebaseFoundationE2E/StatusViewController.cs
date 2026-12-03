@@ -2,7 +2,7 @@ using UIKit;
 
 namespace FirebaseFoundationE2E;
 
-public sealed class StatusViewController : UIViewController
+public sealed class StatusViewController : UIViewController, IStatusSink
 {
     UITextView? textView;
 
