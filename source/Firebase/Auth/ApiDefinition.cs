@@ -345,7 +345,9 @@ namespace Firebase.Auth
 		bool IsSignIn (string link);
 
 		// -(void)initializeRecaptchaConfigWithCompletion:(void (^ _Nullable)(NSError * _Nullable))completion;
+		// The native SDK compiles this selector for iOS only; the Mac Catalyst and macOS slices lack it.
 		[NoMac]
+		[NoMacCatalyst]
 		[Async]
 		[Export ("initializeRecaptchaConfigWithCompletion:")]
 		void InitializeRecaptchaConfig ([NullAllowed] AuthVoidErrorHandler completion);

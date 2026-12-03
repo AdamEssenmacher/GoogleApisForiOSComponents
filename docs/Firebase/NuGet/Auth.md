@@ -51,9 +51,9 @@ On macOS the native SDK leaves out the parts of Auth that depend on UIKit or on 
 - `AuthUIDelegate` and every member that takes one: provider sign-in, link and reauthenticate with a `FederatedAuthProvider`, and `FederatedAuthProvider.Completion`.
 - `PhoneAuthProvider`, phone number verification and `User.UpdatePhoneNumberCredential`.
 - `Auth.ApnsToken`, `SetApnsToken`, `CanHandleNotification` and `CanHandleUrl`.
-- `Auth.InitializeRecaptchaConfig`.
+- `Auth.InitializeRecaptchaConfig`, which is also unavailable on Mac Catalyst.
 
-Email and password, anonymous, custom token and credential-based sign-in are available. Auth keeps the signed-in user in the keychain. If sign-in state does not persist in a macOS app, check that the app is signed with a keychain access group (the Keychain Sharing capability).
+Email and password, anonymous, custom token and credential-based sign-in are available. Auth saves the signed-in user in the data-protection keychain as part of signing in. A macOS app needs a keychain access group (the Keychain Sharing capability) and a signing identity that can carry it. Without one, sign-in fails with a keychain error.
 
 ## Version Alignment
 
