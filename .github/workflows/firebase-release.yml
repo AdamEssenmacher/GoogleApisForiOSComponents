@@ -419,7 +419,7 @@ jobs:
   signin-validation:
     name: Google Sign-In validation
     if: always()
-    needs: [signin-plan, signin-validate]
+    needs: [plan, signin-plan, signin-validate]
     runs-on: ubuntu-latest
     steps:
       - env:
@@ -438,6 +438,17 @@ jobs:
             test "$VALIDATE_RESULT" = skipped
             echo 'No Sign-In package or validation inputs changed.'
           fi
+
+      - name: Report Sign-In publication deferral
+        if: >-
+          success() &&
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          needs.signin-plan.outputs.eligible == 'true' &&
+          needs.plan.result == 'success' &&
+          needs.plan.outputs.unpublished == 'true'
+        run: |
+          echo '::notice::Sign-In publication is waiting for the configured Firebase release. After Firebase publishes, manually run this workflow again on main at the same commit.'
 
   # Firebase publishes first. Both channels build the shared support packages, and two builds of
   # one version are not byte-identical, so Sign-In never publishes while the configured Firebase
