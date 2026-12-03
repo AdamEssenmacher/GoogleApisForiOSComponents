@@ -449,6 +449,20 @@ jobs:
             echo 'No Sign-In package or validation inputs changed.'
           fi
 
+      - name: Report Sign-In publication deferral
+        if: >-
+          success() &&
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          needs.signin-plan.outputs.eligible == 'true' &&
+          needs.plan.result == 'success' &&
+          needs.plan.outputs.unpublished == 'true'
+        run: >-
+          echo "::notice::Sign-In publication is waiting for the configured Firebase release.
+          After Firebase publishes, manually dispatch this workflow on main if it still points to this commit.
+          If main has advanced, review the release inputs before dispatching.
+          See ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/docs/SIGNIN_RELEASES.md#releasing-together-with-firebase"
+
   # Firebase publishes first. Both channels build the shared support packages, and two builds of
   # one version are not byte-identical, so Sign-In never publishes while the configured Firebase
   # release is unpublished, whichever run or commit that release was first planned in. Run the
