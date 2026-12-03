@@ -48,7 +48,7 @@ If you use a debug or custom provider factory, call `Firebase.AppCheck.AppCheck.
 
 On macOS, `RecaptchaProvider` and `RecaptchaProviderFactory` are unavailable, as they are on Mac Catalyst. The debug, DeviceCheck and App Attest providers are available. The binding exposes the App Attest provider on every supported macOS version, but App Attest itself only works on macOS 27 and later; on earlier versions it cannot produce a token. Check the native `DCAppAttestService.isSupported` value before choosing that provider.
 
-App Check stores each token in the data-protection keychain. A macOS app needs a keychain access group (the Keychain Sharing capability) and a signing identity that can carry it. Without one, token requests fail with a keychain error even when the provider returned a token.
+App Check stores each standard token in the data-protection keychain. A macOS app needs a keychain access group (the Keychain Sharing capability) and a signing identity that can carry it. Without one, standard token requests such as `TokenForcingRefresh`, and the automatic refresh, fail with a keychain error even when the provider returned a token. Limited-use tokens from `LimitedUseTokenWithCompletion` are not stored, so that call does not hit this failure.
 
 ## Version Alignment
 
