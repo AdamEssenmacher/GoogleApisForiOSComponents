@@ -767,7 +767,9 @@ public sealed class BindingSurfaceCoverageBuilderTests
                 Directory.CreateDirectory(directory);
                 File.WriteAllText(
                     Path.Combine(directory, name + ".csproj"),
-                    $"<Project><PropertyGroup><TargetFrameworks>{targetFrameworks}</TargetFrameworks><PackageId>AdamE.Firebase.iOS.{name}</PackageId>{(versionProperty.Length == 0 ? string.Empty : $"<{versionProperty}>{packageVersion}</{versionProperty}>")}</PropertyGroup></Project>");
+                    $"<Project><PropertyGroup><TargetFrameworks>{targetFrameworks}</TargetFrameworks><PackageId>AdamE.Firebase.iOS.{name}</PackageId>{(versionProperty.Length == 0 ? string.Empty : $"<{versionProperty}>{packageVersion}</{versionProperty}>")}</PropertyGroup>" +
+                    // A dependency's own version must never be read as the package's.
+                    "<ItemGroup><PackageReference Include=\"Some.Dependency\"><Version>1.2.3</Version></PackageReference></ItemGroup></Project>");
                 File.WriteAllText(
                     Path.Combine(directory, "ApiDefinition.cs"),
                     $$"""

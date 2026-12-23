@@ -1152,8 +1152,10 @@ internal sealed class BindingSurfaceCoverageBuilder
         foreach (var projectFile in Directory.EnumerateFiles(sourceRoot, "*.csproj", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
             var project = XDocument.Load(projectFile);
+            // Properties only: a PackageReference can carry a Version element of its own. The last one
+            // wins, as it does when MSBuild evaluates the project.
             string? Property(string name) => project.Descendants()
-                .FirstOrDefault(element => element.Name.LocalName == name)?.Value.Trim();
+                .LastOrDefault(element => element.Name.LocalName == name && element.Parent?.Name.LocalName == "PropertyGroup")?.Value.Trim();
             var packageId = Property("PackageId");
             if (string.IsNullOrEmpty(packageId))
             {
