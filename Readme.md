@@ -185,7 +185,7 @@ The lists below distinguish the required published baseline on [nuget.org](https
 
 Firebase and GoogleAppMeasurement `12.19.3` are the required published baseline for this update. See the [12.19.3 native review and validation notes](docs/firebase-12.19.3-update.md), the [12.19 notes](docs/firebase-12.19-update.md), and the earlier [12.18 notes](docs/firebase-12.18-update.md).
 
-The binding-only revision `12.19.3.1`, on the same native SDKs, added a native macOS (`net10.0-macos`) target to the Firebase packages whose native SDK supports it. This checkout prepares the binding-only revision `12.19.3.2`, which rebuilds every package in the Firebase release set. Publication remains pending and follows the [approved CI publishing workflow](docs/FIREBASE_RELEASES.md).
+The binding-only revision `12.19.3.1`, on the same native SDKs, added a native macOS (`net10.0-macos`) target to the Firebase packages whose native SDK supports it. This checkout prepares the binding-only revision `12.19.3.2`. It rebuilds every package in the Firebase release set with the .NET 11 SDK (target frameworks stay on `net10.0`), fixes Crashlytics symbol uploads for Mac Catalyst apps, and lets `User.Link` and `User.Reauthenticate` in Auth accept any federated provider. Publication remains pending and follows the [approved CI publishing workflow](docs/FIREBASE_RELEASES.md).
 
 ### Published and prepared versions
 
