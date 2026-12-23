@@ -18,10 +18,11 @@ class SignIn13Tests(unittest.TestCase):
         release.configure_channel('signin')
         self.addCleanup(release.configure_channel, 'firebase')
 
-    def test_static_revision_requires_the_published_1010_predecessor(self):
-        with self.assertRaisesRegex(ValueError, 'expected 10.1.0'):
-            release.require_signin_predecessor('10.1.0.1', {'releaseVersion': '10.0.0'})
-        release.require_signin_predecessor('10.1.0.1', {'releaseVersion': '10.1.0'})
+    def test_static_revision_requires_the_published_10101_predecessor(self):
+        for older in ('10.0.0', '10.1.0'):
+            with self.assertRaisesRegex(ValueError, r'expected 10\.1\.0\.1'):
+                release.require_signin_predecessor('10.1.0.2', {'releaseVersion': older})
+        release.require_signin_predecessor('10.1.0.2', {'releaseVersion': '10.1.0.1'})
 
     def test_missing_support_from_one_feed_blocks_all_writes(self):
         package = {'id': 'AdamE.Google.iOS.AppCheckCore', 'version': '12.0.0', 'payloadHash': 'verified'}
@@ -36,10 +37,10 @@ class SignIn13Tests(unittest.TestCase):
 
     def test_static_pr_plan_stays_ineligible_even_with_version_set(self):
         metadata = [
-            {'id': package, 'version': '10.1.0.1', 'firebase': False}
+            {'id': package, 'version': '10.1.0.2', 'firebase': False}
             for package in sorted(release.SIGNIN_IDS)
         ]
-        config = {'releaseVersion': '10.1.0.1',
+        config = {'releaseVersion': '10.1.0.2',
                   'nativeBuild': {'runner': 'xcode-27.1', 'xcode': '27.1', 'delivery': 'firebase13-static'}}
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)

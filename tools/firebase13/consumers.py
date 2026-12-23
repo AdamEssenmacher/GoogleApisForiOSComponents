@@ -66,7 +66,7 @@ def main():
         signin_consumers = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(signin_consumers)
     signin_package = 'AdamE.Google.iOS.SignIn'
-    signin_version = '10.1.0.1'
+    signin_version = '10.1.0.2'
     roots={'signin':[],'core':['Core'],'combined':['Analytics','Auth','CloudFirestore'],'all':[p['id'].split('.',1)[1] for p in m['packages'] if p['id'].startswith('Firebase.')]}[args.scope]
     work=(args.resume or Path(tempfile.mkdtemp(prefix='firebase13-consumer-'))).resolve();print('WORKSPACE',work,flush=True)
     results=ROOT/'output/firebase13-results';results.mkdir(parents=True,exist_ok=True)

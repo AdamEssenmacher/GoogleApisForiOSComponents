@@ -65,8 +65,8 @@ def validate_contract():
     references = {p.get('Include'): p.get('Version') for p in project.iter('PackageReference')}
     if references != shared_versions or len(references) != len(shared_names):
         raise ValueError('Sign-In NuGet dependencies must match the exact Firebase archive closure')
-    if project.findtext('.//PackageVersion') != '10.1.0.1':
-        raise ValueError('Expected the Firebase 13 binding revision 10.1.0.1')
+    if project.findtext('.//PackageVersion') != '10.1.0.2':
+        raise ValueError('Expected the Firebase 13 binding revision 10.1.0.2')
     props = ET.parse(ROOT / 'source/Google/SignIn/SignIn.PackedNative.props')
     frameworks = {p.get('Include').split(')')[-1] for p in props.iter('NativeReference')}
     if frameworks != {n + '.xcframework' for n in TARGETS}:

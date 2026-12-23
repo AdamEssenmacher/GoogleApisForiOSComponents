@@ -1,8 +1,8 @@
 # Sign-In 10.1.0 binding revision for Firebase 13
 
-The companion candidate `AdamE.Google.iOS.SignIn` 10.1.0.1 uses Google's native
+The companion candidate `AdamE.Google.iOS.SignIn` 10.1.0.2 uses Google's native
 Sign-In 10.1.0, AppAuth 3.0.0, and GTMAppAuth 6.0.0. Its exact shared dependencies
-match the Firebase 13.1.1 archive. Use the published Sign-In 10.1.0 package for
+match the Firebase 13.1.1 archive. Use the published Sign-In 10.1.0.1 package for
 the existing Firebase 12 package line.
 
 The published Sign-In package contains dynamic libraries that load AppCheckCore
@@ -36,7 +36,7 @@ Sign-In closure and seals its hashes and checks. Firebase products used for
 the combined consumer stay outside the Sign-In publication scope.
 
 The companion configuration leaves release eligibility disabled. After Firebase
-13.1.1 is released, the maintainer can enable Sign-In 10.1.0.1 in
+13.1.1 is released, the maintainer can enable Sign-In 10.1.0.2 in
 `eng/signin-release.json`. Eligible validation uses the published Firebase
 release manifest and checks matching fixture payloads on both registries.
 The existing protected deployment job rechecks the four support packages on

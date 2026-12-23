@@ -110,9 +110,9 @@ def validate_manifest_channel(manifest):
 def require_signin_predecessor(release_version, latest):
     native = '.'.join(map(str, version(release_version)[:3]))
     require(native in SIGNIN_VERSIONS, 'Unexpected Sign-In release version')
-    if version(release_version) == version('10.1.0.1'):
-        require(latest and version(latest['releaseVersion']) in (version('10.1.0'), version(release_version)),
-                'Missing preceding Sign-In release: expected 10.1.0')
+    if version(release_version) == version('10.1.0.2'):
+        require(latest and version(latest['releaseVersion']) in (version('10.1.0.1'), version(release_version)),
+                'Missing preceding Sign-In release: expected 10.1.0.1')
     if latest and version(latest['releaseVersion']) == version(release_version):
         return  # The caller separately verifies the source commit for completed retries.
     previous = None if latest is None else '.'.join(map(str, version(latest['releaseVersion'])[:3]))
@@ -447,7 +447,7 @@ def plan(args):
     eligible = bool(release_version and triggered and (not latest or version(release_version) > version(latest['releaseVersion'])))
     if signin13_mode(config['nativeBuild']):
         if release_version:
-            require(version(release_version) == version('10.1.0.1'), 'Unexpected static Sign-In binding revision')
+            require(version(release_version) == version('10.1.0.2'), 'Unexpected static Sign-In binding revision')
         if os.environ.get('GITHUB_EVENT_NAME') == 'pull_request':
             eligible = False
     if eligible:
