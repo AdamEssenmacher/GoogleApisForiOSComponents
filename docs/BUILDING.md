@@ -5,7 +5,8 @@ This repository builds .NET iOS and Mac Catalyst bindings plus NuGet packages us
 ## Prerequisites
 
 - .NET SDK from `global.json`.
-- Xcode matching `nativeBuild.xcode` in `eng/firebase-release.json` (currently 27.2). The pinned
+- The .NET 10 runtime. The repository's own tools, such as the release fingerprint tool and the binding audit and its tests, target `net10.0` and do not start on a machine that only has the newer runtime the pinned SDK installs. CI installs both.
+- Xcode matching `nativeBuild.xcode` in `eng/firebase-release.json` (currently 27.3). The pinned
   .NET Apple workload set requires that exact Xcode major.minor version.
 - The Firebase bindings require at least Xcode 26.2 and Swift 6.2.3. The selected Xcode must also be compatible with the repository's pinned .NET Apple workloads.
 - CocoaPods (`pod`).

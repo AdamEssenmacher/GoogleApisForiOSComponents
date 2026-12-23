@@ -31,6 +31,8 @@ jobs:
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v5
         with:
+          # The repository tools target net10.0, so keep that runtime beside the pinned SDK.
+          dotnet-version: 10.0.x
           global-json-file: global.json
 
       - name: Release tooling tests
@@ -50,7 +52,7 @@ jobs:
   pack:
     if: github.event_name == 'workflow_dispatch'
     # Manual packs use the maintainers' self-hosted Mac (docs/SELF_HOSTED_MACOS_RUNNER.md).
-    runs-on: [self-hosted, macOS, ARM64, xcode-27.2]
+    runs-on: [self-hosted, macOS, ARM64, xcode-27.3]
     env:
       CAKE_NAMES: ${{ inputs.names || 'Google.SignIn' }}
     steps:
@@ -66,6 +68,7 @@ jobs:
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v5
         with:
+          dotnet-version: 10.0.x
           global-json-file: global.json
 
       - name: Restore .NET workloads

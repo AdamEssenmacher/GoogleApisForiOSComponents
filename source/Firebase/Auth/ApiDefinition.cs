@@ -959,7 +959,7 @@ namespace Firebase.Auth
 		// -(void)reauthenticateWithProvider:(id<FIRFederatedAuthProvider> _Nonnull)provider UIDelegate:(id<FIRAuthUIDelegate> _Nullable)UIDelegate completion:(FIRAuthDataResultCallback _Nullable)completion __attribute__((swift_name("reauthenticate(with:uiDelegate:completion:)"))) __attribute__((availability(ios, introduced=8.0)));
 		[Async]
 		[Export ("reauthenticateWithProvider:UIDelegate:completion:")]
-		void Reauthenticate (FederatedAuthProvider provider, [NullAllowed] AuthUIDelegate @delegate, [NullAllowed] AuthDataResultHandler completion);
+		void Reauthenticate (IFederatedAuthProvider provider, [NullAllowed] IAuthUIDelegate @delegate, [NullAllowed] AuthDataResultHandler completion);
 #endif
 
 		// -(void)getIDTokenResultWithCompletion:(FIRAuthTokenResultCallback _Nullable)completion;
@@ -991,7 +991,7 @@ namespace Firebase.Auth
 		// -(void)linkWithProvider:(id<FIRFederatedAuthProvider> _Nonnull)provider UIDelegate:(id<FIRAuthUIDelegate> _Nullable)UIDelegate completion:(FIRAuthDataResultCallback _Nullable)completion __attribute__((swift_name("link(with:uiDelegate:completion:)"))) __attribute__((availability(ios, introduced=8.0)));
 		[Async]
 		[Export ("linkWithProvider:UIDelegate:completion:")]
-		void Link (FederatedAuthProvider provider, [NullAllowed] AuthUIDelegate @delegate, [NullAllowed] AuthDataResultHandler completion);
+		void Link (IFederatedAuthProvider provider, [NullAllowed] IAuthUIDelegate @delegate, [NullAllowed] AuthDataResultHandler completion);
 #endif
 
 		// -(void)unlinkFromProvider:(NSString * _Nonnull)provider completion:(FIRAuthResultCallback _Nullable)completion;
