@@ -18,8 +18,8 @@
     <!-- The static registrar is what shipped apps use. It also emits the Objective-C protocols the bindings
          declare, which the dynamic registrar leaves unregistered and the surface probes then cannot find. -->
     <Registrar>static</Registrar>
-    <FirebasePackageVersion>12.19.3.1</FirebasePackageVersion>
-    <GoogleAppMeasurementPackageVersion>12.19.3.1</GoogleAppMeasurementPackageVersion>
+    <FirebasePackageVersion>12.19.3.2</FirebasePackageVersion>
+    <GoogleAppMeasurementPackageVersion>12.19.3.2</GoogleAppMeasurementPackageVersion>
     <!-- Package references are version floors; restore picks up the packaging revision CI just built. -->
     <NoWarn>$(NoWarn);NU1603</NoWarn>
     <BindingSurfaceCoverageTarget></BindingSurfaceCoverageTarget>

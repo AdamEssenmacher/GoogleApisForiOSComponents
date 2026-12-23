@@ -10,7 +10,7 @@ namespace FirebaseBindingAudit;
 
 internal static class FirebasePackageVersions
 {
-    public const string DefaultFirebasePackageVersion = "12.19.3.1";
+    public const string DefaultFirebasePackageVersion = "12.19.3.2";
 }
 
 internal sealed class BindingSurfaceCoverageManifest
