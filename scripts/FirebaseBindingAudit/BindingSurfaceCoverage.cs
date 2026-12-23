@@ -1022,12 +1022,12 @@ internal sealed class BindingSurfaceCoverageBuilder
             var selectors = new List<BindingSurfaceNativeSelector>();
             if (manualItem.HasGetter)
             {
-                selectors.Add(new BindingSurfaceNativeSelector(bindingValue!, manualItem.IsStatic, IsProtocol: false));
+                selectors.Add(new BindingSurfaceNativeSelector(manualItem.GetterBind ?? bindingValue!, manualItem.IsStatic, IsProtocol: false));
             }
 
             if (manualItem.HasSetter)
             {
-                selectors.Add(new BindingSurfaceNativeSelector(CreateSetterSelector(bindingValue!), manualItem.IsStatic, IsProtocol: false));
+                selectors.Add(new BindingSurfaceNativeSelector(manualItem.SetterBind ?? CreateSetterSelector(bindingValue!), manualItem.IsStatic, IsProtocol: false));
             }
 
             return selectors;

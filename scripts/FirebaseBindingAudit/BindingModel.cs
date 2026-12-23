@@ -96,6 +96,8 @@ internal sealed record ManualSurfaceItem(
     public string? UnderlyingType { get; init; }
     public bool HasGetter { get; init; }
     public bool HasSetter { get; init; }
+    public string? GetterBind { get; init; }
+    public string? SetterBind { get; init; }
     public IReadOnlyList<string> ManualAttributes { get; init; } = [];
 }
 
@@ -548,6 +550,9 @@ internal sealed class BindingSyntaxParser
         var isManual = isHelperFile || manualAttributeNames.Count > 0;
         var signature = BuildPropertySignature(propertyDeclaration);
 
+        var getter = propertyDeclaration.AccessorList?.Accessors.FirstOrDefault(static accessor => accessor.IsKind(SyntaxKind.GetAccessorDeclaration));
+        var setter = propertyDeclaration.AccessorList?.Accessors.FirstOrDefault(static accessor => accessor.IsKind(SyntaxKind.SetAccessorDeclaration));
+
         if (isManual)
         {
             manualItems.Add(new ManualSurfaceItem(
@@ -566,8 +571,10 @@ internal sealed class BindingSyntaxParser
             {
                 ObjectiveCName = string.Equals(bindingAttribute, "Export", StringComparison.Ordinal) ? containingTypeMatchKey : null,
                 Kind = "manual-property",
-                HasGetter = propertyDeclaration.AccessorList?.Accessors.Any(static accessor => accessor.IsKind(SyntaxKind.GetAccessorDeclaration)) == true,
-                HasSetter = propertyDeclaration.AccessorList?.Accessors.Any(static accessor => accessor.IsKind(SyntaxKind.SetAccessorDeclaration)) == true,
+                HasGetter = getter is not null,
+                HasSetter = setter is not null,
+                GetterBind = getter is null ? null : GetAttributeStringValue(getter.AttributeLists, "Bind"),
+                SetterBind = setter is null ? null : GetAttributeStringValue(setter.AttributeLists, "Bind"),
                 ManualAttributes = manualAttributeNames
             });
             return;
@@ -578,8 +585,6 @@ internal sealed class BindingSyntaxParser
             return;
         }
 
-        var getter = propertyDeclaration.AccessorList?.Accessors.FirstOrDefault(static accessor => accessor.IsKind(SyntaxKind.GetAccessorDeclaration));
-        var setter = propertyDeclaration.AccessorList?.Accessors.FirstOrDefault(static accessor => accessor.IsKind(SyntaxKind.SetAccessorDeclaration));
         var memberKey = CreateMemberKey(bindingAttribute, bindingValue, propertyDeclaration.Identifier.Text, 0);
 
         bindingMembers[memberKey] = new BindingMemberSurface(

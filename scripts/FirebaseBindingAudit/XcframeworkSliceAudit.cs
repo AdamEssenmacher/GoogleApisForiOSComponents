@@ -30,6 +30,7 @@ internal static class XcframeworkSliceAudit
         var helperFiles = target.HelperFiles.Select(file => Path.Combine(projectDirectory, file)).ToList();
         var selectorsByPlatform = new Dictionary<BindingSourcePlatform, IReadOnlyList<BoundSelector>>();
         var findings = new List<AuditFinding>();
+        var platformsWithSlice = new HashSet<BindingSourcePlatform>();
 
         foreach (var library in AuditRunner.ParseAvailableLibraries(infoPlistPath))
         {
@@ -41,6 +42,8 @@ internal static class XcframeworkSliceAudit
             {
                 continue;
             }
+
+            platformsWithSlice.Add(platform);
 
             if (!selectorsByPlatform.TryGetValue(platform, out var selectors))
             {
@@ -86,6 +89,19 @@ internal static class XcframeworkSliceAudit
                     selector.SourceFile,
                     null)));
         }
+
+        // A platform the project builds for but the framework has no slice for lacks every selector.
+        findings.AddRange(new[] { BindingSourcePlatform.IOS, BindingSourcePlatform.MacCatalyst, BindingSourcePlatform.MacOS }
+            .Where(platform => platform.IsTargetedBy(projectDirectory) && !platformsWithSlice.Contains(platform))
+            .Select(platform => new AuditFinding(
+                Category,
+                "failure",
+                $"The binding project builds for {platform.Id} but {target.Xcframework}.xcframework has no {platform.Id} slice.",
+                target.Xcframework,
+                null,
+                null,
+                null,
+                null)));
 
         return findings;
     }
@@ -150,9 +166,10 @@ internal static class XcframeworkSliceAudit
     }
 
     /// <summary>
-    /// Which of the wanted strings occur in a binary as whole NUL-terminated strings, which is how
-    /// Objective-C method names are stored. Presence anywhere counts, so this can miss a selector
-    /// that is absent as a method but present as some other string; it does not report one that is there.
+    /// Which of the wanted strings a binary contains as the end of a NUL-terminated string, which is
+    /// how Objective-C method names are stored. The start is not checked, because the first name in a
+    /// section follows the previous section's bytes with no NUL between them. So this can pass a
+    /// selector that is gone as a method but ends some other string; it does not report one that is there.
     /// </summary>
     internal static HashSet<string> FindStrings(string binaryPath, IReadOnlyCollection<string> wanted)
     {
@@ -162,10 +179,14 @@ internal static class XcframeworkSliceAudit
             return found;
         }
 
-        var wantedSet = wanted as IReadOnlySet<string> ?? new HashSet<string>(wanted, StringComparer.Ordinal);
-        var maxLength = wanted.Max(static value => value.Length);
-        var carry = new List<byte>(maxLength + 1);
-        var carryOverflowed = false;
+        var wantedSet = new HashSet<string>(wanted, StringComparer.Ordinal);
+        var lookup = wantedSet.GetAlternateLookup<ReadOnlySpan<char>>();
+        var lengths = wantedSet.Select(static value => value.Length).Distinct().Order().ToArray();
+        var maxLength = lengths[^1];
+        // The last maxLength bytes of the string being read; anything earlier cannot be part of a match.
+        var tail = new byte[maxLength];
+        var tailLength = 0;
+        Span<char> characters = maxLength <= 1024 ? stackalloc char[maxLength] : new char[maxLength];
         var buffer = new byte[1 << 20];
         using var stream = File.OpenRead(binaryPath);
         int read;
@@ -176,13 +197,17 @@ internal static class XcframeworkSliceAudit
             {
                 var end = chunk.IndexOf((byte)0);
                 var piece = end < 0 ? chunk : chunk[..end];
-                if (carryOverflowed || carry.Count + piece.Length > maxLength)
+                if (piece.Length >= maxLength)
                 {
-                    carryOverflowed = true;
+                    piece[^maxLength..].CopyTo(tail);
+                    tailLength = maxLength;
                 }
                 else
                 {
-                    carry.AddRange(piece);
+                    var kept = Math.Min(tailLength, maxLength - piece.Length);
+                    tail.AsSpan(tailLength - kept, kept).CopyTo(tail);
+                    piece.CopyTo(tail.AsSpan(kept));
+                    tailLength = kept + piece.Length;
                 }
 
                 if (end < 0)
@@ -190,17 +215,24 @@ internal static class XcframeworkSliceAudit
                     break;
                 }
 
-                if (!carryOverflowed && carry.Count > 0)
+                if (tailLength >= lengths[0])
                 {
-                    var value = Encoding.Latin1.GetString(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(carry));
-                    if (wantedSet.Contains(value))
+                    var text = characters[..Encoding.Latin1.GetChars(tail.AsSpan(0, tailLength), characters)];
+                    foreach (var length in lengths)
                     {
-                        found.Add(value);
+                        if (length > text.Length)
+                        {
+                            break;
+                        }
+
+                        if (lookup.TryGetValue(text[^length..], out var match))
+                        {
+                            found.Add(match);
+                        }
                     }
                 }
 
-                carry.Clear();
-                carryOverflowed = false;
+                tailLength = 0;
                 chunk = chunk[(end + 1)..];
             }
         }

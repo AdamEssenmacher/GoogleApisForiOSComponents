@@ -43,6 +43,11 @@ public sealed class XcframeworkSliceAuditTests
                     [Export("token")]
                     string Token { get; set; }
 
+                    // A manual property whose getter is renamed: the slices hold isEnabled, not enabled.
+                    [Async]
+                    [Export("enabled")]
+                    bool Enabled { [Bind("isEnabled")] get; set; }
+
                     // Lives in the companion framework on every platform.
                     [Export("internalOnly")]
                     void InternalOnly();
@@ -52,10 +57,10 @@ public sealed class XcframeworkSliceAuditTests
             var frameworks = Path.Combine(repoRoot, "externals");
             WriteXcframework(frameworks, "FirebaseAuth", new()
             {
-                ["ios-arm64"] = ("ios", null, ["signOut", "phoneOnly", "configureWithCompletion:", "token", "setToken:"]),
+                ["ios-arm64"] = ("ios", null, ["signOut", "phoneOnly", "configureWithCompletion:", "token", "setToken:", "isEnabled", "setEnabled:"]),
                 // A longer selector that merely starts with a bound one must not count as a match.
-                ["ios-arm64_x86_64-maccatalyst"] = ("ios", "maccatalyst", ["signOut", "configureWithCompletion:queue:", "token", "setToken:"]),
-                ["macos-arm64_x86_64"] = ("macos", null, ["signOut", "token"]),
+                ["ios-arm64_x86_64-maccatalyst"] = ("ios", "maccatalyst", ["signOut", "configureWithCompletion:queue:", "token", "setToken:", "isEnabled", "setEnabled:"]),
+                ["macos-arm64_x86_64"] = ("macos", null, ["signOut", "token", "isEnabled", "setEnabled:"]),
                 // No binding project builds for this platform, so its slice is not read.
                 ["tvos-arm64"] = ("tvos", null, [])
             });
@@ -99,6 +104,18 @@ public sealed class XcframeworkSliceAuditTests
                     .Select(static finding => $"{finding.Selector} / {finding.Message.Split(" but the ")[1].Split(' ')[0]}")
                     .Order(StringComparer.Ordinal));
 
+            // A framework with no slice at all for a platform the project builds for is reported once.
+            Directory.Delete(Path.Combine(frameworks, "FirebaseAuth.xcframework"), recursive: true);
+            WriteXcframework(frameworks, "FirebaseAuth", new()
+            {
+                ["ios-arm64"] = ("ios", null, ["signOut", "phoneOnly", "configureWithCompletion:", "token", "setToken:", "isEnabled", "setEnabled:"])
+            });
+            Assert.Equal(
+                ["maccatalyst", "macos"],
+                XcframeworkSliceAudit.Check(target, configuration, repoRoot, frameworks)
+                    .Select(static finding => finding.Message.Split(" has no ")[1].Split(' ')[0])
+                    .Order(StringComparer.Ordinal));
+
             // A project that does not build for a platform is not held to that platform's slice.
             File.WriteAllText(
                 Path.Combine(sourceDirectory, "Auth.csproj"),
@@ -115,7 +132,7 @@ public sealed class XcframeworkSliceAuditTests
     }
 
     [Fact]
-    public void FindStrings_MatchesWholeStringsAcrossReadBoundaries()
+    public void FindStrings_MatchesTerminatedStringsAcrossReadBoundaries()
     {
         var path = Path.Combine(Path.GetTempPath(), $"firebase-binding-slice-strings-{Guid.NewGuid():N}");
 
@@ -124,12 +141,13 @@ public sealed class XcframeworkSliceAuditTests
             // The reader works in 1 MiB chunks; this puts one selector across the first boundary.
             var prefix = new byte[(1 << 20) - 4];
             Array.Fill(prefix, (byte)'x');
-            File.WriteAllBytes(path, [.. prefix, 0, .. Encoding.ASCII.GetBytes("straddles:\0first\0notWanted:\0last")]);
+            // "sectionStart:" is the first name in its section: it follows other bytes with no NUL between.
+            File.WriteAllBytes(path, [.. prefix, 0, .. Encoding.ASCII.GetBytes("straddles:\0first\0prefix:rest\0"), 0x3f, 0xff, .. Encoding.ASCII.GetBytes("sectionStart:\0last")]);
 
-            var found = XcframeworkSliceAudit.FindStrings(path, ["straddles:", "first", "last", "Wanted:", "absent"]);
+            var found = XcframeworkSliceAudit.FindStrings(path, ["straddles:", "first", "sectionStart:", "prefix:", "last", "absent"]);
 
-            // "last" has no terminator, so it is not a complete string; "Wanted:" is only part of one.
-            Assert.Equal(["first", "straddles:"], found.Order(StringComparer.Ordinal));
+            // "prefix:" only starts a longer string, and "last" has no terminator.
+            Assert.Equal(["first", "sectionStart:", "straddles:"], found.Order(StringComparer.Ordinal));
         }
         finally
         {
