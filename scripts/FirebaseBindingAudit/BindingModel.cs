@@ -118,6 +118,9 @@ internal sealed record BindingSourcePlatform(
     // Every binding project builds for iOS, so this view has no target platform to check.
     public static readonly BindingSourcePlatform IOS = new("ios", ["__IOS__", "IOS"], "NoiOS", "iOS", null);
 
+    public static readonly BindingSourcePlatform MacCatalyst =
+        new("maccatalyst", ["__MACCATALYST__", "MACCATALYST"], "NoMacCatalyst", "MacCatalyst", "maccatalyst");
+
     public static readonly BindingSourcePlatform MacOS = new("macos", ["__MACOS__", "MACOS"], "NoMac", "MacOSX", "macos");
 
     public static BindingSourcePlatform FromId(string id) => id.ToLowerInvariant() switch

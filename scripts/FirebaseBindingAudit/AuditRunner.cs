@@ -351,6 +351,10 @@ internal sealed class AuditRunner
         }
 
         var annotatedFindings = AnnotateFindings(effectiveFindings, sharpieRequested, sharpieStatus, sharpieComparison, comparisonSource);
+        // Read straight from each slice's binary, so the header comparison's confidence does not apply.
+        annotatedFindings.AddRange(
+            XcframeworkSliceAudit.Check(target, configuration, options.RepoRoot, Path.Combine(options.RepoRoot, "externals"))
+                .Select(static finding => finding with { Confidence = "confirmed", ConfidenceSource = "xcframework-slice" }));
         var status = annotatedFindings.Any(static finding => finding.Severity == "failure") ? "failed" : "passed";
         return BuildTargetResult(target, status, generationStatus, comparisonSource, sharpieStatus, BuildConfidenceSummary(annotatedFindings), annotatedFindings);
     }
@@ -855,7 +859,7 @@ internal sealed class AuditRunner
         throw new InvalidOperationException($"Unable to resolve a concrete framework slice for '{xcframeworkPath}'.");
     }
 
-    private static List<Dictionary<string, string>> ParseAvailableLibraries(string plistPath)
+    internal static List<Dictionary<string, string>> ParseAvailableLibraries(string plistPath)
     {
         var document = XDocument.Load(plistPath);
         var rootDictionary = document.Root?.Element("dict");

@@ -1,0 +1,171 @@
+using System.Text;
+using Xunit;
+
+namespace FirebaseBindingAudit.Tests;
+
+public sealed class XcframeworkSliceAuditTests
+{
+    [Fact]
+    public void Check_ReportsSelectorsBoundForAPlatformWhoseSliceLacksThem()
+    {
+        var repoRoot = Path.Combine(Path.GetTempPath(), $"firebase-binding-slice-audit-{Guid.NewGuid():N}");
+
+        try
+        {
+            var sourceDirectory = Path.Combine(repoRoot, "source", "Firebase", "Auth");
+            Directory.CreateDirectory(sourceDirectory);
+            File.WriteAllText(
+                Path.Combine(sourceDirectory, "Auth.csproj"),
+                "<Project><PropertyGroup><TargetFrameworks>net10.0-ios;net10.0-maccatalyst;net10.0-macos</TargetFrameworks></PropertyGroup></Project>");
+            File.WriteAllText(
+                Path.Combine(sourceDirectory, "ApiDefinition.cs"),
+                """
+                namespace Firebase.Auth;
+
+                [BaseType(typeof(NSObject), Name = "FIRAuth")]
+                public interface Auth
+                {
+                    [Export("signOut")]
+                    void SignOut();
+
+                    // Marked for the platforms whose slices lack it, so it must not be reported.
+                    [NoMac]
+                    [NoMacCatalyst]
+                    [Export("phoneOnly")]
+                    void PhoneOnly();
+
+                    // Missing from the Mac Catalyst and macOS slices and not marked.
+                    [Async]
+                    [Export("configureWithCompletion:")]
+                    void Configure(Action completion);
+
+                    // The setter is missing from the macOS slice only.
+                    [Export("token")]
+                    string Token { get; set; }
+
+                    // Lives in the companion framework on every platform.
+                    [Export("internalOnly")]
+                    void InternalOnly();
+                }
+                """);
+
+            var frameworks = Path.Combine(repoRoot, "externals");
+            WriteXcframework(frameworks, "FirebaseAuth", new()
+            {
+                ["ios-arm64"] = ("ios", null, ["signOut", "phoneOnly", "configureWithCompletion:", "token", "setToken:"]),
+                // A longer selector that merely starts with a bound one must not count as a match.
+                ["ios-arm64_x86_64-maccatalyst"] = ("ios", "maccatalyst", ["signOut", "configureWithCompletion:queue:", "token", "setToken:"]),
+                ["macos-arm64_x86_64"] = ("macos", null, ["signOut", "token"]),
+                // No binding project builds for this platform, so its slice is not read.
+                ["tvos-arm64"] = ("tvos", null, [])
+            });
+            WriteXcframework(frameworks, "FirebaseAuthInternal", new()
+            {
+                ["ios-arm64"] = ("ios", null, ["internalOnly"]),
+                ["ios-arm64_x86_64-maccatalyst"] = ("ios", "maccatalyst", ["internalOnly"]),
+                ["macos-arm64_x86_64"] = ("macos", null, ["internalOnly"])
+            });
+
+            var target = new AuditTargetDefinition
+            {
+                Id = "Auth",
+                PackageId = "AdamE.Firebase.iOS.Auth",
+                Xcframework = "FirebaseAuth",
+                BaselineDirectory = Path.Combine("source", "Firebase", "Auth"),
+                BaselineFiles = ["ApiDefinition.cs"],
+                SharpieFrameworkDependencies = ["FirebaseAuthInternal"]
+            };
+            var configuration = new AuditConfiguration
+            {
+                ManualAttributes = ["Async"],
+                BindingAttributes = ["Export"],
+                Targets = [target]
+            };
+
+            var findings = XcframeworkSliceAudit.Check(target, configuration, repoRoot, frameworks);
+
+            Assert.All(findings, static finding =>
+            {
+                Assert.Equal(XcframeworkSliceAudit.Category, finding.Category);
+                Assert.Equal("failure", finding.Severity);
+            });
+            Assert.Equal(
+                [
+                    "configureWithCompletion: / ios-arm64_x86_64-maccatalyst",
+                    "configureWithCompletion: / macos-arm64_x86_64",
+                    "setToken: / macos-arm64_x86_64"
+                ],
+                findings
+                    .Select(static finding => $"{finding.Selector} / {finding.Message.Split(" but the ")[1].Split(' ')[0]}")
+                    .Order(StringComparer.Ordinal));
+
+            // A project that does not build for a platform is not held to that platform's slice.
+            File.WriteAllText(
+                Path.Combine(sourceDirectory, "Auth.csproj"),
+                "<Project><PropertyGroup><TargetFrameworks>net10.0-ios</TargetFrameworks></PropertyGroup></Project>");
+            Assert.Empty(XcframeworkSliceAudit.Check(target, configuration, repoRoot, frameworks));
+        }
+        finally
+        {
+            if (Directory.Exists(repoRoot))
+            {
+                Directory.Delete(repoRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void FindStrings_MatchesWholeStringsAcrossReadBoundaries()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"firebase-binding-slice-strings-{Guid.NewGuid():N}");
+
+        try
+        {
+            // The reader works in 1 MiB chunks; this puts one selector across the first boundary.
+            var prefix = new byte[(1 << 20) - 4];
+            Array.Fill(prefix, (byte)'x');
+            File.WriteAllBytes(path, [.. prefix, 0, .. Encoding.ASCII.GetBytes("straddles:\0first\0notWanted:\0last")]);
+
+            var found = XcframeworkSliceAudit.FindStrings(path, ["straddles:", "first", "last", "Wanted:", "absent"]);
+
+            // "last" has no terminator, so it is not a complete string; "Wanted:" is only part of one.
+            Assert.Equal(["first", "straddles:"], found.Order(StringComparer.Ordinal));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static void WriteXcframework(
+        string directory,
+        string name,
+        Dictionary<string, (string Platform, string? Variant, string[] Selectors)> slices)
+    {
+        var xcframework = Path.Combine(directory, name + ".xcframework");
+        var libraries = new StringBuilder();
+        foreach (var (identifier, slice) in slices)
+        {
+            // Mac frameworks are versioned bundles; iOS frameworks are flat.
+            var framework = Path.Combine(xcframework, identifier, name + ".framework");
+            var binaryDirectory = slice.Platform == "macos" || slice.Variant == "maccatalyst"
+                ? Path.Combine(framework, "Versions", "A")
+                : framework;
+            Directory.CreateDirectory(binaryDirectory);
+            File.WriteAllBytes(
+                Path.Combine(binaryDirectory, name),
+                Encoding.ASCII.GetBytes("\0" + string.Concat(slice.Selectors.Select(static selector => selector + "\0"))));
+            libraries.Append($"<dict><key>LibraryIdentifier</key><string>{identifier}</string><key>LibraryPath</key><string>{name}.framework</string><key>SupportedPlatform</key><string>{slice.Platform}</string>");
+            if (slice.Variant is not null)
+            {
+                libraries.Append($"<key>SupportedPlatformVariant</key><string>{slice.Variant}</string>");
+            }
+
+            libraries.Append("</dict>");
+        }
+
+        File.WriteAllText(
+            Path.Combine(xcframework, "Info.plist"),
+            $"<plist version=\"1.0\"><dict><key>AvailableLibraries</key><array>{libraries}</array></dict></plist>");
+    }
+}
