@@ -180,6 +180,8 @@ class UploadIntegrityTests(unittest.TestCase):
         expected = {
             'net10.0-ios': ['-gsp', '<root>/bin/App.app/GoogleService-Info.plist', '-p', 'ios', '<root>/bin/App.app.dSYM'],
             'net10.0-macos': ['-gsp', '<root>/bin/App.app/Contents/Resources/GoogleService-Info.plist', '-p', 'mac', '<root>/bin/App.app.dSYM'],
+            # A Mac Catalyst bundle is laid out like a macOS one, but the app is an iOS app.
+            'net10.0-maccatalyst': ['-gsp', '<root>/bin/App.app/Contents/Resources/GoogleService-Info.plist', '-p', 'ios', '<root>/bin/App.app.dSYM'],
         }
         for framework, arguments in expected.items():
             with self.subTest(framework=framework):
@@ -295,6 +297,26 @@ class UploadIntegrityTests(unittest.TestCase):
         # The same property on an iOS build changes nothing.
         code, executed, log = self.exercise(properties=self.APP + ('TargetFramework=net10.0-ios', '_IsMultiRidBuild=true'))
         self.assertTrue(executed, log)
+
+    def test_mac_catalyst_follows_the_macos_dsym_rules(self):
+        catalyst = self.APP + ('TargetFramework=net10.0-maccatalyst',)
+        # A universal build's per-architecture inner builds have nothing to upload yet.
+        code, executed, log = self.exercise(properties=catalyst + ('_IsMultiRidBuild=true',), continue_on_error=False)
+        self.assertEqual(0, code, log)
+        self.assertFalse(executed, log)
+        self.assertNotIn('NoDSymUtil', log)
+        # An ordinary build produces no dSYM, so the upload is skipped with the documented diagnostic
+        # instead of running the tool against paths that do not exist.
+        code, executed, log = self.exercise(properties=catalyst + ('TestDownloadUnavailable=true',), content=None,
+                                            continue_on_error=True)
+        self.assertEqual(0, code, log)
+        self.assertFalse(executed, log)
+        self.assertIn('warning FIRCLS001', log)
+        self.assertNotIn('fixture download unavailable', log)
+        code, executed, log = self.exercise(properties=catalyst, continue_on_error=False)
+        self.assertNotEqual(0, code, log)
+        self.assertFalse(executed, log)
+        self.assertIn('error FIRCLS001', log)
 
     def test_macos_build_without_dsym_skips_the_upload_and_says_why(self):
         macos = self.APP + ('TargetFramework=net10.0-macos',)
