@@ -46,11 +46,14 @@ REMOTE_TASKS = r'''
 <ParameterGroup><Command ParameterType="System.String" Required="true"/><SessionId ParameterType="System.String"/></ParameterGroup>
 <Task><Using Namespace="System"/><Using Namespace="System.IO"/><Using Namespace="System.Diagnostics"/>
 <Code Type="Fragment" Language="cs"><![CDATA[
-var psi = new ProcessStartInfo("/bin/sh") { UseShellExecute = false };
+// Report the command's output through the build log: a build that runs out of process does not
+// share its console with the caller.
+var psi = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
 var script = Path.GetTempFileName(); File.WriteAllText(script, Command);
 psi.Arguments = "\"" + script + "\"";
 if (!string.IsNullOrEmpty(SessionId)) psi.WorkingDirectory = Environment.GetEnvironmentVariable("TEST_REMOTE_ROOT");
-try { using (var p = Process.Start(psi)) { p.WaitForExit(); if (p.ExitCode != 0) { Log.LogError("Fixture Exec failed: " + p.ExitCode); return false; } } }
+try { using (var p = Process.Start(psi)) { var errors = p.StandardError.ReadToEndAsync(); var output = p.StandardOutput.ReadToEnd(); p.WaitForExit();
+  Log.LogMessage(Microsoft.Build.Framework.MessageImportance.High, output + errors.Result); if (p.ExitCode != 0) { Log.LogError("Fixture Exec failed: " + p.ExitCode); return false; } } }
 finally { File.Delete(script); }
 return true;
 ]]></Code></Task></UsingTask>
