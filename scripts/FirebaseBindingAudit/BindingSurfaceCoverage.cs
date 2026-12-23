@@ -1120,10 +1120,10 @@ internal sealed class BindingSurfaceCoverageBuilder
 
         if (packedVersions.TryGetValue(packageId, out var packedVersion))
         {
-            if (packedVersion.Contains("$(", StringComparison.Ordinal))
+            if (packedVersion.Length == 0 || packedVersion.Contains("$(", StringComparison.Ordinal))
             {
                 throw new InvalidOperationException(
-                    $"The project that packs {packageId} sets PackageVersion to '{packedVersion}', which is not a literal, so the version it packs cannot be read.");
+                    $"The project that packs {packageId} has no literal PackageVersion or Version (found '{packedVersion}'), so the version it packs cannot be read.");
             }
 
             version = packedVersion;
@@ -1155,11 +1155,16 @@ internal sealed class BindingSurfaceCoverageBuilder
             string? Property(string name) => project.Descendants()
                 .FirstOrDefault(element => element.Name.LocalName == name)?.Value.Trim();
             var packageId = Property("PackageId");
-            var packageVersion = Property("PackageVersion");
-            if (string.IsNullOrEmpty(packageId) || string.IsNullOrEmpty(packageVersion))
+            if (string.IsNullOrEmpty(packageId))
             {
                 continue;
             }
+
+            // PackageVersion falls back to Version, as it does in MSBuild. A project with neither is
+            // kept with an empty version, so asking for its package is an error rather than a guess.
+            var packageVersion = Property("PackageVersion") is { Length: > 0 } explicitVersion
+                ? explicitVersion
+                : Property("Version") ?? string.Empty;
 
             if (!versions.TryAdd(packageId, packageVersion))
             {

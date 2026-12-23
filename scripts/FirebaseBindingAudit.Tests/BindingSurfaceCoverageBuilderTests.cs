@@ -761,13 +761,13 @@ public sealed class BindingSurfaceCoverageBuilderTests
 
         try
         {
-            void WritePackage(string name, string targetFrameworks, string packageVersion)
+            void WritePackage(string name, string targetFrameworks, string packageVersion, string versionProperty = "PackageVersion")
             {
                 var directory = Path.Combine(repoRoot, "source", "Firebase", name);
                 Directory.CreateDirectory(directory);
                 File.WriteAllText(
                     Path.Combine(directory, name + ".csproj"),
-                    $"<Project><PropertyGroup><TargetFrameworks>{targetFrameworks}</TargetFrameworks><PackageId>AdamE.Firebase.iOS.{name}</PackageId><PackageVersion>{packageVersion}</PackageVersion></PropertyGroup></Project>");
+                    $"<Project><PropertyGroup><TargetFrameworks>{targetFrameworks}</TargetFrameworks><PackageId>AdamE.Firebase.iOS.{name}</PackageId>{(versionProperty.Length == 0 ? string.Empty : $"<{versionProperty}>{packageVersion}</{versionProperty}>")}</PropertyGroup></Project>");
                 File.WriteAllText(
                     Path.Combine(directory, "ApiDefinition.cs"),
                     $$"""
@@ -843,6 +843,19 @@ public sealed class BindingSurfaceCoverageBuilderTests
             var unreadable = Assert.Throws<InvalidOperationException>(
                 () => new BindingSurfaceCoverageBuilder(configuration).Build(repoRoot, Manifest("Auth"), "all"));
             Assert.Contains("AdamE.Firebase.iOS.Auth", unreadable.Message);
+
+            // Version stands in for a missing PackageVersion, as it does when the project is packed.
+            WritePackage("Auth", "net10.0-ios;net10.0-maccatalyst;net10.0-macos", "12.19.3.9", "Version");
+            Assert.Equal(
+                "12.19.3.9",
+                new BindingSurfaceCoverageBuilder(configuration).Build(repoRoot, Manifest("Auth"), "all")
+                    .Targets.Single().RequiredPackages.Single(static package => package.Id == "AdamE.Firebase.iOS.Auth").Version);
+
+            // A project that states neither is an error too.
+            WritePackage("Auth", "net10.0-ios;net10.0-maccatalyst;net10.0-macos", string.Empty, string.Empty);
+            var missing = Assert.Throws<InvalidOperationException>(
+                () => new BindingSurfaceCoverageBuilder(configuration).Build(repoRoot, Manifest("Auth"), "all"));
+            Assert.Contains("AdamE.Firebase.iOS.Auth", missing.Message);
 
             // "all" that selects nothing must fail instead of producing an inventory that passes vacuously,
             // even when the manifest holds a single package.
