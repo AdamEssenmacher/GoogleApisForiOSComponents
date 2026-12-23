@@ -287,6 +287,15 @@ public sealed class AppDelegate : UIApplicationDelegate
         return true;
     }
 }
+
+// Apps built with the iOS 27 SDK must adopt the scene lifecycle: the build rejects an Info.plist
+// without a scene manifest, and the manifest names this delegate.
+[Register("SceneDelegate")]
+public sealed class SceneDelegate : UIResponder, IUIWindowSceneDelegate
+{
+    [Export("window")]
+    public UIWindow? Window { get; set; }
+}
 EOF
   cat > "$dir/Info.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -299,6 +308,23 @@ EOF
   <string>1.0</string>
   <key>CFBundleVersion</key>
   <string>1</string>
+  <key>UIApplicationSceneManifest</key>
+  <dict>
+    <key>UIApplicationSupportsMultipleScenes</key>
+    <false/>
+    <key>UISceneConfigurations</key>
+    <dict>
+      <key>UIWindowSceneSessionRoleApplication</key>
+      <array>
+        <dict>
+          <key>UISceneConfigurationName</key>
+          <string>Default Configuration</string>
+          <key>UISceneDelegateClassName</key>
+          <string>SceneDelegate</string>
+        </dict>
+      </array>
+    </dict>
+  </dict>
 </dict>
 </plist>
 EOF
