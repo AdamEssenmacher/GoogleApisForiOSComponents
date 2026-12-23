@@ -54,7 +54,7 @@ class SignInTests(unittest.TestCase):
             release.require_signin_predecessor(target, previous)
             previous = {'releaseVersion': target}
             release.require_signin_predecessor(target, previous)  # Completed retry.
-        release.require_signin_predecessor('10.1.0.1', {'releaseVersion': '10.1.0'})
+        release.require_signin_predecessor('10.1.0.2', {'releaseVersion': '10.1.0.1'})
         for target, previous in [('9.2.0', None), ('10.0.0', {'releaseVersion': '9.1.0'}),
                                  ('10.1.0', {'releaseVersion': '9.2.0'}), ('9.1.0', {'releaseVersion': '10.1.0'})]:
             with self.assertRaisesRegex(ValueError, 'preceding'):
