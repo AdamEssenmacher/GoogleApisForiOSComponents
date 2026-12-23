@@ -9,15 +9,18 @@
     <!-- Xamarin.Build.Download names its download cache after the item plus the ToFile extension. -->
     <_FirebaseCrashlyticsDownloadCache>$(_FirebaseCrashlyticsItemsFolder)$([System.IO.Path]::GetExtension('$(_FirebaseScriptName)'))</_FirebaseCrashlyticsDownloadCache>
     
-    <!-- A native macOS app keeps its resources under Contents/Resources and uploads as the mac platform. -->
-    <_FirebaseCrashlyticsIsMacOS Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'macos'">True</_FirebaseCrashlyticsIsMacOS>
+    <!-- Native macOS and Mac Catalyst apps share a bundle layout: resources live under
+         Contents/Resources, and an ordinary build only produces a dSYM when NoDSymUtil is false. -->
+    <_FirebaseCrashlyticsTargetPlatform>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</_FirebaseCrashlyticsTargetPlatform>
+    <_FirebaseCrashlyticsIsMacBundle Condition="'$(_FirebaseCrashlyticsTargetPlatform)' == 'macos' OR '$(_FirebaseCrashlyticsTargetPlatform)' == 'maccatalyst'">True</_FirebaseCrashlyticsIsMacBundle>
+    <!-- Only a native macOS app uploads as the mac platform. A Mac Catalyst app is an iOS app. -->
     <_FirebaseCrashlyticsUploadPlatform>ios</_FirebaseCrashlyticsUploadPlatform>
-    <_FirebaseCrashlyticsUploadPlatform Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True'">mac</_FirebaseCrashlyticsUploadPlatform>
+    <_FirebaseCrashlyticsUploadPlatform Condition="'$(_FirebaseCrashlyticsTargetPlatform)' == 'macos'">mac</_FirebaseCrashlyticsUploadPlatform>
     <_FirebaseCrashlyticsAppResourcesFolder></_FirebaseCrashlyticsAppResourcesFolder>
-    <_FirebaseCrashlyticsAppResourcesFolder Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True'">Contents/Resources/</_FirebaseCrashlyticsAppResourcesFolder>
-    <!-- A universal macOS build runs Build once per runtime identifier before the outer build merges the
+    <_FirebaseCrashlyticsAppResourcesFolder Condition="'$(_FirebaseCrashlyticsIsMacBundle)'=='True'">Contents/Resources/</_FirebaseCrashlyticsAppResourcesFolder>
+    <!-- A universal build runs Build once per runtime identifier before the outer build merges the
          app and produces its dSYM. Only the outer build has anything to upload. -->
-    <_FirebaseCrashlyticsIsMacOSInnerBuild Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True' AND '$(_IsMultiRidBuild)'=='true'">True</_FirebaseCrashlyticsIsMacOSInnerBuild>
+    <_FirebaseCrashlyticsIsMacBundleInnerBuild Condition="'$(_FirebaseCrashlyticsIsMacBundle)'=='True' AND '$(_IsMultiRidBuild)'=='true'">True</_FirebaseCrashlyticsIsMacBundleInnerBuild>
 
     <!-- Properties used to upload dSYM symbols to Firebase when using Visual Studio for Mac -->
     <_FirebaseCrashlyticsUploadDSymToFirebaseMasterAfterTargets Condition="'$(OS)'=='Unix'">Build</_FirebaseCrashlyticsUploadDSymToFirebaseMasterAfterTargets>
@@ -44,12 +47,12 @@
     DependsOnTargets="$(_FirebaseCrashlyticsUploadDSymToFirebaseMasterDependsOnTargets)" />
   <!-- Xamarin.Build.Download only schedules its download for iOS and Android apps. Depending on it here
        fetches the pinned tool on every other platform too; where it has already run this is a no-op. -->
-  <!-- A macOS build with no dSYM has nothing to upload, so it neither downloads nor verifies the tool:
+  <!-- A macOS or Mac Catalyst build with no dSYM has nothing to upload, so it neither downloads nor verifies the tool:
        an unreachable download must not fail a build that would never run it. The local upload target
        runs _FirebaseCrashlyticsLocateDSym first, so the upload list is populated by the time this condition is
        evaluated. Every path that executes the tool still verifies it here first. -->
   <Target Name="_FirebaseCrashlyticsVerifyUploadTool"
-    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True' AND ('$(OS)'!='Unix' OR '$(_FirebaseCrashlyticsIsMacOS)'!='True' OR '@(_FirebaseCrashlyticsUpload)'!='')"
+    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True' AND ('$(OS)'!='Unix' OR '$(_FirebaseCrashlyticsIsMacBundle)'!='True' OR '@(_FirebaseCrashlyticsUpload)'!='')"
     DependsOnTargets="_XamarinBuildDownload">
     <Error Condition="!Exists('$(_FirebaseCrashlyticsSDKBaseFolder)$(_FirebaseScriptName)')"
       Text="Crashlytics upload tool is missing. From $(XamarinBuildDownloadDir), delete both the $(_FirebaseCrashlyticsItemsFolder) directory and the $(_FirebaseCrashlyticsItemsFolder).unpacked marker beside it, then rebuild to download the pinned tool again. The marker records the download as complete, so deleting the directory on its own restores nothing. Delete $(_FirebaseCrashlyticsDownloadCache) as well if an earlier failed attempt left it there, because its bytes are restored in place of a fresh download." />
@@ -62,7 +65,7 @@
   <!-- The SDK carries post-processing metadata from each extension into the containing app.
        Preserve the extension's Firebase configuration until the app has generated its dSYM. -->
   <Target Name="_FirebaseCrashlyticsMarkExtensionSymbols" AfterTargets="_CollectItemsForPostProcessing"
-    Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True' AND '$(IsAppExtension)'=='True' AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True'">
+    Condition="'$(_FirebaseCrashlyticsIsMacBundle)'=='True' AND '$(IsAppExtension)'=='True' AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True'">
     <ItemGroup>
       <_PostProcessingItem Condition="'%(_PostProcessingItem.IsAppExtension)'=='true' AND '%(_PostProcessingItem.SourceProjectPath)'=='$(MSBuildProjectDirectory)'">
         <CrashlyticsPlist>$([MSBuild]::NormalizePath($(MSBuildProjectDirectory), $(AppBundleDir), 'Contents/Resources/GoogleService-Info.plist'))</CrashlyticsPlist>
@@ -70,23 +73,23 @@
       </_PostProcessingItem>
     </ItemGroup>
   </Target>
-  <!-- Works out where the app bundle and its dSYM are, and reports a macOS build that has no dSYM. -->
+  <!-- Works out where the app bundle and its dSYM are, and reports a macOS or Mac Catalyst build that has no dSYM. -->
   <Target Name="_FirebaseCrashlyticsLocateDSym"
-    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True' AND '$(_FirebaseCrashlyticsIsMacOSInnerBuild)'!='True' AND ('$(_FirebaseCrashlyticsIsMacOS)'!='True' OR '$(IsAppExtension)'!='True')">
+    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True' AND '$(_FirebaseCrashlyticsIsMacBundleInnerBuild)'!='True' AND ('$(_FirebaseCrashlyticsIsMacBundle)'!='True' OR '$(IsAppExtension)'!='True')">
     <PropertyGroup>
       <_FirebaseCrashlyticsAppBundle>$(MSBuildProjectDirectory)/$(DeviceSpecificOutputPath)$(AssemblyName).app</_FirebaseCrashlyticsAppBundle>
-      <!-- The macOS SDK names the bundle after ApplicationTitle when one is set, so take the path it
+      <!-- The SDK names a macOS or Mac Catalyst bundle after ApplicationTitle when one is set, so take the path it
            computed rather than assuming the assembly name. -->
-      <_FirebaseCrashlyticsAppBundle Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True' AND '$(AppBundleDir)'!=''">$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(AppBundleDir.TrimEnd('/'))'))</_FirebaseCrashlyticsAppBundle>
+      <_FirebaseCrashlyticsAppBundle Condition="'$(_FirebaseCrashlyticsIsMacBundle)'=='True' AND '$(AppBundleDir)'!=''">$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(AppBundleDir.TrimEnd('/'))'))</_FirebaseCrashlyticsAppBundle>
       <_FirebaseCrashlyticsDSymPath>$(_FirebaseCrashlyticsAppBundle).dSYM</_FirebaseCrashlyticsDSymPath>
     </PropertyGroup>
     <ItemGroup>
-      <_FirebaseCrashlyticsUpload Include="$(_FirebaseCrashlyticsDSymPath)" Condition="'$(_FirebaseCrashlyticsIsMacOS)'!='True'">
+      <_FirebaseCrashlyticsUpload Include="$(_FirebaseCrashlyticsDSymPath)" Condition="'$(_FirebaseCrashlyticsIsMacBundle)'!='True'">
         <CrashlyticsPlist>$(_FirebaseCrashlyticsAppBundle)/$(_FirebaseCrashlyticsAppResourcesFolder)GoogleService-Info.plist</CrashlyticsPlist>
         <CrashlyticsContinueOnError>$(FirebaseCrashlyticsUploadSymbolsContinueOnError)</CrashlyticsContinueOnError>
       </_FirebaseCrashlyticsUpload>
     </ItemGroup>
-    <ItemGroup Condition="'$(_FirebaseCrashlyticsIsMacOS)'=='True'">
+    <ItemGroup Condition="'$(_FirebaseCrashlyticsIsMacBundle)'=='True'">
       <!-- The SDK computes this list for the current build. A dSYM directory left by a
            previous build with different NoDSymUtil settings is insufficient. -->
       <_FirebaseCrashlyticsAppSymbols Include="@(_GenerateDSymItems)"
@@ -113,7 +116,7 @@
   </Target>
 <!-- Target to upload dSYM symbols to Firebase when using Visual Studio for Mac -->
   <Target Name="_FirebaseCrashlyticsUploadDSymToFirebaseOnMac"
-    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True' AND '$(_FirebaseCrashlyticsIsMacOSInnerBuild)'!='True' AND ('$(_FirebaseCrashlyticsIsMacOS)'!='True' OR '$(IsAppExtension)'!='True')"
+    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True' AND '$(_FirebaseCrashlyticsIsMacBundleInnerBuild)'!='True' AND ('$(_FirebaseCrashlyticsIsMacBundle)'!='True' OR '$(IsAppExtension)'!='True')"
     DependsOnTargets="_FirebaseCrashlyticsLocateDSym;_FirebaseCrashlyticsVerifyUploadTool">
     <PropertyGroup>
       <_FirebaseCrashlyticsTool>$([MSBuild]::NormalizePath($(_FirebaseCrashlyticsSDKBaseFolder), $(_FirebaseScriptName)))</_FirebaseCrashlyticsTool>
