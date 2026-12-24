@@ -94,7 +94,7 @@ public sealed class BindingSurfaceCoverageValidatorTests
             .ToArray();
         // The packages the hosts reference themselves go in the item the hosts swap in, whatever the
         // selected targets require. A PackageReference for one here would be overridden by the host's own.
-        Assert.Equal(["AdamE.Google.iOS.GoogleAppMeasurement 12.19.3.2"], Items("BindingSurfaceBasePackage"));
+        Assert.Equal(["AdamE.Google.iOS.GoogleAppMeasurement 12.19.3.2"], Items("HostBasePackage"));
         // A support package the host only gets transitively is left to its dependants.
         Assert.Equal(["AdamE.Firebase.iOS.Auth 12.19.3.4"], Items("PackageReference"));
     }

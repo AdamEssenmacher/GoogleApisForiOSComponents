@@ -92,11 +92,14 @@
     <PackageReference Include="AdamE.Google.iOS.GoogleAppMeasurement" Version="$(GoogleAppMeasurementPackageVersion)" />
   </ItemGroup>
 
-  <!-- Surface coverage names the base packages it covers at the version each one's project packs,
-       which can differ from the shared version above after a release that revises only some. -->
-  <ItemGroup Condition="'@(BindingSurfaceBasePackage)' != ''">
-    <PackageReference Remove="@(BindingSurfaceBasePackage)" />
-    <PackageReference Include="@(BindingSurfaceBasePackage)" />
+  <!-- A generated props file names the packages whose version it decides as HostBasePackage items.
+       Each replaces any reference to the same package above, so none is referenced twice. Surface
+       coverage uses this for the version each package's project packs, which can differ from the
+       shared version after a release that revises only some. Runtime drift cases use it for
+       every package they list. -->
+  <ItemGroup Condition="'@(HostBasePackage)' != ''">
+    <PackageReference Remove="@(HostBasePackage)" />
+    <PackageReference Include="@(HostBasePackage)" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(EnableNullabilityValidation)' == 'true' or '$(EnableFirestoreEmulator)' == 'true'">

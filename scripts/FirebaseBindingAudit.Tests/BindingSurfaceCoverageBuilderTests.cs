@@ -851,7 +851,8 @@ public sealed class BindingSurfaceCoverageBuilderTests
                 RequiredExtraPackages =
                 [
                     new() { Id = "AdamE.Firebase.iOS.ABTesting", Version = "12.19.3" },
-                    new() { Id = "AdamE.Firebase.iOS.Storage", Version = "12.19.3" }
+                    // Built here, so the manifest need not repeat its version.
+                    new() { Id = "AdamE.Firebase.iOS.Storage" }
                 ]
             };
             var configuration = new AuditConfiguration
@@ -886,6 +887,13 @@ public sealed class BindingSurfaceCoverageBuilderTests
             Assert.Equal(
                 ["12.19.3.7", "12.19.3.4"],
                 defaultTargets.Select(static target => target.RequiredPackages.Single(package => package.Id == target.PackageId).Version));
+
+            // A package no project here packs has nowhere to inherit a version from.
+            var extra = Manifest("Auth");
+            extra.Targets[0].RequiredExtraPackages.Add(new() { Id = "Some.Other.Package" });
+            var unversioned = Assert.Throws<InvalidOperationException>(
+                () => new BindingSurfaceCoverageBuilder(configuration).Build(repoRoot, extra, "all"));
+            Assert.Contains("Some.Other.Package has no version", unversioned.Message);
 
             // A version that cannot be read is an error, not a silent fall back to the shared default.
             WritePackage("Auth", "net10.0-ios;net10.0-maccatalyst;net10.0-macos", "$(SharedVersion)");
