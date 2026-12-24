@@ -1323,7 +1323,7 @@ internal sealed class AuditRunner
             .Distinct(StringComparer.Ordinal)
             .Select(name => BuildSharpieStatusFinding(
                 target,
-                $"{name}.xcframework could not be read, so Sharpie ran for {target.Id} without it: {unreadableSharpieFrameworks[name]}"))
+                $"{name}.xcframework could not be read, so it was left out of the Sharpie search path for {target.Id}: {unreadableSharpieFrameworks[name]}"))
             .ToList();
 
     // Staging only gives Sharpie a search path, so a framework that cannot be read is left out

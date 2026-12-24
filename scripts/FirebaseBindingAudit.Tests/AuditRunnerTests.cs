@@ -177,7 +177,7 @@ public sealed class AuditRunnerTests
                 Id = "Dependant", PackageId = "Fixture.Dependant", Xcframework = "Sound", SharpieFrameworkDependencies = ["Broken"]
             };
             var finding = Assert.Single(AuditRunner.UnreadableSharpieFrameworkFindings(dependant, unreadable));
-            Assert.StartsWith("Broken.xcframework could not be read, so Sharpie ran for Dependant without it: ", finding.Message);
+            Assert.StartsWith("Broken.xcframework could not be read, so it was left out of the Sharpie search path for Dependant: ", finding.Message);
             Assert.Equal("Fixture.Dependant", finding.TypeName);
             Assert.Empty(AuditRunner.UnreadableSharpieFrameworkFindings(
                 new AuditTargetDefinition { Id = "Other", PackageId = "Fixture.Other", Xcframework = "Sound" }, unreadable));
