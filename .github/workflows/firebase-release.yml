@@ -8,7 +8,8 @@ on:
 
 # Pull requests only plan. Native validation runs after merge on main, or for any branch through a
 # manual run, so updating a PR branch never queues the self-hosted Mac.
-# Cancel superseded PR runs, but never cancel a main release candidate.
+# Cancel superseded PR runs, but never cancel a running main validation. The validate job drops only
+# main validations still waiting behind another one when a newer push needs validation.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -98,6 +99,13 @@ jobs:
     # Native builds run only on the maintainers' self-hosted Mac (docs/SELF_HOSTED_MACOS_RUNNER.md).
     runs-on: [self-hosted, macOS, ARM64, '${{ needs.plan.outputs.runner }}']
     timeout-minutes: 360
+    # Main pushes share a group, so GitHub keeps the current validation (running, or next for the
+    # Mac) and only the newest one behind it. A dropped commit fails its check and stays in range
+    # for the next run, which compares with the last commit that passed. Manual runs are never
+    # dropped.
+    concurrency:
+      group: ${{ github.event_name == 'push' && 'firebase-validate-main' || format('firebase-validate-{0}', github.run_id) }}
+      cancel-in-progress: false
     permissions:
       contents: read
       packages: read

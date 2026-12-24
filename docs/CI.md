@@ -6,8 +6,9 @@ Automatic validation uses two workflows:
   channels on pull requests, including package inspection and consumer/runtime
   checks. The required `Firebase validation` check and approval-gated main
   publication remain part of that workflow. It cancels superseded runs for the
-  same pull request; main-branch and explicitly dispatched runs have unique
-  concurrency groups.
+  same pull request. On main, a newer push replaces an older push's Firebase
+  native validation that is still waiting behind another one, never one that is
+  running. Explicitly dispatched runs are never replaced.
 - `Google Foundation Validation` runs after merge on main, or for any branch
   through a manual run, so pull requests never queue the self-hosted Mac
   (docs/SELF_HOSTED_MACOS_RUNNER.md). A Linux planner then schedules the Maps
