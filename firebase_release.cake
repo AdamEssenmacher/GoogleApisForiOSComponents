@@ -520,9 +520,9 @@ string UpdateFirebaseReleaseNativeReferences (
 			? targetMacOSMetadata [frameworkName]
 			: new FirebaseReleaseNativeMetadata { FrameworkName = frameworkName };
 
-		block = UpdateFirebaseReleaseMacOSNativeReferenceElement (block, frameworkName, "Frameworks", fromMacOS.Frameworks, targetMacOS.Frameworks);
-		block = UpdateFirebaseReleaseMacOSNativeReferenceElement (block, frameworkName, "WeakFrameworks", fromMacOS.WeakFrameworks, targetMacOS.WeakFrameworks);
-		block = UpdateFirebaseReleaseMacOSNativeReferenceElement (block, frameworkName, "LinkerFlags", fromMacOS.LinkerFlags, targetMacOS.LinkerFlags);
+		block = UpdateFirebaseReleaseMacOSNativeReferenceElement (block, match.Value, frameworkName, "Frameworks", fromMacOS.Frameworks, targetMacOS.Frameworks);
+		block = UpdateFirebaseReleaseMacOSNativeReferenceElement (block, match.Value, frameworkName, "WeakFrameworks", fromMacOS.WeakFrameworks, targetMacOS.WeakFrameworks);
+		block = UpdateFirebaseReleaseMacOSNativeReferenceElement (block, match.Value, frameworkName, "LinkerFlags", fromMacOS.LinkerFlags, targetMacOS.LinkerFlags);
 		return block;
 	});
 }
@@ -530,13 +530,23 @@ string UpdateFirebaseReleaseNativeReferences (
 // A macOS build takes an element conditioned on the macOS platform over the shared one. Where a
 // reference has such an element, it follows the podspec's macOS metadata. Where it has none, macOS
 // links what the shared element says, and that has to cover what the podspec asks for on macOS.
-string UpdateFirebaseReleaseMacOSNativeReferenceElement (string block, string frameworkName, string elementName, List<string> fromTokens, List<string> targetTokens)
+// originalBlock is the reference before this run changed its shared elements.
+string UpdateFirebaseReleaseMacOSNativeReferenceElement (string block, string originalBlock, string frameworkName, string elementName, List<string> fromTokens, List<string> targetTokens)
 {
-	var conditioned = Regex.Matches (block, "(<" + Regex.Escape (elementName) + "\\s[^>]*>)([^<]*)(</" + Regex.Escape (elementName) + ">)");
-	if (conditioned.Count > 1 || (conditioned.Count == 1 && !Regex.IsMatch (conditioned [0].Groups [1].Value, "^<" + Regex.Escape (elementName) + "\\s+Condition=\"[^\"]*==\\s*'macos'\\s*\"\\s*>$")))
-		throw new Exception ($"{frameworkName} has a conditional <{elementName}> the release tooling does not understand. Update its native metadata by hand.");
+	var name = Regex.Escape (elementName);
+	// Only the one condition the projects use is understood, written out in full: a longer condition
+	// that merely ends the same way would apply to fewer builds than the metadata is needed in.
+	var macOSOpenTag = "^<" + name + "\\s+Condition=\"\\$\\(\\[MSBuild\\]::GetTargetPlatformIdentifier\\('\\$\\(TargetFramework\\)'\\)\\)\\s*==\\s*'macos'\"\\s*>$";
+	var conditioned = Regex.Matches (block, "(<" + name + "\\s[^>]*>)([^<]*)(</" + name + ">)");
+	if (Regex.IsMatch (block, "<" + name + "\\b[^>]*/>") || conditioned.Count > 1 || (conditioned.Count == 1 && !Regex.IsMatch (conditioned [0].Groups [1].Value, macOSOpenTag)))
+		throw new Exception ($"{frameworkName} has a <{elementName}> the release tooling does not understand: a condition other than the macOS one, or an element with no closing tag. Update its native metadata by hand.");
 
 	if (conditioned.Count == 1) {
+		// MSBuild takes the last value, so the macOS element only wins when it comes second.
+		var shared = Regex.Match (block, "<" + name + ">");
+		if (shared.Success && shared.Index > conditioned [0].Index)
+			throw new Exception ($"{frameworkName} has its macOS <{elementName}> before the shared one, so macOS builds ignore it. Move the macOS element below the shared one.");
+
 		var existingTokens = SplitFirebaseReleaseNativeMetadataTokens (conditioned [0].Groups [2].Value);
 		// An empty macOS element still replaces the shared one, so it stays.
 		var updatedValue = string.Join (" ", MergeFirebaseReleaseNativeMetadataTokens (existingTokens, fromTokens, targetTokens));
@@ -544,9 +554,12 @@ string UpdateFirebaseReleaseMacOSNativeReferenceElement (string block, string fr
 	}
 
 	var sharedTokens = ReadFirebaseReleaseNativeReferenceTokens (block, elementName);
+	var originalSharedTokens = ReadFirebaseReleaseNativeReferenceTokens (originalBlock, elementName);
 	var missing = targetTokens.Where (token => !sharedTokens.Contains (token)).ToList ();
 	var removed = fromTokens.Where (token => !targetTokens.Contains (token) && sharedTokens.Contains (token)).ToList ();
-	if (missing.Count == 0 && removed.Count == 0)
+	// What this run adds for iOS would reach macOS as well.
+	var added = sharedTokens.Where (token => !originalSharedTokens.Contains (token) && !targetTokens.Contains (token)).ToList ();
+	if (missing.Count == 0 && removed.Count == 0 && added.Count == 0)
 		return block;
 
 	var details = new List<string> ();
@@ -554,6 +567,8 @@ string UpdateFirebaseReleaseMacOSNativeReferenceElement (string block, string fr
 		details.Add ("macOS needs " + string.Join (" ", missing));
 	if (removed.Count > 0)
 		details.Add ("macOS no longer uses " + string.Join (" ", removed));
+	if (added.Count > 0)
+		details.Add ("iOS gains " + string.Join (" ", added) + ", which macOS does not use");
 	throw new Exception ($"{frameworkName} <{elementName}> differs on macOS ({string.Join ("; ", details)}), and the reference has no macOS element. Add a <{elementName}> with the macOS condition to its NativeReference, then run this again.");
 }
 
@@ -614,6 +629,11 @@ string SetFirebaseReleaseNativeReferenceElementValue (string block, string eleme
 
 	if (string.IsNullOrWhiteSpace (value))
 		return block;
+
+	// A conditioned element of the same name overrides the shared one only from below it.
+	var overrideMatch = Regex.Match (block, "(\\r?\\n)([ \\t]*)<" + Regex.Escape (elementName) + "\\s");
+	if (overrideMatch.Success)
+		return block.Insert (overrideMatch.Index, overrideMatch.Groups [1].Value + overrideMatch.Groups [2].Value + "<" + elementName + ">" + value + "</" + elementName + ">");
 
 	var closeMatch = Regex.Match (block, "(\\r?\\n)(\\s*)(</_?NativeReference>)");
 	if (!closeMatch.Success)

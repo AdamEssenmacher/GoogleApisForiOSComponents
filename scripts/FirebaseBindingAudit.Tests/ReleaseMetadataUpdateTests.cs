@@ -265,6 +265,17 @@ public class ReleaseMetadataUpdateTests
         Assert.Contains($"<Frameworks {MacOSCondition}></Frameworks>",
             UpdateFrameworks(text, ["Security", "SafariServices"], ["Security", "SafariServices"], ["Security"], []));
 
+        // iOS drops its last framework in one upgrade and gains one in the next. The shared element
+        // has to come back above the macOS one, or macOS builds would take the shared value.
+        string[] macOS = ["Security"];
+        var emptied = UpdateFrameworks(text, ["Security", "SafariServices"], [], macOS, macOS);
+        Assert.Equal(Reference($"    <Frameworks {MacOSCondition}>Security</Frameworks>\n"), emptied);
+        Assert.Equal(
+            Reference($"    <Frameworks>UIKit</Frameworks>\n    <Frameworks {MacOSCondition}>Security</Frameworks>\n"),
+            UpdateFrameworks(emptied, [], ["UIKit"], macOS, macOS));
+        var reversed = Reference($"    <Frameworks {MacOSCondition}>Security</Frameworks>\n    <Frameworks>UIKit</Frameworks>\n");
+        Assert.Contains("before the shared one", Assert.Throws<Exception>(() => UpdateFrameworks(reversed, ["UIKit"], ["UIKit"], macOS, macOS)).Message);
+
         // A macOS element that fell behind the podspec is drift even when nothing changed between versions.
         Assert.Contains($"<Frameworks {MacOSCondition}>Security Network</Frameworks>",
             UpdateFrameworks(text, ["Security", "SafariServices"], ["Security", "SafariServices"], ["Security", "Network"], ["Security", "Network"]));
@@ -285,6 +296,12 @@ public class ReleaseMetadataUpdateTests
         var dropped = Assert.Throws<Exception>(() => UpdateFrameworks(text, ios, ios, ["Security", "UIKit"], ["Security"]));
         Assert.Contains("macOS no longer uses UIKit", dropped.Message);
 
+        // iOS gains a framework macOS does not have, which the shared element would hand to macOS too.
+        var leaked = Assert.Throws<Exception>(() => UpdateFrameworks(text, ios, ["Security", "UIKit", "CoreTelephony"], ["Security"], ["Security"]));
+        Assert.Contains("iOS gains CoreTelephony, which macOS does not use", leaked.Message);
+        Assert.Contains("<Frameworks>Security UIKit Network</Frameworks>",
+            UpdateFrameworks(text, ios, ["Security", "UIKit", "Network"], ["Security"], ["Security", "Network"]));
+
         // Neither matters for a project or a reference that is not built for macOS.
         Assert.Equal(text, UpdateFrameworks(text, ios, ios, null, null));
         var iosOnly = Reference("    <Frameworks>Security UIKit</Frameworks>\n",
@@ -292,8 +309,18 @@ public class ReleaseMetadataUpdateTests
         Assert.Equal(iosOnly, UpdateFrameworks(iosOnly, ios, ios, ["Security"], ["Security", "AppKit"]));
 
         // A condition the tooling cannot place is never guessed at.
-        var other = Reference("    <Frameworks Condition=\"'$(Configuration)' == 'Debug'\">Security</Frameworks>\n");
-        Assert.Contains("does not understand", Assert.Throws<Exception>(() => UpdateFrameworks(other, ios, ios, ["Security"], ["Security"])).Message);
+        foreach (var element in new[]
+                 {
+                     "<Frameworks Condition=\"'$(Configuration)' == 'Debug'\">Security</Frameworks>",
+                     // Ends like the macOS condition, but holds in Debug builds only.
+                     "<Frameworks Condition=\"'$(Configuration)' == 'Debug' And $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'macos'\">Security</Frameworks>",
+                     // Clears the shared value on macOS without a closing tag to merge into.
+                     $"<Frameworks {MacOSCondition} />",
+                 })
+        {
+            var other = Reference($"    <Frameworks>Security UIKit</Frameworks>\n    {element}\n");
+            Assert.Contains("does not understand", Assert.Throws<Exception>(() => UpdateFrameworks(other, ios, ios, ["Security"], ["Security"])).Message);
+        }
     }
 
     [Fact]
