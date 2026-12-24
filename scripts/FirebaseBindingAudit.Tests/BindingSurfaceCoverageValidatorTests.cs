@@ -65,6 +65,40 @@ public sealed class BindingSurfaceCoverageValidatorTests
         Assert.True(result.IsValid);
     }
 
+    [Fact]
+    public void BuildProps_HandsHostReferencedPackagesOverSeparatelyFromAddedOnes()
+    {
+        BindingSurfaceCoverageTargetDocument Target(string id, params (string Id, string Version)[] packages) =>
+            new(
+                id,
+                "AdamE.Firebase.iOS." + id,
+                $"Verify{id}BindingSurfaceAsync",
+                [],
+                packages.Select(static package => new BindingSurfacePackageReference { Id = package.Id, Version = package.Version }).ToList(),
+                []);
+        var document = new BindingSurfaceCoverageDocument(
+            [
+                Target("Core", ("AdamE.Firebase.iOS.Core", "12.19.3.7")),
+                Target("Auth", ("AdamE.Firebase.iOS.Auth", "12.19.3.4"), ("AdamE.Google.iOS.GoogleUtilities", "8.1.5.2"))
+            ],
+            []);
+
+        var props = BindingSurfaceCoverageBuilder.BuildProps(
+            document,
+            "coverage.json",
+            "all",
+            [new BindingSurfacePackageReference { Id = "AdamE.Google.iOS.GoogleAppMeasurement", Version = "12.19.3.2" }]);
+
+        string[] Items(string name) => props.Descendants(name)
+            .Select(static item => $"{item.Attribute("Include")!.Value} {item.Attribute("Version")!.Value}")
+            .ToArray();
+        // The packages the hosts reference themselves go in the item the hosts swap in, whatever the
+        // selected targets require. A PackageReference for one here would be overridden by the host's own.
+        Assert.Equal(["AdamE.Google.iOS.GoogleAppMeasurement 12.19.3.2"], Items("BindingSurfaceBasePackage"));
+        // A support package the host only gets transitively is left to its dependants.
+        Assert.Equal(["AdamE.Firebase.iOS.Auth 12.19.3.4"], Items("PackageReference"));
+    }
+
     private static BindingSurfaceCoverageDocument CreateDocument(
         BindingSurfaceDescriptor surface,
         IReadOnlyList<BindingSurfaceWaiver>? waivers = null) =>

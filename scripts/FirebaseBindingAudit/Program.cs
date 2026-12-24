@@ -44,7 +44,8 @@ internal static class ProgramEntry
                     document,
                     coverageOutputPath,
                     coveragePropsOutputPath,
-                    bindingSurfaceTarget);
+                    bindingSurfaceTarget,
+                    builder.HostBasePackages);
 
                 Console.WriteLine($"Binding surface coverage document: {coverageOutputPath}");
                 Console.WriteLine($"Binding surface coverage props: {coveragePropsOutputPath}");
