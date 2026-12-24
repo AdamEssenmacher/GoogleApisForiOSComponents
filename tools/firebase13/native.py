@@ -339,7 +339,10 @@ def inspect_dependencies(nuspec, p, m):
     require({n.get('id') for n in deps} == set(p['dependencies']), 'Unexpected package dependency closure')
     versions={n['package']:version(n['version']) for n in m['packages']}
     require(all(n.get('version')=='['+versions[n.get('id')]+']' for n in deps), 'Native dependency must have an exact bounded version')
-    for group in (n for n in nuspec.iter() if n.tag.split('}')[-1]=='group'):
+    groups=[n for n in nuspec.iter() if n.tag.split('}')[-1]=='group']
+    # NuGet reads dependencies per target framework: a framework without a group gets none of them.
+    require(sorted(re.sub(r'^net10\.0-([a-z]+)[\d.]*$',r'\1',n.get('targetFramework','')) for n in groups)==sorted(package_platforms(p)), 'Dependency groups differ from the target frameworks the package ships')
+    for group in groups:
         declared=[n.get('id') for n in group if n.tag.split('}')[-1]=='dependency']
         require(len(declared)==len(set(declared)) and set(declared)==set(p['dependencies']), 'Missing/duplicate dependency in target framework group')
 

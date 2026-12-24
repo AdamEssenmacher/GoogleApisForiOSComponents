@@ -102,17 +102,21 @@ class NativeTests(unittest.TestCase):
     def test_package_dependency_ranges_cannot_be_open_ended(self):
         p=next(p for p in self.manifest['packages'] if p['dependencies'])
         versions={n['package']:n['version'].removesuffix('.0') for n in self.manifest['packages']}
-        for bounded in (True,False):
+        self.assertIn('macos',native.package_platforms(p))
+        for fault,message in ((None,None),('open','exact bounded version'),('no-macos-group','Dependency groups differ')):
             spec=ET.Element('package');meta=ET.SubElement(spec,'metadata')
             ET.SubElement(meta,'id').text=p['package'];ET.SubElement(meta,'version').text=p['version']
             deps=ET.SubElement(meta,'dependencies')
-            for platform in ('ios','maccatalyst'):
-                group=ET.SubElement(deps,'group',targetFramework='net10.0-'+platform)
+            for platform in native.package_platforms(p):
+                # As NuGet writes them: the platform's SDK version follows its name.
+                if fault=='no-macos-group' and platform=='macos':continue
+                group=ET.SubElement(deps,'group',targetFramework='net10.0-'+platform+'26.0')
                 for dep in p['dependencies']:
-                    ET.SubElement(group,'dependency',id=dep,version=('['+versions[dep]+']') if bounded else versions[dep])
-            if bounded:native.inspect_dependencies(spec,p,self.manifest)
-            else:
-                with self.assertRaisesRegex(ValueError,'exact bounded version'):native.inspect_dependencies(spec,p,self.manifest)
+                    ET.SubElement(group,'dependency',id=dep,version=versions[dep] if fault=='open' else '['+versions[dep]+']')
+            with self.subTest(fault=fault):
+                if fault is None:native.inspect_dependencies(spec,p,self.manifest)
+                else:
+                    with self.assertRaisesRegex(ValueError,message):native.inspect_dependencies(spec,p,self.manifest)
 
     def fixture_archive(self,path,package):
         """A small stand-in for the official archive: one framework with a slice no package ships."""
@@ -161,8 +165,10 @@ class NativeTests(unittest.TestCase):
         spec=ET.Element('package');meta=ET.SubElement(spec,'metadata')
         ET.SubElement(meta,'id').text=package['package'];ET.SubElement(meta,'version').text=package['version']
         versions={n['package']:n['version'].removesuffix('.0') for n in self.manifest['packages']}
-        group=ET.SubElement(ET.SubElement(meta,'dependencies'),'group',targetFramework='net10.0-ios')
-        for dependency in package['dependencies']:ET.SubElement(group,'dependency',id=dependency,version='['+versions[dependency]+']')
+        dependencies=ET.SubElement(meta,'dependencies')
+        for platform in native.package_platforms(package):
+            group=ET.SubElement(dependencies,'group',targetFramework='net10.0-'+platform)
+            for dependency in package['dependencies']:ET.SubElement(group,'dependency',id=dependency,version='['+versions[dependency]+']')
         generated=generate(self.manifest)
         with zipfile.ZipFile(path,'w') as z:
             z.writestr('package.nuspec',ET.tostring(spec))
