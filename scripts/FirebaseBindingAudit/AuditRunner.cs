@@ -127,9 +127,10 @@ internal sealed class AuditRunner
             StageXcframeworks(options.RepoRoot, stagedFrameworksDirectory);
             var sharpieFrameworkSearchDirectory = Path.Combine(tempRoot, "sharpie-frameworks");
             var sharpieStageXcframeworks = GetSharpieFrameworkSliceStageXcframeworks(options, selectedTargets, configuration.Sharpie);
+            IReadOnlyDictionary<string, string> unreadableSharpieFrameworks = new Dictionary<string, string>();
             if (sharpieStageXcframeworks.Count > 0)
             {
-                StageSharpieFrameworkSlices(stagedFrameworksDirectory, sharpieFrameworkSearchDirectory, sharpieStageXcframeworks);
+                unreadableSharpieFrameworks = StageSharpieFrameworkSlices(stagedFrameworksDirectory, sharpieFrameworkSearchDirectory, sharpieStageXcframeworks);
             }
 
             var sharedAliases = BuildSharedAliases(options.RepoRoot);
@@ -137,7 +138,7 @@ internal sealed class AuditRunner
             foreach (var target in selectedTargets)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var result = await AuditTargetAsync(target, options, tempRoot, logsDirectory, dotnetEnvironment, sharedAliases, sharpieResolution, sharpieFrameworkSearchDirectory, cancellationToken);
+                var result = await AuditTargetAsync(target, options, tempRoot, logsDirectory, dotnetEnvironment, sharedAliases, sharpieResolution, sharpieFrameworkSearchDirectory, unreadableSharpieFrameworks, cancellationToken);
                 results.Add(result);
             }
 
@@ -192,6 +193,7 @@ internal sealed class AuditRunner
         IReadOnlyDictionary<string, string> sharedAliases,
         SharpieToolResolution sharpieResolution,
         string sharpieFrameworkSearchDirectory,
+        IReadOnlyDictionary<string, string> unreadableSharpieFrameworks,
         CancellationToken cancellationToken)
     {
         var diagnosticFindings = new List<AuditFinding>();
@@ -284,6 +286,7 @@ internal sealed class AuditRunner
         var sharpieRequested = ShouldRequestSharpie(target, options, primaryFailed, primaryComparableSurfaceEmpty);
         if (sharpieRequested)
         {
+            diagnosticFindings.AddRange(UnreadableSharpieFrameworkFindings(target, unreadableSharpieFrameworks));
             if (!sharpieResolution.IsReady)
             {
                 sharpieStatus = sharpieResolution.Status;
@@ -1312,11 +1315,26 @@ internal sealed class AuditRunner
         return $"#import <{trimmedImport}>";
     }
 
-    private static void StageSharpieFrameworkSlices(
+    internal static IReadOnlyList<AuditFinding> UnreadableSharpieFrameworkFindings(
+        AuditTargetDefinition target,
+        IReadOnlyDictionary<string, string> unreadableSharpieFrameworks) =>
+        new[] { target.Xcframework }.Concat(target.SharpieFrameworkDependencies)
+            .Where(unreadableSharpieFrameworks.ContainsKey)
+            .Distinct(StringComparer.Ordinal)
+            .Select(name => BuildSharpieStatusFinding(
+                target,
+                $"{name}.xcframework could not be read, so it was left out of the Sharpie search path for {target.Id}: {unreadableSharpieFrameworks[name]}"))
+            .ToList();
+
+    // Staging only gives Sharpie a search path, so a framework that cannot be read is left out
+    // rather than ending the run. The names and errors come back so that each target using one
+    // can say which framework was broken.
+    internal static IReadOnlyDictionary<string, string> StageSharpieFrameworkSlices(
         string stagedFrameworksDirectory,
         string destinationDirectory,
         IReadOnlyList<string> xcframeworkNames)
     {
+        var unreadable = new Dictionary<string, string>(StringComparer.Ordinal);
         Directory.CreateDirectory(destinationDirectory);
         foreach (var xcframeworkName in xcframeworkNames)
         {
@@ -1331,14 +1349,17 @@ internal sealed class AuditRunner
             {
                 frameworkPath = ResolveSharpieFrameworkPath(xcframeworkDirectory);
             }
-            catch (InvalidOperationException)
+            catch (Exception exception) when (exception is InvalidOperationException or XmlException or IOException or UnauthorizedAccessException)
             {
+                unreadable[xcframeworkName] = exception.Message;
                 continue;
             }
 
             var destinationPath = Path.Combine(destinationDirectory, Path.GetFileName(frameworkPath));
             TryCreateDirectorySymlink(destinationPath, frameworkPath);
         }
+
+        return unreadable;
     }
 
     private static void TryCreateDirectorySymlink(string destinationPath, string sourcePath)
