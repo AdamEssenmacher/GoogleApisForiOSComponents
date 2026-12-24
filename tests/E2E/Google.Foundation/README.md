@@ -39,8 +39,12 @@ checks are independent of how the SDK arrives. The Maps adapter verifies:
 - `GMSMapView`, `GMSCameraPosition`, and `GMSMarker` are present in the Objective-C runtime.
 - The `GeometryUtils` map-point helpers compose: interpolation agrees with `MapPointDistance` and
   `Unproject`, and the obsolete `MapPointInterpolate` returns the same values. `StyleHashForString`
-  accepts a string and rejects null.
-- `StrokeStyle.StampStyle` can be set, read back, and cleared. `IndoorDisplay.ActiveLevel` is writable
+  accepts a string and rejects null. A `MapPoint` built from doubles keeps them.
+- The path helpers (`Length`, `Area`, `SignedArea`, `ContainsLocation`, `IsLocationOnPath`,
+  `StyleSpans`) give sensible answers for a small triangle.
+- `StrokeStyle.StampStyle` can be set, read back, and cleared, and `MutableFeatureStyle` keeps its
+  four values. `MapServices.SetAbnormalTerminationReportingEnabled` returns nothing; it is not
+  called, because that would start the SDK. `IndoorDisplay.ActiveLevel` is writable
   in the binding and the native class has its setter; the setter is not called, because an indoor
   display only exists inside a map view, which needs an API key.
 - Exactly one `GoogleMaps.bundle` is present at the app root.

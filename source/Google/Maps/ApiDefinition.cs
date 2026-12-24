@@ -1365,15 +1365,15 @@ namespace Google.Maps
 		bool ProvideApiOptions (string [] apiOptions);
 
 		// +(void)setMetalRendererEnabled:(BOOL)enabled __attribute__((deprecated("Metal is now the default renderer if this API is not invoked. In the future, Metal rendering will be the only available implementation and this API will be a no-op. We encourage customers to remove calls to this method from their code.")));
-		[Obsolete ("Metal is now the default renderer if this API is not invoked. In the future, Metal rendering will be the only available implementation and this API will be a no-op. We encourage customers to remove calls to this method from their code.")]
+		[Internal]
 		[Static]
 		[Export ("setMetalRendererEnabled:")]
-		bool SetMetalRendererEnabled (bool enabled);
+		void _SetMetalRendererEnabled (bool enabled);
 
 		// + (void)setAbnormalTerminationReportingEnabled:(BOOL)enabled;
 		[Static]
 		[Export ("setAbnormalTerminationReportingEnabled:")]
-		bool AbnormalTerminationReportingEnabled (bool enabled);
+		void SetAbnormalTerminationReportingEnabled (bool enabled);
 
 		[Static]
 		[Export ("openSourceLicenseInfo")]
@@ -1693,6 +1693,26 @@ namespace Google.Maps
 		[Static]
 		[Export ("style")]
 		MutableFeatureStyle Style ();
+
+		// @property (readwrite, copy, nonatomic) UIColor * _Nullable fillColor;
+		[New]
+		[NullAllowed, Export ("fillColor", ArgumentSemantic.Copy)]
+		UIColor FillColor { get; set; }
+
+		// @property (readwrite, copy, nonatomic) UIColor * _Nullable strokeColor;
+		[New]
+		[NullAllowed, Export ("strokeColor", ArgumentSemantic.Copy)]
+		UIColor StrokeColor { get; set; }
+
+		// @property (readwrite, nonatomic) CGFloat strokeWidth;
+		[New]
+		[Export ("strokeWidth")]
+		nfloat StrokeWidth { get; set; }
+
+		// @property (readwrite, nonatomic) CGFloat pointRadius;
+		[New]
+		[Export ("pointRadius")]
+		nfloat PointRadius { get; set; }
 	}
 
 	// @interface GMSPlaceFeature : NSObject <GMSFeature>

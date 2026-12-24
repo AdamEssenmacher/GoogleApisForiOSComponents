@@ -123,6 +123,49 @@ public static class MapsCases
         Near(legacy.Latitude, middle.X, "The older overload's Latitude should hold X");
         Near(legacy.Longitude, middle.Y, "The older overload's Longitude should hold Y");
 
+        var exact = new MapPoint(middle.X, middle.Y);
+        if (exact.X != middle.X || exact.Y != middle.Y)
+        {
+            throw new InvalidOperationException("MapPoint did not keep the double values it was built from.");
+        }
+
+        // Path helpers, each given a path nothing else holds on to.
+        static Google.Maps.Path Triangle()
+        {
+            var path = new Google.Maps.MutablePath();
+            path.AddLatLon(0, 0);
+            path.AddLatLon(0, 1);
+            path.AddLatLon(1, 0);
+            return path;
+        }
+
+        var inside = new CLLocationCoordinate2D(0.25, 0.25);
+        var onEdge = new CLLocationCoordinate2D(0, 0.5);
+        var length = GeometryUtils.Length(Triangle());
+        var area = GeometryUtils.Area(Triangle());
+        if (!(length > 0) || !(area > 0) || !(Math.Abs(Math.Abs(GeometryUtils.SignedArea(Triangle())) - area) <= area * 1e-9))
+        {
+            throw new InvalidOperationException($"Path measurements look wrong: length {length:R}, area {area:R}.");
+        }
+
+        if (!GeometryUtils.ContainsLocation(inside, Triangle(), true) ||
+            !GeometryUtils.IsLocationOnPath(onEdge, Triangle(), true) ||
+            !GeometryUtils.IsLocationOnPath(onEdge, Triangle(), true, 10))
+        {
+            throw new InvalidOperationException("A point inside or on the triangle was not found there.");
+        }
+
+        using var red = Google.Maps.StrokeStyle.GetSolidColor(UIColor.Red);
+        using var blue = Google.Maps.StrokeStyle.GetSolidColor(UIColor.Blue);
+        Google.Maps.StrokeStyle[] styles = [red, blue];
+        NSNumber[] lengths = [NSNumber.FromDouble(length / 6), NSNumber.FromDouble(length / 6)];
+        var spans = GeometryUtils.StyleSpans(Triangle(), styles, lengths, Google.Maps.LengthKind.Geodesic);
+        var offsetSpans = GeometryUtils.StyleSpans(Triangle(), styles, lengths, Google.Maps.LengthKind.Geodesic, length / 12);
+        if (spans.Length == 0 || offsetSpans.Length == 0)
+        {
+            throw new InvalidOperationException("StyleSpans returned no spans for a path with a repeating style.");
+        }
+
         using var text = new NSString("road.arterial");
         using var same = new NSString("road.arterial");
         var hash = GeometryUtils.StyleHashForString(text);
@@ -170,6 +213,32 @@ public static class MapsCases
             throw new InvalidOperationException("StrokeStyle.StampStyle did not clear.");
         }
 
+        using var feature = Google.Maps.MutableFeatureStyle.Style();
+        feature.FillColor = UIColor.Red;
+        feature.StrokeColor = UIColor.Blue;
+        feature.StrokeWidth = 3;
+        feature.PointRadius = 7;
+        if (feature.FillColor is null || !feature.FillColor.Equals(UIColor.Red) ||
+            feature.StrokeColor is null || !feature.StrokeColor.Equals(UIColor.Blue) ||
+            feature.StrokeWidth != 3 || feature.PointRadius != 7)
+        {
+            throw new InvalidOperationException("MutableFeatureStyle did not keep the values it was given.");
+        }
+
+        // Read through the base type too: the same native object has to answer.
+        Google.Maps.FeatureStyle asBase = feature;
+        if (asBase.PointRadius != 7)
+        {
+            throw new InvalidOperationException("FeatureStyle.PointRadius does not see the value set through MutableFeatureStyle.");
+        }
+
+        // Calling into GMSServices would start the SDK, so the corrected method is checked by its shape.
+        var reporting = typeof(Google.Maps.MapServices).GetMethod("SetAbnormalTerminationReportingEnabled");
+        if (reporting is null || reporting.ReturnType != typeof(void))
+        {
+            throw new InvalidOperationException("MapServices.SetAbnormalTerminationReportingEnabled is missing or does not return void.");
+        }
+
         if (class_getInstanceMethod(Class.GetHandle("GMSIndoorDisplay"), Selector.GetHandle("setActiveLevel:")) == IntPtr.Zero)
         {
             throw new InvalidOperationException("GMSIndoorDisplay has no setActiveLevel: method.");
@@ -180,7 +249,9 @@ public static class MapsCases
             throw new InvalidOperationException("IndoorDisplay.ActiveLevel has no setter in the binding.");
         }
 
-        return Task.FromResult("StrokeStyle.StampStyle set, read back and cleared; IndoorDisplay.ActiveLevel is writable.");
+        return Task.FromResult(
+            "StrokeStyle.StampStyle set, read back and cleared; MutableFeatureStyle keeps its four values; " +
+            "IndoorDisplay.ActiveLevel is writable.");
     }
 
     static Task<string> VerifyObjCClassLookupAsync()
