@@ -47,7 +47,8 @@ class NativeTests(unittest.TestCase):
         for fault, message in [('url','source URL'),('hash','digest'),('id','asset ID'),
                                ('owner','owner'),('path','Unsafe asset'),('native-owner','framework ownership'),
                                ('dependency','outside Firebase'),('platforms','Target frameworks differ'),
-                               ('unknown-platform','Invalid framework platforms'),('platform-metadata','Platform metadata')]:
+                               ('unknown-platform','Invalid framework platforms'),('platform-metadata','Platform metadata'),
+                               ('switched-symbol','Kept symbols')]:
             m=copy.deepcopy(self.manifest)
             with self.subTest(fault=fault):
                 if fault=='url':m['source']['url']='https://github.com/firebase/firebase-ios-sdk/releases/latest/download/Firebase.zip'
@@ -60,6 +61,7 @@ class NativeTests(unittest.TestCase):
                 elif fault=='platforms':m['packages'][0]['assets'][0]['platforms']=['ios','maccatalyst']
                 elif fault=='unknown-platform':m['packages'][0]['assets'][0]['platforms']=['ios','maccatalyst','macos','tvos']
                 elif fault=='platform-metadata':next(a for p in m['packages'] for a in p['assets'] if a.get('platforms')==['ios'])['platformMetadata']={'macos':{'LinkerFlags':'-ObjC'}}
+                elif fault=='switched-symbol':next(a for p in m['packages'] for a in p['assets'] if native.is_loose(a))['symbols']=['GoogleAppMeasurementVersionString']
                 with self.assertRaisesRegex(ValueError,message):native.validate_schema(m)
 
     def test_dependency_duplicates_and_cake_graph_drift_are_rejected(self):
@@ -86,6 +88,16 @@ class NativeTests(unittest.TestCase):
         recaptcha=next(n for n in ET.fromstring(targets['AdamE.Google.iOS.AppCheckCore.props']).iter('NativeReference') if 'RecaptchaInterop' in n.get('Include'))
         self.assertNotIn('macos',recaptcha.get('Condition'))
         self.assertEqual(sum('macos' in native.package_platforms(p) for p in self.manifest['packages']),20)
+
+    def test_symbols_a_binding_looks_up_by_name_reach_the_application_build(self):
+        targets=generate(self.manifest)
+        for package,symbol in (('AdamE.Firebase.iOS.Auth','FirebaseAuthVersionString'),('AdamE.Firebase.iOS.CloudFunctions','FirebaseFunctionsVersionString')):
+            with self.subTest(package=package):
+                # An application exports only the native symbols its build is told to keep.
+                target=ET.fromstring(targets[package+'.targets']).find('Target')
+                self.assertEqual([(n.get('Include'),n.get('SymbolType')) for n in target.iter('ReferenceNativeSymbol')],[(symbol,'Field')])
+                self.assertIn("'$(OutputType)' != 'Library'",target.get('Condition'))
+                self.assertIn('build/'+package+'.targets',targets[package+'.props'])
 
     def test_package_dependency_ranges_cannot_be_open_ended(self):
         p=next(p for p in self.manifest['packages'] if p['dependencies'])
@@ -338,7 +350,7 @@ class NativeTests(unittest.TestCase):
             props=targets[p['package']+'.props']
             always=[a for a in p['assets'] if a['kind']=='XCFramework' and not a.get('condition')]
             self.assertEqual(props.count('<NativeReference '),len(always))
-            needs_targets=any(a['kind']!='XCFramework' or a.get('condition') for a in p['assets'])
+            needs_targets=any(a['kind']!='XCFramework' or a.get('condition') or a.get('symbols') for a in p['assets'])
             self.assertEqual(p['package']+'.targets' in targets,needs_targets)
             if needs_targets:
                 text=targets[p['package']+'.targets']

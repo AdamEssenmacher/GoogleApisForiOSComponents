@@ -13,4 +13,9 @@
       <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
     </NativeReference>
   </ItemGroup>
+  <ItemGroup>
+    <None Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.CloudFunctions/build/**/*" Pack="True" PackagePath="build/" />
+    <None Include="$(MSBuildThisFileDirectory)AdamE.Firebase.iOS.CloudFunctions.targets" Pack="True" PackagePath="build/AdamE.Firebase.iOS.CloudFunctions.targets" />
+    <None Include="$(MSBuildThisFileDirectory)Firebase.Native.Transitive.targets" Pack="True" PackagePath="buildTransitive/AdamE.Firebase.iOS.CloudFunctions.targets" />
+  </ItemGroup>
 </Project>

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Check every explicitly named Firebase Objective-C binding class against native exports.
 
-This catches class renames that package layout checks cannot detect. It does not establish
-selector coverage, authentication behavior, or service correctness.
+This catches class renames that package layout checks cannot detect. It also checks the native
+symbols a binding looks up by name at run time: each has to be declared in the ownership manifest,
+which makes the application build keep it, and exported by its framework on every platform. It
+does not establish selector coverage, authentication behavior, or service correctness.
 """
 import json
 from pathlib import Path
@@ -35,17 +37,27 @@ def main():
                     architecture_checks += 1
                     # One slice per platform is enough for class names: the device slice on iOS.
                     if 'simulator' not in lib['LibraryIdentifier']:
-                        binaries.append((platform, binary))
-    for platform, binary in binaries:
+                        binaries.append((platform, binary, asset))
+    failures = []
+    kept = 0
+    for platform, binary, asset in binaries:
         result = subprocess.run(['xcrun', 'nm', '-arch', 'arm64', '-gU', str(binary)], check=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         exports.setdefault(platform, set()).update(re.findall(r'_OBJC_CLASS_\$_(\w+)', result.stdout))
-    failures = []
+        defined = {line.split()[-1] for line in result.stdout.splitlines() if line.strip()}
+        for symbol in asset.get('symbols', []):
+            kept += 1
+            if '_' + symbol not in defined:
+                failures.append(f"{asset['id']}: the {platform} library does not export {symbol}")
     checked = 0
     for package in manifest['packages']:
         project = ROOT / package['project']
+        declared = {symbol for asset in package['assets'] for symbol in asset.get('symbols', [])}
         for source in project.parent.glob('*.cs'):
             text = source.read_text(encoding='utf-8-sig')
+            for symbol in re.findall(r'\bdlsym\s*\([^,()]+,\s*"(\w+)"\s*\)', text):
+                if symbol not in declared:
+                    failures.append(f'{source.relative_to(ROOT)}: looks up {symbol} by name, which no framework of {package["id"]} declares under "symbols"')
             for match in re.finditer(r'((?:\s*\[[^\]]*\])+\s*)interface\s+(\w+)', text):
                 attributes, managed_name = match.groups()
                 if '[Protocol' in attributes:
@@ -59,7 +71,7 @@ def main():
                             failures.append(f'{source.relative_to(ROOT)}: {managed_name} maps to {native_name}, which the {platform} libraries do not export')
     if failures:
         raise ValueError('\n'.join(failures))
-    print(f'Validated {checked} explicit Objective-C binding class names against the libraries of each platform their package targets ({len(binaries)} libraries) and {architecture_checks} Mach-O slices.')
+    print(f'Validated {kept} kept native symbols, {checked} explicit Objective-C binding class names against the libraries of each platform their package targets ({len(binaries)} libraries) and {architecture_checks} Mach-O slices.')
 
 
 if __name__ == '__main__':

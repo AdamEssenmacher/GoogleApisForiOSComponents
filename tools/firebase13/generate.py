@@ -10,8 +10,9 @@ Written to source/Firebase/native/:
   <PackageId>.targets  Shipped as build/<PackageId>.targets, only for packages with assets that an
                        application build has to add itself: resource bundles (static frameworks do
                        not carry theirs into the app), frameworks behind a consumer switch (shipped
-                       as zipped XCFrameworks, which keep their links and short package paths), and
-                       tools.
+                       as zipped XCFrameworks, which keep their links and short package paths),
+                       tools, and native symbols a binding looks up by name at run time (the app
+                       exports only the symbols its build is told to keep).
   Firebase.Native.Transitive.targets
                        Shipped as buildTransitive/<PackageId>.targets; imports the build/ copy so
                        paths relative to it resolve the same way for transitive references.
@@ -86,7 +87,7 @@ def tool_file(asset):
 
 
 def has_consumer_targets(package):
-    return any(a['kind'] in ('Bundle', 'Tool') or is_loose(a) for a in package['assets'])
+    return any(a['kind'] in ('Bundle', 'Tool') or is_loose(a) or a.get('symbols') for a in package['assets'])
 
 
 def platform_condition(names, variable):
@@ -159,6 +160,13 @@ def consumer_targets(package):
                           Include='$(MSBuildThisFileDirectory)' + bundle_folder(asset) + '/**/*')
             resource = ET.SubElement(group, 'BundleResource', Include='@(' + item_name + ')')
             ET.SubElement(resource, 'LogicalName').text = asset['logical'] + '/%(' + item_name + '.RecursiveDir)%(' + item_name + '.Filename)%(' + item_name + '.Extension)'
+        if asset.get('symbols'):
+            # A static framework's symbol is only found by name at run time if the app links and exports it.
+            group = ET.SubElement(target, 'ItemGroup')
+            if platforms(asset) != package_platforms(package):
+                group.set('Condition', platform_condition(platforms(asset), '$(TargetPlatformIdentifier)'))
+            for symbol in asset['symbols']:
+                ET.SubElement(group, 'ReferenceNativeSymbol', Include=symbol, SymbolType='Field')
     if package['id'] == 'Firebase.Crashlytics':
         ET.SubElement(root, 'Import', Project='$(MSBuildThisFileDirectory)Firebase.Crashlytics.Upload.targets')
     return xml(root)

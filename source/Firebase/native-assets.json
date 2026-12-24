@@ -126,7 +126,10 @@
             "macos": {
               "Frameworks": "Security"
             }
-          }
+          },
+          "symbols": [
+            "FirebaseAuthVersionString"
+          ]
         },
         {
           "id": "firebase-auth-FirebaseAuth_Privacy.bundle-device",
@@ -497,7 +500,10 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.1.1",
+          "symbols": [
+            "FirebaseFunctionsVersionString"
+          ]
         }
       ],
       "version": "13.1.1.0",

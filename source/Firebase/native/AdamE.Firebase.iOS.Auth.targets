@@ -1,5 +1,8 @@
 <Project>
   <Target Name="_FirebaseNative_AdamE_Firebase_iOS_Auth" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+    <ItemGroup>
+      <ReferenceNativeSymbol Include="FirebaseAuthVersionString" SymbolType="Field" />
+    </ItemGroup>
     <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
       <_FirebaseBundle_firebase_auth_FirebaseAuth_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/FirebaseAuth_Privacy.bundle/**/*" />
       <BundleResource Include="@(_FirebaseBundle_firebase_auth_FirebaseAuth_Privacy_bundle_device)">

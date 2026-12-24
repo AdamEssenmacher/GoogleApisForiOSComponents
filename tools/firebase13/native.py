@@ -113,6 +113,8 @@ def validate_schema(m):
                 require(path.name not in ownership, 'Duplicate framework ownership'); ownership.add(path.name)
                 require(platforms(a) and platforms(a)[0] == 'ios' and set(platforms(a)) <= set(PLATFORMS) and len(platforms(a)) == len(set(platforms(a))), 'Invalid framework platforms: ' + a['id'])
                 require(all(name in platforms(a) and replaced and set(replaced) <= set(a['metadata']) for name, replaced in a.get('platformMetadata', {}).items()), 'Platform metadata must replace existing metadata on a platform the framework ships for: ' + a['id'])
+            if 'symbols' in a:
+                require(a['kind'] == 'XCFramework' and not is_loose(a) and a['symbols'] and all(isinstance(s, str) and re.fullmatch(r'[A-Za-z_]\w*', s) for s in a['symbols']) and len(a['symbols']) == len(set(a['symbols'])), 'Kept symbols must be names in an always-linked framework: ' + a['id'])
             if a['kind'] == 'Bundle':
                 key = (a['logical'], a.get('condition'))
                 require(key not in destinations, 'Duplicate logical bundle'); destinations.add(key)
