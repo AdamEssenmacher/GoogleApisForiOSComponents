@@ -92,16 +92,6 @@
     <PackageReference Include="AdamE.Google.iOS.GoogleAppMeasurement" Version="$(GoogleAppMeasurementPackageVersion)" />
   </ItemGroup>
 
-  <!-- A generated props file names the packages whose version it decides as HostBasePackage items.
-       Each replaces any reference to the same package above, so none is referenced twice. Surface
-       coverage uses this for the version each package's project packs, which can differ from the
-       shared version after a release that revises only some. Runtime drift cases use it for
-       every package they list. -->
-  <ItemGroup Condition="'@(HostBasePackage)' != ''">
-    <PackageReference Remove="@(HostBasePackage)" />
-    <PackageReference Include="@(HostBasePackage)" />
-  </ItemGroup>
-
   <ItemGroup Condition="'$(EnableNullabilityValidation)' == 'true' or '$(EnableFirestoreEmulator)' == 'true'">
     <PackageReference Remove="AdamE.Firebase.iOS.CloudFirestore" />
     <PackageReference Include="AdamE.Firebase.iOS.CloudFirestore" Version="$(FirebasePackageVersion)" />
@@ -113,5 +103,16 @@
     <PackageReference Include="AdamE.Firebase.iOS.Crashlytics" Version="$(FirebasePackageVersion)" />
     <PackageReference Include="AdamE.Firebase.iOS.Database" Version="$(FirebasePackageVersion)" />
     <PackageReference Include="AdamE.Firebase.iOS.PerformanceMonitoring" Version="$(FirebasePackageVersion)" />
+  </ItemGroup>
+
+  <!-- A generated props file names the packages whose version it decides as HostBasePackage items.
+       Each replaces any reference to the same package above, so none is referenced twice. This group
+       stays below every other package reference, or a later one would put its own version back. Surface
+       coverage uses this for the version each package's project packs, which can differ from the
+       shared version after a release that revises only some. Runtime drift cases use it for
+       every package they list. -->
+  <ItemGroup Condition="'@(HostBasePackage)' != ''">
+    <PackageReference Remove="@(HostBasePackage)" />
+    <PackageReference Include="@(HostBasePackage)" />
   </ItemGroup>
 </Project>
