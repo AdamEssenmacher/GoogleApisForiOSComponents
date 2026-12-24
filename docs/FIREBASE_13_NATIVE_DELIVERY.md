@@ -65,7 +65,10 @@ Trimming a framework to one platform invalidates Google's outer XCFramework
 signature, which covers every slice, so packed frameworks carry none. The files
 inside each slice are byte-identical to the archive. Package inspection compares
 every file and link in the sidecars and under `build/` against it, and rejects a
-package with native files anywhere else.
+package with native files anywhere else. Each sidecar's binding manifest has to
+name exactly the frameworks beside it, with the ownership manifest's link settings
+for that platform: the Apple SDK links what the binding manifest lists, so a
+framework it leaves out would be packed and never linked.
 
 ## Source
 

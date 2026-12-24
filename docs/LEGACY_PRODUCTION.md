@@ -25,9 +25,13 @@ partitions those requests; an unsupported Firebase 13 acquisition never falls ba
 to CocoaPods. The lock distinguishes Cake registry aliases from artifact IDs.
 
 Legacy NuGets are copied to `output/`; modern NuGets remain in `output/firebase13/`.
-The copy rejects missing, extra, duplicate or wrong-version packages. Legacy native
-outputs owned by non-Firebase projects and Podfile resolution evidence retain their
-established `externals/` paths. Shared Firebase 13 framework aliases are preserved.
+The copy rejects missing, extra, duplicate or wrong-version packages. The frameworks
+a selected product and its dependencies were built against, and the Podfile
+resolution evidence, are copied back to their established `externals/` paths; a
+product's binding audit needs its dependencies' headers too. Firebase 13 stages its
+own frameworks under `externals/firebase13/`. Its binding audit links them into
+`externals/` by name and refuses to replace a legacy framework there, so run the
+two audits from separate checkouts or clear `externals/` between them.
 
 The explicit legacy entry point is also available:
 
@@ -53,8 +57,8 @@ native acquisition remains specific to each package's original delivery model.
 Metadata-only source copies are discarded automatically. Build workspaces remain
 for inspection and are removed by the existing `clean` target. Current non-Firebase
 source, package readmes/icons, shared compiler inputs and Cake declarations are
-checked against the locked inputs. A later edit fails with guidance instead of
-silently building stale source. Advancing a legacy baseline requires a reviewed
+checked against the locked inputs. A later edit, or a file removed from a product,
+fails with guidance instead of silently building stale source. Advancing a legacy baseline requires a reviewed
 compatible source commit and package/version validation; the fingerprints of the
 published 10.1.0.2 release are kept as a fixture and serve as regression evidence.
 

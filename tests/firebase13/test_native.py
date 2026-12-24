@@ -168,7 +168,14 @@ class NativeTests(unittest.TestCase):
                 z.writestr('lib/net10.0-'+platform+'26.0/'+assembly+'.dll','managed fixture')
                 payload=io.BytesIO()
                 with zipfile.ZipFile(payload,'w') as sidecar:
-                    sidecar.writestr('manifest','<BindingAssembly/>')
+                    # What the Apple SDK writes: one NativeReference per framework, with its link settings.
+                    binding=ET.Element('BindingAssembly')
+                    for asset in package['assets']:
+                        if asset['kind']!='XCFramework' or native.is_loose(asset) or platform not in native.platforms(asset) or fault=='unlinked':continue
+                        reference=ET.SubElement(binding,'NativeReference',Name=Path(asset['path']).name)
+                        for key,value in native.link_metadata(asset,platform).items():
+                            ET.SubElement(reference,key).text='-ObjC' if fault=='settings' and key=='LinkerFlags' else value
+                    if fault!='no-manifest':sidecar.writestr('manifest',b'\xef\xbb\xbf'+ET.tostring(binding))
                     if fault=='sidecar' and platform=='ios':sidecar.writestr('libextra.a','unowned')
                     root=home/'frameworks'/platform
                     for file in sorted(root.rglob('*')):
@@ -186,7 +193,9 @@ class NativeTests(unittest.TestCase):
                                   ('slice','Unexpected slices in sidecar'),('plist','XCFramework metadata differs'),
                                   ('loose','Native files differ from the manifest'),('sidecar','Unexpected entries in sidecar'),
                                   ('stray','Unexpected package entry'),('platform','Unexpected package entry'),
-                                  ('macos','Missing managed platform assembly: macos')):
+                                  ('macos','Missing managed platform assembly: macos'),
+                                  ('no-manifest','Missing binding manifest'),('unlinked','does not reference the sidecar'),
+                                  ('settings','link settings differ')):
                 with self.subTest(fault=fault):
                     path=Path(tmp).resolve()/'package.nupkg';self.fixture_package(path,package,archive,fault)
                     if fault is None:native.inspect_package(path,package,self.manifest,archive)

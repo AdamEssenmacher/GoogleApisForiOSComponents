@@ -114,6 +114,11 @@ def verify_nonfirebase_inputs(root, stage, data, manifest):
             if name.startswith(prefix):
                 if not (stage/name).is_file() or (root/name).read_bytes()!=(stage/name).read_bytes():
                     raise ValueError('Non-Firebase product changed; review/update its legacy baseline before production: '+name)
+        # The loop above sees only files that still exist here; the baseline may hold ones since deleted.
+        for path in (stage/prefix).rglob('*'):
+            name=path.relative_to(stage).as_posix()
+            if (path.is_file() or path.is_symlink()) and name not in tracked:
+                raise ValueError('Non-Firebase product changed; review/update its legacy baseline before production: '+name+' was removed')
     # Include packed readmes/icons and global build inputs, not just files beside the project.
     shared=['Directory.Build.props','global.json','.config/dotnet-tools.json','source/AssemblyInfo.cs','common.cake','poco.cake','custom_externals_download.cake']
     for artifact in data['artifacts']:
@@ -179,11 +184,14 @@ def copy_outputs(root, stage, selected, require_packages=False):
                 shutil.copy2(source/name,destination/name)
 
 
-def copy_product_externals(root, stage, selected, manifest):
-    migrated={p['id'] for p in manifest['packages']}
+def copy_product_externals(root, stage, selected):
+    """Copy back the frameworks the selected products and their dependencies were built against.
+
+    A product's headers import its dependencies' (Sign-In imports GTMSessionFetcher), so its binding
+    audit needs both. Firebase 13 stages its own frameworks under externals/firebase13, apart from these.
+    """
     assets=set()
     for artifact in selected:
-        if artifact['artifactId'] in migrated:continue
         for node in ET.parse(stage/artifact['project']).iter():
             include=(node.get('Include') or '').replace('\\','/')
             if '/externals/' in include:
@@ -227,7 +235,7 @@ def main():
             if actual!=expected:raise ValueError('Sign-In legacy production requires CocoaPods '+expected+'; found '+actual)
         cake(stage,args.target,','.join(selection['legacy']))
         copy_outputs(ROOT,stage,selection['legacyPackages'],args.target in ('nuget','build','ci'))
-        copy_product_externals(ROOT,stage,selection['legacyPackages'],manifest)
+        copy_product_externals(ROOT,stage,selection['legacyPackages'])
         print('Legacy production workspace:',stage)
     if selection['firebase13']:
         command='externals' if args.target=='externals' else ('libs' if args.target=='libs' else 'nuget')

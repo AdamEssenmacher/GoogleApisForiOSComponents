@@ -103,6 +103,34 @@ class LegacyProducerTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'tree differs'):
                 with producer.source_tree(root):pass
 
+    def test_a_deleted_product_file_is_a_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);data=self.git_fixture(root)
+            loader=root/'source/Google/SignIn/Loader.cs';loader.write_text('class Loader {}')
+            subprocess.run(['git','add','.'],cwd=root,check=True)
+            subprocess.run(['git','-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','--quiet','-m','add'],cwd=root,check=True)
+            data['commit']=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
+            data['tree']=subprocess.check_output(['git','rev-parse','HEAD^{tree}'],cwd=root,text=True).strip()
+            (root/producer.LOCK).write_text(json.dumps(data))
+            with producer.source_tree(root) as stage:
+                subprocess.run(['git','rm','--quiet','source/Google/SignIn/Loader.cs'],cwd=root,check=True)
+                subprocess.run(['git','-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','--quiet','-m','delete'],cwd=root,check=True)
+                with self.assertRaisesRegex(ValueError,'Loader.cs was removed'):
+                    producer.verify_nonfirebase_inputs(root,stage,data,{'packages':[]})
+
+    def test_a_product_gets_its_dependencies_frameworks_back_too(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/'root';stage=Path(tmp)/'stage';selected=[]
+            for name,framework in (('SignIn','GoogleSignIn'),('GTMSessionFetcher','GTMSessionFetcher')):
+                project=stage/'source/Google'/name/(name+'.csproj');project.parent.mkdir(parents=True)
+                project.write_text('<Project><ItemGroup><NativeReference Include="..\\..\\..\\externals\\'+framework+'.xcframework" /></ItemGroup></Project>')
+                (stage/'externals'/(framework+'.xcframework')).mkdir(parents=True)
+                (stage/'externals'/(framework+'.xcframework')/'Info.plist').write_text(name)
+                selected.append({'project':str(project.relative_to(stage))})
+            (stage/'externals/Unrelated.xcframework').mkdir()
+            producer.copy_product_externals(root,stage,selected)
+            self.assertEqual({p.name for p in (root/'externals').iterdir()},{'GoogleSignIn.xcframework','GTMSessionFetcher.xcframework'})
+
     def test_packed_readme_edits_are_not_silently_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);data=self.git_fixture(root)

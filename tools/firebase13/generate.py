@@ -93,6 +93,11 @@ def platform_condition(names, variable):
     return ' Or '.join("'" + variable + "' == '" + name + "'" for name in names)
 
 
+def link_metadata(asset, platform):
+    """The link settings one platform ends up with."""
+    return {**asset['metadata'], **asset.get('platformMetadata', {}).get(platform, {})}
+
+
 def add_metadata(item, asset, variable):
     """Link metadata, then what a platform links differently (AppKit where iOS links UIKit)."""
     for key, value in asset['metadata'].items():

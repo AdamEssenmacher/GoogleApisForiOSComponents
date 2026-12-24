@@ -21,7 +21,7 @@ import urllib.request
 import zipfile
 import xml.etree.ElementTree as ET
 from generate import (ROOT, MANIFEST, GENERATED, PLATFORMS, SLICES, TOOLS, TRANSITIVE, bundle_folder, bundle_slice,
-                      bundle_variant, framework_name, generate, has_consumer_targets, is_loose, package_platforms, platforms,
+                      bundle_variant, framework_name, generate, has_consumer_targets, is_loose, link_metadata, package_platforms, platforms,
                       switchable_file, tool_file)
 
 STAGE = ROOT / 'externals/firebase13'
@@ -364,9 +364,21 @@ def inspect_package(path, p, m, archive):
         def inspect_frameworks(container, expected, platform, where):
             """A zip of XCFrameworks holds exactly the expected ones, trimmed to one platform, unaltered."""
             entries = {i.filename: i for i in container.infolist() if not i.is_dir() and '.xcframework/' in i.filename}
-            # The Apple SDK writes a manifest beside the frameworks of a sidecar; nothing else belongs.
             other = {i.filename for i in container.infolist() if not i.is_dir()} - set(entries)
-            require(other <= {'manifest'}, 'Unexpected entries in ' + where + ': ' + ', '.join(sorted(other)[:5]))
+            if where == 'sidecar':
+                # The Apple SDK links a sidecar's frameworks from the manifest it writes beside them:
+                # without an entry there, a framework is in the package but never linked.
+                require('manifest' in other, 'Missing binding manifest in sidecar')
+                other.remove('manifest')
+                references = {n.get('Name'): n for n in ET.fromstring(container.read('manifest')).findall('NativeReference')}
+                require(set(references) == set(expected), 'Binding manifest does not reference the sidecar\'s frameworks: ' + ', '.join(sorted(set(references) ^ set(expected))[:5]))
+                for name, asset in expected.items():
+                    for key, value in link_metadata(asset, platform).items():
+                        actual = references[name].findtext(key) or ''
+                        if value.lower() in ('true', 'false'):
+                            value, actual = value.lower(), actual.lower()
+                        require(value.split() == actual.split(), 'Binding manifest link settings differ from the ownership manifest: ' + name + ' ' + key)
+            require(not other, 'Unexpected entries in ' + where + ': ' + ', '.join(sorted(other)[:5]))
             require({n.split('/', 1)[0] for n in entries} == set(expected), 'Frameworks differ from manifest ownership: ' + where)
             for name, asset in expected.items():
                 info = plistlib.loads(container.read(name + '/Info.plist'))
