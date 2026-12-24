@@ -166,9 +166,21 @@ public sealed class AuditRunnerTests
             // Cut the first manifest off partway, as an interrupted download or build would.
             File.WriteAllText(Path.Combine(staged, "Broken.xcframework", "Info.plist"), manifest[..(manifest.Length / 2)]);
 
-            AuditRunner.StageSharpieFrameworkSlices(staged, destination, ["Broken", "Missing", "Sound"]);
+            var unreadable = AuditRunner.StageSharpieFrameworkSlices(staged, destination, ["Broken", "Missing", "Sound"]);
 
             Assert.Equal(["Sound.framework"], Directory.EnumerateFileSystemEntries(destination).Select(Path.GetFileName));
+            Assert.Equal(["Broken"], unreadable.Keys);
+
+            // A target that depends on the broken framework names it. One that does not says nothing.
+            var dependant = new AuditTargetDefinition
+            {
+                Id = "Dependant", PackageId = "Fixture.Dependant", Xcframework = "Sound", SharpieFrameworkDependencies = ["Broken"]
+            };
+            var finding = Assert.Single(AuditRunner.UnreadableSharpieFrameworkFindings(dependant, unreadable));
+            Assert.StartsWith("Broken.xcframework could not be read, so Sharpie ran for Dependant without it: ", finding.Message);
+            Assert.Equal("Fixture.Dependant", finding.TypeName);
+            Assert.Empty(AuditRunner.UnreadableSharpieFrameworkFindings(
+                new AuditTargetDefinition { Id = "Other", PackageId = "Fixture.Other", Xcframework = "Sound" }, unreadable));
         }
         finally
         {
