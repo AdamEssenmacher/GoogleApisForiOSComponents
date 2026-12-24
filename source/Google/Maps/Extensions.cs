@@ -72,6 +72,25 @@ namespace Google.Maps
 		}
 	}
 
+	public partial class MapServices
+	{
+		// The native methods return nothing. These overloads once declared a bool result, which held
+		// no meaning; they stay so compiled callers keep working, and always return true.
+		[Obsolete ("Metal is now the default renderer if this API is not invoked. In the future, Metal rendering will be the only available implementation and this API will be a no-op. We encourage customers to remove calls to this method from their code.")]
+		public static bool SetMetalRendererEnabled (bool enabled)
+		{
+			_SetMetalRendererEnabled (enabled);
+			return true;
+		}
+
+		[Obsolete ("The native method returns nothing, so the result is always true. Use SetAbnormalTerminationReportingEnabled.")]
+		public static bool AbnormalTerminationReportingEnabled (bool enabled)
+		{
+			SetAbnormalTerminationReportingEnabled (enabled);
+			return true;
+		}
+	}
+
 	public partial class GeometryUtils
 	{
 		// FOUNDATION_EXPORT GMSMapPoint GMSProject(CLLocationCoordinate2D coordinate);
@@ -86,8 +105,17 @@ namespace Google.Maps
 
 		// FOUNDATION_EXPORT GMSMapPoint GMSMapPointInterpolate(GMSMapPoint a, GMSMapPoint b, double t);
 		[DllImport ("__Internal", EntryPoint = "GMSMapPointInterpolate")]
-		extern internal static CLLocationCoordinate2D _MapPointInterpolate (MapPoint a, MapPoint b, double t);
-		public static CLLocationCoordinate2D MapPointInterpolate (MapPoint a, MapPoint b, double t) => _MapPointInterpolate (a, b, t);
+		extern internal static MapPoint _MapPointInterpolate (MapPoint a, MapPoint b, double t);
+		public static MapPoint InterpolateMapPoint (MapPoint a, MapPoint b, double t) => _MapPointInterpolate (a, b, t);
+
+		// The native function returns a map point. This overload has always handed it back in a
+		// coordinate, with X in Latitude and Y in Longitude, and stays so existing callers keep working.
+		[Obsolete ("The result is a map point, not a coordinate: Latitude holds X and Longitude holds Y. Use InterpolateMapPoint.")]
+		public static CLLocationCoordinate2D MapPointInterpolate (MapPoint a, MapPoint b, double t)
+		{
+			var point = _MapPointInterpolate (a, b, t);
+			return new CLLocationCoordinate2D (point.X, point.Y);
+		}
 
 		// FOUNDATION_EXPORT double GMSMapPointDistance(GMSMapPoint a, GMSMapPoint b);
 		[DllImport ("__Internal", EntryPoint = "GMSMapPointDistance")]
@@ -97,17 +125,32 @@ namespace Google.Maps
 		// FOUNDATION_EXPORT BOOL GMSGeometryContainsLocation(CLLocationCoordinate2D point, GMSPath *path, BOOL geodesic);
 		[DllImport ("__Internal", EntryPoint = "GMSGeometryContainsLocation")]
 		extern internal static bool _ContainsLocation (CLLocationCoordinate2D point, IntPtr path, bool geodesic);
-		public static bool ContainsLocation (CLLocationCoordinate2D point, Path path, bool geodesic) => _ContainsLocation (point, path.Handle, geodesic);
+		public static bool ContainsLocation (CLLocationCoordinate2D point, Path path, bool geodesic)
+		{
+			var result = _ContainsLocation (point, path.Handle, geodesic);
+			GC.KeepAlive (path);
+			return result;
+		}
 
 		// FOUNDATION_EXPORT BOOL GMSGeometryIsLocationOnPathTolerance(CLLocationCoordinate2D point, GMSPath *path, BOOL geodesic, CLLocationDistance tolerance);
 		[DllImport ("__Internal", EntryPoint = "GMSGeometryIsLocationOnPathTolerance")]
 		extern internal static bool _IsLocationOnPath (CLLocationCoordinate2D point, IntPtr path, bool geodesic, double tolerance);
-		public static bool IsLocationOnPath (CLLocationCoordinate2D point, Path path, bool geodesic, double tolerance) => _IsLocationOnPath (point, path.Handle, geodesic, tolerance);
+		public static bool IsLocationOnPath (CLLocationCoordinate2D point, Path path, bool geodesic, double tolerance)
+		{
+			var result = _IsLocationOnPath (point, path.Handle, geodesic, tolerance);
+			GC.KeepAlive (path);
+			return result;
+		}
 
 		// FOUNDATION_EXPORT BOOL GMSGeometryIsLocationOnPath(CLLocationCoordinate2D point, GMSPath *path, BOOL geodesic);
 		[DllImport ("__Internal", EntryPoint = "GMSGeometryIsLocationOnPath")]
 		extern internal static bool _IsLocationOnPath (CLLocationCoordinate2D point, IntPtr path, bool geodesic);
-		public static bool IsLocationOnPath (CLLocationCoordinate2D point, Path path, bool geodesic) => _IsLocationOnPath (point, path.Handle, geodesic);
+		public static bool IsLocationOnPath (CLLocationCoordinate2D point, Path path, bool geodesic)
+		{
+			var result = _IsLocationOnPath (point, path.Handle, geodesic);
+			GC.KeepAlive (path);
+			return result;
+		}
 
 		// FOUNDATION_EXPORT CLLocationDistance GMSGeometryDistance(CLLocationCoordinate2D from, CLLocationCoordinate2D to);
 		[DllImport ("__Internal", EntryPoint = "GMSGeometryDistance")]
@@ -117,17 +160,32 @@ namespace Google.Maps
 		// FOUNDATION_EXPORT CLLocationDistance GMSGeometryLength(GMSPath *path);
 		[DllImport ("__Internal", EntryPoint = "GMSGeometryLength")]
 		extern internal static double _Length (IntPtr path);
-		public static double Length (Path path) => _Length (path.Handle);
+		public static double Length (Path path)
+		{
+			var result = _Length (path.Handle);
+			GC.KeepAlive (path);
+			return result;
+		}
 
 		// FOUNDATION_EXPORT double GMSGeometryArea(GMSPath *path);
 		[DllImport ("__Internal", EntryPoint = "GMSGeometryArea")]
 		extern internal static double _Area (IntPtr path);
-		public static double Area (Path path) => _Area (path.Handle);
+		public static double Area (Path path)
+		{
+			var result = _Area (path.Handle);
+			GC.KeepAlive (path);
+			return result;
+		}
 
 		// FOUNDATION_EXPORT double GMSGeometrySignedArea(GMSPath *path);
 		[DllImport ("__Internal", EntryPoint = "GMSGeometrySignedArea")]
 		extern internal static double _SignedArea (IntPtr path);
-		public static double SignedArea (Path path) => _SignedArea (path.Handle);
+		public static double SignedArea (Path path)
+		{
+			var result = _SignedArea (path.Handle);
+			GC.KeepAlive (path);
+			return result;
+		}
 
 		// FOUNDATION_EXPORT CLLocationDirection GMSGeometryHeading(CLLocationCoordinate2D from, CLLocationCoordinate2D to);
 		[DllImport ("__Internal", EntryPoint = "GMSGeometryHeading")]
@@ -153,6 +211,9 @@ namespace Google.Maps
 			var stylesArray = NSArray.FromNSObjects (styles);
 			var lengthsArray = NSArray.FromNSObjects (lengths);
 			var result = _StyleSpans (path.Handle, stylesArray.Handle, lengthsArray.Handle, lengthKind);
+			GC.KeepAlive (path);
+			GC.KeepAlive (stylesArray);
+			GC.KeepAlive (lengthsArray);
 			var nsObjects = NSArray.ArrayFromHandle<NSObject> (result);
 			var resultArray = new StyleSpan [nsObjects.Length];
 
@@ -171,6 +232,9 @@ namespace Google.Maps
 			var stylesArray = NSArray.FromNSObjects (styles);
 			var lengthsArray = NSArray.FromNSObjects (lengths);
 			var result = _StyleSpans (path.Handle, stylesArray.Handle, lengthsArray.Handle, lengthKind, lengthOffset);
+			GC.KeepAlive (path);
+			GC.KeepAlive (stylesArray);
+			GC.KeepAlive (lengthsArray);
 			var nsObjects = NSArray.ArrayFromHandle<NSObject> (result);
 			var resultArray = new StyleSpan [nsObjects.Length];
 
@@ -182,8 +246,14 @@ namespace Google.Maps
 
 		// FOUNDATION_EXPORT NSUInteger GMSStyleHashForString (NSString * _Nonnull string);
 		[DllImport ("__Internal", EntryPoint = "GMSStyleHashForString")]
-		extern internal static nuint _StyleHashForString(NSString @string);
-		public static nuint StyleHashForString(NSString @string) => _StyleHashForString(@string);
+		extern internal static nuint _StyleHashForString (IntPtr @string);
+		public static nuint StyleHashForString (NSString @string)
+		{
+			ArgumentNullException.ThrowIfNull (@string);
+			var hash = _StyleHashForString (@string.Handle);
+			GC.KeepAlive (@string);
+			return hash;
+		}
 	}
 }
 

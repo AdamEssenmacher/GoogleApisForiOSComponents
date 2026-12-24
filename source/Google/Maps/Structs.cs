@@ -51,5 +51,11 @@ namespace Google.Maps
 			X = x;
 			Y = y;
 		}
+
+		public MapPoint (double x, double y)
+		{
+			X = x;
+			Y = y;
+		}
 	}
 }
