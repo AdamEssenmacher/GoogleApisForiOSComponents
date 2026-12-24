@@ -694,6 +694,22 @@ public sealed class BindingSurfaceCoverageBuilderTests
                     [Export("phoneOnly")]
                     void PhoneOnly();
                 #endif
+
+                    [Unavailable (PlatformName.MacOSX)]
+                    [Export("legacy")]
+                    void Legacy();
+
+                    [Unavailable (PlatformName.iOS, message: "Desktop only.")]
+                    [Export("desktopOnly")]
+                    void DesktopOnly();
+
+                #if IOS
+                    [Export("iosOnly")]
+                    void IosOnly();
+                #endif
+
+                    [Export("token")]
+                    string Token { get; [NoMac] set; }
                 }
 
                 [NoMac]
@@ -714,9 +730,21 @@ public sealed class BindingSurfaceCoverageBuilderTests
                     .Order(StringComparer.Ordinal)
                     .ToList();
 
+            bool TokenHasSetter(BindingSourcePlatform? platform) =>
+                new BindingSurfaceCoverageBuilder(CreateConfiguration(), platform)
+                    .Build(repoRoot, CreateManifest(), "Auth")
+                    .Targets.Single().Surfaces
+                    .Single(static surface => surface.MemberName == "Token").HasSetter;
+
             // The default view reads the source as written, exactly as before.
-            Assert.Equal(["PhoneOnly", "Present", "SignOut", "Verify"], Members(null));
-            Assert.Equal(["SignOut"], Members(BindingSourcePlatform.MacOS));
+            Assert.Equal(["DesktopOnly", "Legacy", "PhoneOnly", "Present", "SignOut", "Token", "Verify"], Members(null));
+            Assert.True(TokenHasSetter(null));
+            // Both unavailability spellings drop a member, and one on an accessor drops only that accessor.
+            Assert.Equal(["DesktopOnly", "SignOut", "Token"], Members(BindingSourcePlatform.MacOS));
+            Assert.False(TokenHasSetter(BindingSourcePlatform.MacOS));
+            // The iOS view sees what an iOS build compiles, including code guarded by its symbols.
+            Assert.Equal(["IosOnly", "Legacy", "PhoneOnly", "Present", "SignOut", "Token", "Verify"], Members(BindingSourcePlatform.IOS));
+            Assert.True(TokenHasSetter(BindingSourcePlatform.IOS));
         }
         finally
         {

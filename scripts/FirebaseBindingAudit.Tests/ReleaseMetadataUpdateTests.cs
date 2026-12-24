@@ -84,9 +84,8 @@ public class ReleaseMetadataUpdateTests
         var manifest = BindingSurfaceCoverageManifestLoader.Load(
             Path.Combine(root, "tests", "E2E", "Firebase.Foundation", "binding-surface-coverage.json"));
         // The macOS host takes its own path through the builder's package versions, so both are checked.
-        var builder = macOS
-            ? new BindingSurfaceCoverageBuilder(config, BindingSourcePlatform.MacOS)
-            : new BindingSurfaceCoverageBuilder(config);
+        // These are the views the E2E runner asks for by platform id.
+        var builder = new BindingSurfaceCoverageBuilder(config, BindingSourcePlatform.FromId(macOS ? "macos" : "ios"));
         var document = builder.Build(root, manifest, "all");
         Assert.Equal(macOS, builder.SkippedTargets.Count > 0);
         Assert.Equal(
@@ -106,6 +105,11 @@ public class ReleaseMetadataUpdateTests
             .SelectMany(target => target.RequiredPackages.Select(package => (Target: target.Id, package.Id, package.Version)))
             .ToList();
         Assert.Contains(references, reference => reference.Id != manifest.Targets.Single(t => t.Id == reference.Target).PackageId);
+
+        // AppCheck's reCAPTCHA helper is compiled for iOS only, so only the iOS inventory lists it.
+        var recaptchaHelper = document.Targets.Single(target => target.Id == "AppCheck").Surfaces.Any(surface =>
+            surface.RuntimeTypeName == "Firebase.AppCheck.RecaptchaProvider" && surface.MemberName == "Create");
+        Assert.Equal(!macOS, recaptchaHelper);
         foreach (var reference in references)
         {
             Assert.True(packedVersions.TryGetValue(reference.Id, out var packed),

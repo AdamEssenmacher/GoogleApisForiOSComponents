@@ -102,21 +102,27 @@ internal sealed record ManualSurfaceItem(
 /// <summary>
 /// How binding sources are read for one platform. The default reads them exactly as written, with no
 /// preprocessor symbols. A platform view defines that platform's symbols and drops every declaration
-/// carrying its unavailability attribute, which is what the binding generator does for that platform.
+/// marked unavailable there, which is what the binding generator does for that platform. A declaration
+/// is marked either with the platform's own attribute (<c>[NoMac]</c>) or with
+/// <c>[Unavailable (PlatformName.MacOSX)]</c>.
 /// </summary>
 internal sealed record BindingSourcePlatform(
     string Id,
     IReadOnlyList<string> PreprocessorSymbols,
     string? UnavailableAttribute,
+    string? UnavailablePlatformName,
     string? TargetPlatform)
 {
-    public static readonly BindingSourcePlatform Default = new("ios", [], null, null);
+    public static readonly BindingSourcePlatform Default = new("ios", [], null, null, null);
 
-    public static readonly BindingSourcePlatform MacOS = new("macos", ["__MACOS__", "MACOS"], "NoMac", "macos");
+    // Every binding project builds for iOS, so this view has no target platform to check.
+    public static readonly BindingSourcePlatform IOS = new("ios", ["__IOS__", "IOS"], "NoiOS", "iOS", null);
+
+    public static readonly BindingSourcePlatform MacOS = new("macos", ["__MACOS__", "MACOS"], "NoMac", "MacOSX", "macos");
 
     public static BindingSourcePlatform FromId(string id) => id.ToLowerInvariant() switch
     {
-        "ios" => Default,
+        "ios" => IOS,
         "macos" => MacOS,
         _ => throw new InvalidOperationException($"Unknown platform '{id}'. Expected ios or macos.")
     };
@@ -131,9 +137,14 @@ internal sealed record BindingSourcePlatform(
         }
 
         var root = tree.GetCompilationUnitRoot();
+        // Property accessors can be marked on their own, and they are not member declarations.
         var unavailable = root.DescendantNodes()
-            .OfType<MemberDeclarationSyntax>()
-            .Where(IsUnavailable)
+            .Where(node => node switch
+            {
+                MemberDeclarationSyntax member => IsUnavailable(member.AttributeLists),
+                AccessorDeclarationSyntax accessor => IsUnavailable(accessor.AttributeLists),
+                _ => false
+            })
             .ToList();
         return unavailable.Count == 0
             ? tree
@@ -174,11 +185,22 @@ internal sealed record BindingSourcePlatform(
         return frameworks.Any(framework => moniker.IsMatch(framework));
     }
 
-    private bool IsUnavailable(MemberDeclarationSyntax member) =>
-        member.AttributeLists
+    private bool IsUnavailable(SyntaxList<AttributeListSyntax> attributeLists) =>
+        attributeLists
             .SelectMany(static list => list.Attributes)
-            .Select(static attribute => attribute.Name is QualifiedNameSyntax qualified ? qualified.Right.Identifier.Text : attribute.Name.ToString())
-            .Any(name => name == UnavailableAttribute || name == UnavailableAttribute + "Attribute");
+            .Any(attribute =>
+            {
+                var name = attribute.Name is QualifiedNameSyntax qualified ? qualified.Right.Identifier.Text : attribute.Name.ToString();
+                if (name == UnavailableAttribute || name == UnavailableAttribute + "Attribute")
+                {
+                    return true;
+                }
+
+                // [Unavailable (PlatformName.MacOSX)], with or without a message or a qualified enum name.
+                return name is "Unavailable" or "UnavailableAttribute"
+                    && attribute.ArgumentList?.Arguments.FirstOrDefault()?.Expression is MemberAccessExpressionSyntax platformName
+                    && platformName.Name.Identifier.Text == UnavailablePlatformName;
+            });
 }
 
 internal sealed class BindingSyntaxParser
