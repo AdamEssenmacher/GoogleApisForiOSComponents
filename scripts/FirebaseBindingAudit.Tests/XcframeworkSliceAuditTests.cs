@@ -68,7 +68,8 @@ public sealed class XcframeworkSliceAuditTests
             {
                 ["ios-arm64"] = ("ios", null, ["internalOnly"]),
                 ["ios-arm64_x86_64-maccatalyst"] = ("ios", "maccatalyst", ["internalOnly"]),
-                ["macos-arm64_x86_64"] = ("macos", null, ["internalOnly"])
+                // Same platform as the main framework's slice, under a different identifier.
+                ["macos-arm64"] = ("macos", null, ["internalOnly"])
             });
 
             var target = new AuditTargetDefinition
@@ -116,11 +117,26 @@ public sealed class XcframeworkSliceAuditTests
                     .Select(static finding => finding.Message.Split(" has no ")[1].Split(' ')[0])
                     .Order(StringComparer.Ordinal));
 
+            // A companion with no slice for the platform is reported once, not as every selector missing.
+            Directory.Delete(Path.Combine(frameworks, "FirebaseAuthInternal.xcframework"), recursive: true);
+            var withoutCompanion = XcframeworkSliceAudit.Check(target, configuration, repoRoot, frameworks);
+            Assert.All(withoutCompanion, static finding => Assert.Null(finding.Selector));
+            Assert.Contains("FirebaseAuthInternal.xcframework", Assert.Single(withoutCompanion, static finding => finding.Message.Contains("ios-arm64")).Message);
+            WriteXcframework(frameworks, "FirebaseAuthInternal", new() { ["ios-arm64"] = ("ios", null, ["internalOnly"]) });
+
             // A project that does not build for a platform is not held to that platform's slice.
             File.WriteAllText(
                 Path.Combine(sourceDirectory, "Auth.csproj"),
                 "<Project><PropertyGroup><TargetFrameworks>net10.0-ios</TargetFrameworks></PropertyGroup></Project>");
             Assert.Empty(XcframeworkSliceAudit.Check(target, configuration, repoRoot, frameworks));
+
+            // A project the check cannot read fails this target instead of stopping the audit.
+            File.WriteAllText(
+                Path.Combine(sourceDirectory, "Auth.csproj"),
+                "<Project><PropertyGroup><TargetFrameworks>net10.0-ios;$(MacFramework)</TargetFrameworks></PropertyGroup></Project>");
+            var unreadable = Assert.Single(XcframeworkSliceAudit.Check(target, configuration, repoRoot, frameworks));
+            Assert.Equal("failure", unreadable.Severity);
+            Assert.Contains("could not be checked", unreadable.Message);
         }
         finally
         {

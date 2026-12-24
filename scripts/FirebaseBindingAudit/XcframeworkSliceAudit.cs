@@ -11,7 +11,30 @@ internal static class XcframeworkSliceAudit
 {
     public const string Category = "selector-missing-from-slice";
 
+    /// <summary>
+    /// Anything that stops the check from running is returned as one failure for this target, so the
+    /// rest of the audit still runs and reports.
+    /// </summary>
     public static IReadOnlyList<AuditFinding> Check(
+        AuditTargetDefinition target,
+        AuditConfiguration configuration,
+        string repoRoot,
+        string xcframeworksDirectory)
+    {
+        try
+        {
+            return CheckSlices(target, configuration, repoRoot, xcframeworksDirectory);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return [Failure(target.Xcframework, $"The slices of {target.Xcframework}.xcframework could not be checked: {exception.Message}")];
+        }
+    }
+
+    private static AuditFinding Failure(string typeName, string message) =>
+        new(Category, "failure", message, typeName, null, null, null, null);
+
+    private static IReadOnlyList<AuditFinding> CheckSlices(
         AuditTargetDefinition target,
         AuditConfiguration configuration,
         string repoRoot,
@@ -51,27 +74,23 @@ internal static class XcframeworkSliceAudit
                 selectorsByPlatform[platform] = selectors;
             }
 
-            // Some frameworks are a thin layer over a companion that holds the implementation.
+            // Some frameworks are a thin layer over a companion that holds the implementation. Without
+            // every binary for this slice, a selector cannot be called missing, so say which is unreadable.
             var binaries = new[] { target.Xcframework }
                 .Concat(target.SharpieFrameworkDependencies)
-                .Select(name => FindBinary(Path.Combine(xcframeworksDirectory, name + ".xcframework"), identifier))
+                .Select(name => (Name: name, Path: FindBinary(Path.Combine(xcframeworksDirectory, name + ".xcframework"), library)))
                 .ToList();
-            if (binaries[0] is null)
+            var unreadable = binaries.Where(static binary => binary.Path is null).ToList();
+            if (unreadable.Count > 0)
             {
-                findings.Add(new AuditFinding(
-                    Category,
-                    "failure",
-                    $"No framework binary was found for the {identifier} slice of {target.Xcframework}.xcframework, so its selectors could not be checked.",
+                findings.AddRange(unreadable.Select(binary => Failure(
                     target.Xcframework,
-                    null,
-                    null,
-                    null,
-                    null));
+                    $"No framework binary was found in {binary.Name}.xcframework for the {identifier} slice of {target.Xcframework}.xcframework, so that slice's selectors could not be checked.")));
                 continue;
             }
 
             var missing = new HashSet<string>(selectors.Select(static selector => selector.Selector), StringComparer.Ordinal);
-            foreach (var binary in binaries.OfType<string>())
+            foreach (var binary in binaries.Select(static binary => binary.Path!))
             {
                 missing.ExceptWith(FindStrings(binary, missing));
             }
@@ -93,15 +112,9 @@ internal static class XcframeworkSliceAudit
         // A platform the project builds for but the framework has no slice for lacks every selector.
         findings.AddRange(new[] { BindingSourcePlatform.IOS, BindingSourcePlatform.MacCatalyst, BindingSourcePlatform.MacOS }
             .Where(platform => platform.IsTargetedBy(projectDirectory) && !platformsWithSlice.Contains(platform))
-            .Select(platform => new AuditFinding(
-                Category,
-                "failure",
-                $"The binding project builds for {platform.Id} but {target.Xcframework}.xcframework has no {platform.Id} slice.",
+            .Select(platform => Failure(
                 target.Xcframework,
-                null,
-                null,
-                null,
-                null)));
+                $"The binding project builds for {platform.Id} but {target.Xcframework}.xcframework has no {platform.Id} slice.")));
 
         return findings;
     }
@@ -142,8 +155,13 @@ internal static class XcframeworkSliceAudit
             .ToList();
     }
 
-    private static string? FindBinary(string xcframeworkPath, string libraryIdentifier)
+    // The slice is matched by platform and variant, not by identifier: a companion may be built for
+    // different architectures and so name the same platform's slice differently.
+    private static string? FindBinary(string xcframeworkPath, IReadOnlyDictionary<string, string> slice)
     {
+        static string Key(IReadOnlyDictionary<string, string> library) =>
+            $"{library.GetValueOrDefault("SupportedPlatform")}/{library.GetValueOrDefault("SupportedPlatformVariant")}".ToLowerInvariant();
+
         var infoPlistPath = Path.Combine(xcframeworkPath, "Info.plist");
         if (!File.Exists(infoPlistPath))
         {
@@ -151,9 +169,10 @@ internal static class XcframeworkSliceAudit
         }
 
         var library = AuditRunner.ParseAvailableLibraries(infoPlistPath)
-            .FirstOrDefault(candidate => string.Equals(candidate.GetValueOrDefault("LibraryIdentifier"), libraryIdentifier, StringComparison.Ordinal));
+            .FirstOrDefault(candidate => Key(candidate) == Key(slice));
+        var libraryIdentifier = library?.GetValueOrDefault("LibraryIdentifier");
         var libraryPath = library?.GetValueOrDefault("LibraryPath");
-        if (string.IsNullOrWhiteSpace(libraryPath))
+        if (string.IsNullOrWhiteSpace(libraryIdentifier) || string.IsNullOrWhiteSpace(libraryPath))
         {
             return null;
         }
