@@ -35,11 +35,12 @@ FAT_MACHO = fat_macho(0x0100000C, 0x01000007)
 
 def package(package_id='AdamE.Firebase.iOS.Core', value='12.12.0', dependency='', commit='abc', extra=None,
             macos=False, macos_slice=True, macos_frameworks='Foundation AppKit',
-            macos_architectures=('arm64', 'x86_64'), macos_binary=None):
-    """macos adds a net10.0-macos target whose manifest links macos_frameworks; macos_slice controls its native slice."""
+            macos_architectures=('arm64', 'x86_64'), macos_binary=None, packed=False, variants=('', 'simulator', 'maccatalyst')):
+    """macos adds a net10.0-macos target whose manifest links macos_frameworks; macos_slice controls its native slice.
+
+    packed gives each target framework only its own platform's slices, as the packed Firebase packages do.
+    """
     buffer = io.BytesIO()
-    resource = io.BytesIO()
-    macos_resource = io.BytesIO()
     def put(archive, name, data):
         # ZipInfo pins the 1980 timestamp so repeated calls produce identical bytes.
         archive.writestr(zipfile.ZipInfo(name), data)
@@ -48,25 +49,32 @@ def package(package_id='AdamE.Firebase.iOS.Core', value='12.12.0', dependency=''
                 f'{frameworks}</NativeReference></BindingAssembly>')
     libraries = [{'LibraryIdentifier': 'ios-arm64' + ('-' + variant if variant else ''), 'LibraryPath': 'Core.framework',
                   'SupportedPlatform': 'ios', 'SupportedPlatformVariant': variant}
-                 for variant in ('', 'simulator', 'maccatalyst')]
+                 for variant in variants]
     if macos and macos_slice:
         libraries.append({'LibraryIdentifier': 'macos-arm64_x86_64', 'LibraryPath': 'Core.framework',
                           'SupportedPlatform': 'macos', 'SupportedArchitectures': list(macos_architectures)})
-    for target, frameworks in ((resource, '<Frameworks>Foundation UIKit</Frameworks>' if macos else ''),
-                               (macos_resource, f'<Frameworks>{macos_frameworks}</Frameworks>')):
+    def own(library, platform):
+        if library['SupportedPlatform'] == 'macos' or platform == 'macos':
+            return library['SupportedPlatform'] == platform
+        return (library['SupportedPlatformVariant'] == 'maccatalyst') == (platform == 'maccatalyst')
+    def sidecar(platform):
+        kept = [library for library in libraries if not packed or own(library, platform)]
+        frameworks = f'<Frameworks>{macos_frameworks}</Frameworks>' if platform == 'macos' else \
+            '<Frameworks>Foundation UIKit</Frameworks>' if macos else ''
+        target = io.BytesIO()
         with zipfile.ZipFile(target, 'w') as native:
             put(native, 'manifest', manifest(frameworks))
-            for library in libraries:
+            for library in kept:
                 put(native, f"Core.xcframework/{library['LibraryIdentifier']}/Core.framework/Core",
                     macos_binary or FAT_MACHO if library['SupportedPlatform'] == 'macos' else 'binary')
-            put(native, 'Core.xcframework/Info.plist', plistlib.dumps({'AvailableLibraries': libraries}))
+            put(native, 'Core.xcframework/Info.plist', plistlib.dumps({'AvailableLibraries': kept}))
+        return target.getvalue()
     with zipfile.ZipFile(buffer, 'w') as archive:
         put(archive, 'package.nuspec', f'<package><metadata><id>{package_id}</id><version>{value}</version>'
             f'<repository commit="{commit}"/><dependencies>{dependency}</dependencies></metadata></package>')
         for platform in ('ios', 'maccatalyst') + (('macos',) if macos else ()):
             put(archive, f'lib/net10.0-{platform}/Firebase.Core.dll', 'assembly')
-            put(archive, f'lib/net10.0-{platform}/Firebase.Core.resources.zip',
-                (macos_resource if platform == 'macos' else resource).getvalue())
+            put(archive, f'lib/net10.0-{platform}/Firebase.Core.resources.zip', sidecar(platform))
         for name, data in (extra or {}).items():
             put(archive, name, data)
     return buffer.getvalue()
@@ -176,6 +184,37 @@ class ReleaseTests(unittest.TestCase):
             write(project, 'net10.0-ios;net10.0-maccatalyst')
             with self.assertRaisesRegex(ValueError, 'Unexpected net10.0-macos assets'):
                 release.inspect_package(package(macos=True), p, scope, 'abc')
+
+    def test_packed_package_is_inspected_against_the_ownership_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(release, 'ROOT', Path(tmp)):
+            root = Path(tmp)
+            (root / 'tools/firebase13').mkdir(parents=True)
+            (root / 'tools/firebase13/generate.py').write_bytes((ROOT / 'tools/firebase13/generate.py').read_bytes())
+            # Its frameworks are declared by generated files the project imports, not by the project itself.
+            (root / 'Core.csproj').write_text(
+                '<Project><PropertyGroup><TargetFrameworks>net10.0-ios;net10.0-maccatalyst;net10.0-macos</TargetFrameworks>'
+                '</PropertyGroup><Import Project="native/AdamE.Firebase.iOS.Core.props"/></Project>')
+            core = {'kind': 'XCFramework', 'path': 'Firebase/Core.xcframework',
+                    'metadata': {'Kind': 'Framework', 'Frameworks': 'Foundation UIKit'},
+                    'platformMetadata': {'macos': {'Frameworks': 'Foundation AppKit'}}}
+            switched = {'kind': 'XCFramework', 'path': 'Firebase/AdSupport.xcframework', 'metadata': {'Kind': 'Framework'},
+                        'condition': "'$(WithoutAdIdSupport)' != 'true'"}
+            def owns(*assets):
+                release.write(root / 'source/Firebase/native-assets.json',
+                              {'packages': [{'package': 'AdamE.Firebase.iOS.Core', 'assets': list(assets)}]})
+            p = {**self.p, 'project': 'Core.csproj'}
+            scope = {p['id']: p}
+            owns(core, switched)
+            release.inspect_package(package(macos=True, packed=True), p, scope, 'abc')
+            for data, error in ((package(macos=True, packed=True, variants=('', 'maccatalyst')), 'Missing native platform slices'),
+                                (package(macos=True, packed=True, macos_frameworks='Foundation UIKit'),
+                                 'Native Frameworks metadata differs')):
+                with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                    release.inspect_package(data, p, scope, 'abc')
+            # A framework the manifest always links must be in every sidecar.
+            owns(core, {**switched, 'condition': ''})
+            with self.assertRaisesRegex(ValueError, 'missing=.*AdSupport.xcframework'):
+                release.inspect_package(package(macos=True, packed=True), p, scope, 'abc')
 
     def test_platform_condition_selects_native_references(self):
         project = ET.fromstring(

@@ -150,7 +150,8 @@ jobs:
         id: package-inspection
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/firebase-release/release.py prepare --online
+        # The packed Firebase packages are written to their own folder, apart from the legacy producer's.
+        run: python3 scripts/firebase-release/release.py prepare --online --package-dir output/firebase13
       - name: Sequential consumer and emulator validation
         shell: bash
         run: |

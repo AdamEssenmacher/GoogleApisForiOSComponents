@@ -227,6 +227,27 @@ def legacy_inputs(root=None):
     return legacy
 
 
+def packed_package(package, root=None):
+    """A package's record in the native ownership manifest, when its frameworks are packed from it.
+
+    Returns the record and the generator module that reads it. A package still built from the
+    locked legacy source has no such record: its project declares its own native references.
+    """
+    root = root or ROOT
+    manifest = root / 'source/Firebase/native-assets.json'
+    legacy = legacy_inputs(root)
+    if not manifest.exists() or (legacy and legacy.matches_metadata([package], root)):
+        return None, None
+    record = next((p for p in read(manifest)['packages'] if p['package'] == package['id']), None)
+    if record is None:
+        return None, None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('firebase_native_generator', root / 'tools/firebase13/generate.py')
+    generator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(generator)
+    return record, generator
+
+
 def snapshot(metadata):
     """Fingerprint the source tree actually used for production, including legacy inputs."""
     legacy=legacy_inputs()
@@ -369,9 +390,12 @@ def validation_reasons(files, packages, channel, integration_metadata=()):
     prefixes = ['tools/legacy/', 'tests/legacy-producer/', 'scripts/firebase-release/', 'scripts/FirebaseReleaseFingerprint/', 'tests/firebase-release/']
     if channel == 'firebase':
         exact.update(('tools/e2e/run-firebase-foundation.sh',
-                      'scripts/firebase-binding-audit.json', 'scripts/firebase-binding-audit-suppressions.json'))
+                      'scripts/firebase-binding-audit.json', 'scripts/firebase-binding-audit-suppressions.json',
+                      'firebase13.cake', 'firebase13_common.cake', 'source/Firebase/native-assets.json'))
+        # The Firebase 13 producer, and the MSBuild files it generates and packs, build every package.
         prefixes.extend(('scripts/FirebaseBindingAudit/', 'scripts/FirebaseBindingAudit.Tests/',
-                         'tests/E2E/Firebase.Foundation/', 'tests/crashlytics/'))
+                         'tests/E2E/Firebase.Foundation/', 'tests/crashlytics/',
+                         'tools/firebase13/', 'tests/firebase13/', 'tests/fixtures/firebase13/', 'source/Firebase/native/'))
     else:
         exact.add('signin_publish.cake')
         prefixes.append('scripts/signin-release/')
@@ -631,6 +655,7 @@ def inspect_package(data, package, packages, new_commit=None):
                     f"Unsatisfied dependency: {info['id']} -> {dependency}")
     names = info['files']
     project = effective_project_tree(package) if package.get('project') else None
+    packed, generator = packed_package(package) if package.get('project') else (None, None)
     platforms = ['net10.0-ios', 'net10.0-maccatalyst']
     if project is not None and targets_macos(project):
         platforms.append(MACOS_TFM)
@@ -648,6 +673,7 @@ def inspect_package(data, package, packages, new_commit=None):
         for name in names:
             if name.startswith('lib/net10.0-') and name.endswith('.resources.zip'):
                 macos = name.startswith('lib/' + MACOS_TFM)
+                platform = 'macos' if macos else 'maccatalyst' if name.startswith('lib/net10.0-maccatalyst') else 'ios'
                 with zipfile.ZipFile(io.BytesIO(archive.read(name))) as native:
                     references = ET.fromstring(native.read('manifest')).findall('NativeReference')
                     require(bool(references), f"Empty native manifest: {info['id']}")
@@ -671,20 +697,30 @@ def inspect_package(data, package, packages, new_commit=None):
                                     f'Native macOS binary architectures differ from Info.plist: {framework}')
                         else:
                             variants = {lib.get('SupportedPlatformVariant', '') for lib in libraries if lib['SupportedPlatform'] == 'ios'}
-                            require({'', 'simulator', 'maccatalyst'} <= variants, f'Missing native platform slices: {framework}')
+                            # A packed package gives each target framework only its own platform's slices.
+                            needed = {'', 'simulator', 'maccatalyst'} if packed is None else \
+                                {'maccatalyst'} if platform == 'maccatalyst' else {'', 'simulator'}
+                            require(needed <= variants, f'Missing native platform slices: {framework}')
                         for lib in libraries:
                             prefix = framework + '/' + lib['LibraryIdentifier'] + '/' + lib['LibraryPath']
                             require(any(n.startswith(prefix + '/') for n in native.namelist()), f'Missing native library: {prefix}')
-                    if new_commit and project is not None:
+                    if new_commit and packed is not None:
+                        # The generated project files declare exactly what the ownership manifest lists.
+                        expected = {generator.framework_name(a): generator.link_metadata(a, platform) for a in packed['assets']
+                                    if a['kind'] == 'XCFramework' and not generator.is_loose(a) and platform in generator.platforms(a)}
+                        metadata = lambda framework, field: expected[framework].get(field)
+                    elif new_commit and project is not None:
                         expected = {Path(e.attrib['Include'].replace('\\', '/')).name: e for e in project.iter()
                                     if e.tag in ('NativeReference', '_NativeReference') and applies_to(e, macos)}
+                        metadata = lambda framework, field: native_metadata(expected[framework], field, macos)
+                    if new_commit and (packed is not None or project is not None):
                         actual_names = {r.attrib['Name'] for r in references}
                         require(set(expected) == actual_names,
                                 f"Native references differ from project: {info['id']} ({name}); "
                                 f"missing={sorted(set(expected) - actual_names)}, extra={sorted(actual_names - set(expected))}")
                         for reference in references:
                             for field in ('Kind', 'ForceLoad', 'SmartLink', 'Frameworks', 'WeakFrameworks', 'LinkerFlags'):
-                                value = native_metadata(expected[reference.attrib['Name']], field, macos)
+                                value = metadata(reference.attrib['Name'], field)
                                 if value is not None:
                                     actual = reference.findtext(field) or ''
                                     if field in ('ForceLoad', 'SmartLink'):
