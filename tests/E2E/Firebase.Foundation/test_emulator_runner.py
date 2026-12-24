@@ -90,6 +90,37 @@ class EmulatorRunnerTests(unittest.TestCase):
         rows = [json.loads(line) for line in self.calls_path.read_text().splitlines()] if self.calls_path.exists() else []
         return [row for row in rows if row['name'] == name]
 
+    def drift_props(self, packages, case='all'):
+        manifest = self.tests / 'runtime-drift-cases.json'
+        manifest.write_text(json.dumps({'cases': [{
+            'id': 'fixture', 'method': 'VerifyFixtureAsync', 'bindingPackage': 'AdamE.Firebase.iOS.Core', 'packages': packages}]}))
+        props = self.tests / 'artifacts/runtime-drift-case.generated.props'
+        props.unlink(missing_ok=True)
+        result = self.run_lane(['--package-dir', str(self.feed), '--configuration', 'Debug', '--runtime-drift-case', case])
+        references = dict(re.findall(r'<PackageReference Include="([^"]+)" Version="([^"]+)"', props.read_text())) if props.exists() else None
+        return result, references
+
+    def test_drift_packages_inherit_their_family_default_version(self):
+        _, references = self.drift_props([
+            {'id': 'AdamE.Firebase.iOS.CloudFirestore'},
+            {'id': 'AdamE.Google.iOS.GoogleAppMeasurement'},
+            {'id': 'AdamE.Firebase.iOS.Auth', 'version': '12.19.3.9'},
+            {'id': 'Some.Other.Package', 'version': '1.2.3'},
+        ])
+        self.assertEqual(references, {
+            'AdamE.Firebase.iOS.CloudFirestore': '$(FirebasePackageVersion)',
+            'AdamE.Google.iOS.GoogleAppMeasurement': '$(GoogleAppMeasurementPackageVersion)',
+            'AdamE.Firebase.iOS.Auth': '12.19.3.9',
+            'Some.Other.Package': '1.2.3',
+        })
+
+    def test_drift_package_outside_a_family_needs_a_version(self):
+        result, references = self.drift_props([{'id': 'Some.Other.Package'}])
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("'Some.Other.Package' has no version", result.stderr)
+        self.assertIsNone(references)
+        self.assertFalse(self.calls('dotnet'))
+
     def test_reentry_preserves_arguments_and_caller_environment(self):
         for version in ['21.0.12', '25']:
             for xdg, cache in [(None, None), ('', None), (None, ''), ("caller config ' $dollar; literal", "different cache ' $path")]:

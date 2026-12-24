@@ -218,11 +218,23 @@ if not selected_cases:
 package_versions = {}
 required_package_ids = set()
 
+# A package with no version takes its family's default, which the host project defines. That keeps
+# the cases on the SDK version the hosts are on without repeating it here. A version written out is
+# an override and is used as it stands.
+def default_version(package_id):
+    if package_id == "AdamE.Google.iOS.GoogleAppMeasurement":
+        return "$(GoogleAppMeasurementPackageVersion)"
+    if package_id.startswith("AdamE.Firebase.iOS."):
+        return "$(FirebasePackageVersion)"
+    raise SystemExit(
+        f"Runtime drift package '{package_id}' has no version, and it belongs to no family with a default. Give it a version."
+    )
+
 def add_package(package):
     package_id = package.get("id")
-    version = package.get("version")
-    if not package_id or not version:
-        raise SystemExit("Runtime drift package entries must include id and version.")
+    if not package_id:
+        raise SystemExit("Runtime drift package entries must include id.")
+    version = package.get("version") or default_version(package_id)
 
     existing = package_versions.get(package_id)
     if existing is not None and existing != version:

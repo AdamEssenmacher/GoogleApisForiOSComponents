@@ -37,7 +37,8 @@ internal sealed class BindingSurfacePackageReference
 {
     public string Id { get; set; } = string.Empty;
 
-    public string Version { get; set; } = FirebasePackageVersions.DefaultFirebasePackageVersion;
+    // Left out for a package this repository builds: the generator uses the version its project packs.
+    public string Version { get; set; } = string.Empty;
 }
 
 internal sealed class BindingSurfaceWaiver
@@ -1169,7 +1170,8 @@ internal sealed class BindingSurfaceCoverageBuilder
         }
         else if (string.IsNullOrWhiteSpace(version))
         {
-            version = FirebasePackageVersions.DefaultFirebasePackageVersion;
+            throw new InvalidOperationException(
+                $"{packageId} has no version in the coverage manifest, and no project here packs it. Give it a version.");
         }
 
         packages.TryAdd(packageId, new BindingSurfacePackageReference
