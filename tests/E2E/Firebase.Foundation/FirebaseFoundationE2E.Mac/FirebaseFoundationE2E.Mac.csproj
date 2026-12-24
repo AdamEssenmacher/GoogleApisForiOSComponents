@@ -51,4 +51,11 @@
     <PackageReference Include="AdamE.Firebase.iOS.Installations" Version="$(FirebasePackageVersion)" />
     <PackageReference Include="AdamE.Google.iOS.GoogleAppMeasurement" Version="$(GoogleAppMeasurementPackageVersion)" />
   </ItemGroup>
+
+  <!-- Surface coverage names the base packages it covers at the version each one's project packs,
+       which can differ from the shared version above after a release that revises only some. -->
+  <ItemGroup Condition="'@(BindingSurfaceBasePackage)' != ''">
+    <PackageReference Remove="@(BindingSurfaceBasePackage)" />
+    <PackageReference Include="@(BindingSurfaceBasePackage)" />
+  </ItemGroup>
 </Project>

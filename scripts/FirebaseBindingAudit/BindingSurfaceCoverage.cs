@@ -292,7 +292,18 @@ internal sealed class BindingSurfaceCoverageBuilder
         await File.WriteAllTextAsync(propsOutputPath, props.ToString(SaveOptions.DisableFormatting) + Environment.NewLine, cancellationToken);
     }
 
-    private static XDocument BuildProps(
+    // The packages both test hosts reference directly. Their references come after this props file
+    // is imported, so a covered one is handed over as a BindingSurfaceBasePackage item, which the
+    // host swaps in for its own reference.
+    private static readonly HashSet<string> HostReferencedPackageIds = new(StringComparer.Ordinal)
+    {
+        "AdamE.Firebase.iOS.Analytics",
+        "AdamE.Firebase.iOS.Core",
+        "AdamE.Firebase.iOS.Installations",
+        "AdamE.Google.iOS.GoogleAppMeasurement"
+    };
+
+    internal static XDocument BuildProps(
         BindingSurfaceCoverageDocument document,
         string coverageOutputPath,
         string selectedTarget)
@@ -309,13 +320,16 @@ internal sealed class BindingSurfaceCoverageBuilder
             "AdamE.Google.iOS.PromisesObjC"
         };
 
-        var packages = document.Targets
+        List<BindingSurfacePackageReference> Required(Func<string, bool> include) => document.Targets
             .SelectMany(static target => target.RequiredPackages)
-            .Where(package => !defaultPackageIds.Contains(package.Id))
+            .Where(package => include(package.Id))
             .GroupBy(static package => package.Id, StringComparer.Ordinal)
             .Select(static group => group.OrderByDescending(package => package.Version, StringComparer.Ordinal).First())
             .OrderBy(static package => package.Id, StringComparer.Ordinal)
             .ToList();
+
+        var packages = Required(id => !defaultPackageIds.Contains(id));
+        var basePackages = Required(HostReferencedPackageIds.Contains);
         var assemblyNames = document.Targets
             .SelectMany(static target => target.Surfaces)
             .Select(static surface => surface.AssemblyName)
@@ -339,6 +353,11 @@ internal sealed class BindingSurfaceCoverageBuilder
             new XElement("ItemGroup",
                 packages.Select(package =>
                     new XElement("PackageReference",
+                        new XAttribute("Include", package.Id),
+                        new XAttribute("Version", package.Version)))),
+            new XElement("ItemGroup",
+                basePackages.Select(package =>
+                    new XElement("BindingSurfaceBasePackage",
                         new XAttribute("Include", package.Id),
                         new XAttribute("Version", package.Version)))),
             new XElement("ItemGroup",
