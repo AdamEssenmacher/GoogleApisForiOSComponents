@@ -39,8 +39,11 @@ public class ReleaseMetadataUpdateTests
             using System;
             using System.IO;
             using System.Collections.Generic;
+            using System.Linq;
+            using System.Text.Json;
             using System.Text.RegularExpressions;
-            """ + Class(release, "FirebaseReleaseDownloadInfo") + Class(downloads, "ExternalDownloadSource") + """
+            """ + Class(release, "FirebaseReleaseDownloadInfo") + Class(release, "FirebaseReleaseNativeMetadata")
+                + Class(downloads, "ExternalDownloadSource") + """
             public record FilePath(string FullPath);
             public static class CakeHelpers {
               public static void Information(string message) { }
@@ -48,7 +51,31 @@ public class ReleaseMetadataUpdateTests
                 + Method(release, "ReplaceFirebaseReleasePackageReferenceVersion")
                 + Method(release, "UpdateFirebaseReleaseTargetsFile")
                 + Method(release, "ResolveFirebaseNativeReleaseVersion")
+                + string.Concat(new[] {
+                    "KeepFirebaseReleaseBindingRevision", "ReplaceFirebaseReleaseVersion", "ReplaceFirebaseReleaseArtifactVersion",
+                    "ReplaceFirebaseReleaseXmlElement", "ReplaceFirebaseReleasePackageVersion",
+                    "UpdateFirebaseReleaseBindingSurfaceCoverageManifest", "UpdateFirebaseReleaseNativeReferences",
+                    "GetFirebaseReleaseFrameworkNameFromInclude", "UpdateFirebaseReleaseNativeReferenceElement",
+                    "UpdateFirebaseReleaseMacOSNativeReferenceElement", "ReadFirebaseReleaseNativeReferenceTokens",
+                    "MergeFirebaseReleaseNativeMetadataTokens", "SetFirebaseReleaseNativeReferenceElementValue",
+                    "ReadFirebaseReleasePodSpecNativeMetadata", "AddFirebaseReleaseNativeMetadataFromPlatformElement",
+                    "AddFirebaseReleaseNativeMetadataFromElement", "AddFirebaseReleaseJsonStringOrArray",
+                    "AddFirebaseReleaseLibraries", "GetFirebaseReleaseJsonStringOrArrayValues",
+                    "SplitFirebaseReleaseNativeMetadataTokens", "AddFirebaseReleaseXcconfigLinkerFlags",
+                    "NormalizeFirebaseReleaseLinkerToken", "RemoveFirebaseReleasePodFrameworkReferences",
+                    "AddFirebaseReleaseUniqueToken" }.Select(name => Method(release, name)))
                 + Method(downloads, "VerifyArchiveHash") + """
+              static Dictionary<string, FirebaseReleaseNativeMetadata> Frameworks(string framework, string[] frameworks) =>
+                frameworks == null ? null : new Dictionary<string, FirebaseReleaseNativeMetadata> {
+                  [framework] = new FirebaseReleaseNativeMetadata { FrameworkName = framework, Frameworks = frameworks.ToList() }
+                };
+              public static string UpdateFrameworks(string text, string framework, string[] from, string[] target, string[] fromMacOS, string[] targetMacOS) =>
+                UpdateFirebaseReleaseNativeReferences(text, Frameworks(framework, from), Frameworks(framework, target),
+                  Frameworks(framework, fromMacOS), Frameworks(framework, targetMacOS));
+              public static string PodSpecMetadata(string json, string platform) {
+                var metadata = ReadFirebaseReleasePodSpecNativeMetadata(json, "Fixture", new[] { "Chosen" }, new HashSet<string> { "FirebaseCore" }, platform);
+                return string.Join(" ", metadata.Frameworks) + " | " + string.Join(" ", metadata.WeakFrameworks) + " | " + string.Join(" ", metadata.LinkerFlags);
+              }
               public static string UpdateDownload(string text, string version, string key, string hash) =>
                 UpdateFirebaseReleaseExternalDownloadsCake(text, new Dictionary<string, FirebaseReleaseDownloadInfo> {
                   ["FirebaseAnalytics"] = new FirebaseReleaseDownloadInfo { Id="FirebaseAnalytics", Version=version, ArchiveKey=key, ExpectedSha256=hash }
@@ -176,6 +203,147 @@ public class ReleaseMetadataUpdateTests
         Assert.Equal(expected, Invoke("ResolveFirebaseNativeReleaseVersion", pod, "12.19.3"));
         // A normal minor release retains uniform native version selection.
         Assert.Equal("12.18.0", Invoke("ResolveFirebaseNativeReleaseVersion", pod, "12.18.0"));
+    }
+
+    [Fact]
+    public void BindingRevisionStaysWhileTheNativeVersionIsUnchanged()
+    {
+        const string cake = "Artifact FIREBASE_CORE_ARTIFACT = new Artifact (\"Firebase.Core\", \"12.19.3.2\", \"15.0\");";
+        const string project = "<Project><PropertyGroup><AssemblyVersion>12.19.3.2</AssemblyVersion><PackageVersion>12.19.3.2</PackageVersion></PropertyGroup>"
+            + "<ItemGroup><PackageReference Include=\"AdamE.Google.iOS.GoogleAppMeasurement\" Version=\"[12.19.3.2]\"/></ItemGroup></Project>";
+        const string manifest = "{ \"id\": \"AdamE.Firebase.iOS.Core\",\n  \"version\": \"12.19.3.2\" }";
+
+        string Cake(string version) => (string)Invoke("ReplaceFirebaseReleaseArtifactVersion", cake, "FIREBASE_CORE_ARTIFACT", version)!;
+        string Project(string version)
+        {
+            var text = (string)Invoke("ReplaceFirebaseReleaseXmlElement", project, "AssemblyVersion", version)!;
+            text = (string)Invoke("ReplaceFirebaseReleasePackageVersion", text, version)!;
+            return (string)Invoke("ReplaceFirebaseReleasePackageReferenceVersion", text, "AdamE.Google.iOS.GoogleAppMeasurement", version)!;
+        }
+        string Manifest(string version) => (string)Invoke("UpdateFirebaseReleaseBindingSurfaceCoverageManifest", manifest, version)!;
+
+        // The same native version: nothing is drift, and the revision is not stripped.
+        Assert.Equal(cake, Cake("12.19.3"));
+        Assert.Equal(project, Project("12.19.3"));
+        Assert.Equal(manifest, Manifest("12.19.3"));
+
+        // A new native version starts again without a revision. 12.19.30 is not 12.19.3.
+        foreach (var version in new[] { "12.20.0", "12.19.30" })
+        {
+            Assert.Equal(cake.Replace("12.19.3.2", version), Cake(version));
+            Assert.Equal(project.Replace("12.19.3.2", version), Project(version));
+            Assert.Equal(manifest.Replace("12.19.3.2", version), Manifest(version));
+        }
+
+        Assert.Equal("12.19.3", Invoke("KeepFirebaseReleaseBindingRevision", "12.19.3", "12.19.3"));
+        Assert.Equal("12.19.4", Invoke("KeepFirebaseReleaseBindingRevision", "12.19.3.2", "12.19.4"));
+    }
+
+    const string MacOSCondition = "Condition=\"$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'macos'\"";
+
+    static string Reference(string metadata, string attributes = "") =>
+        $"<ItemGroup>\n  <NativeReference Include=\"..\\externals\\Fixture.xcframework\"{attributes}>\n    <Kind>Framework</Kind>\n{metadata}  </NativeReference>\n</ItemGroup>";
+
+    static string UpdateFrameworks(string text, string[] from, string[] target, string[]? fromMacOS, string[]? targetMacOS) =>
+        (string)Invoke("UpdateFrameworks", text, "Fixture", from, target, fromMacOS, targetMacOS)!;
+
+    [Fact]
+    public void MacOSMetadataFollowsThePodspecsMacOSSection()
+    {
+        var text = Reference($"    <Frameworks>Security SafariServices</Frameworks>\n    <Frameworks {MacOSCondition}>Security</Frameworks>\n");
+
+        // Each platform gains and loses only what its own section of the podspec did.
+        var updated = UpdateFrameworks(text,
+            from: ["Security", "SafariServices"], target: ["SafariServices", "CoreHaptics"],
+            fromMacOS: ["Security"], targetMacOS: ["Security", "LocalAuthentication"]);
+        Assert.Equal(
+            Reference($"    <Frameworks>SafariServices CoreHaptics</Frameworks>\n    <Frameworks {MacOSCondition}>Security LocalAuthentication</Frameworks>\n"),
+            updated);
+
+        // Unchanged metadata is not drift, and an emptied macOS element stays to override the shared one.
+        Assert.Equal(text, UpdateFrameworks(text, ["Security", "SafariServices"], ["Security", "SafariServices"], ["Security"], ["Security"]));
+        Assert.Contains($"<Frameworks {MacOSCondition}></Frameworks>",
+            UpdateFrameworks(text, ["Security", "SafariServices"], ["Security", "SafariServices"], ["Security"], []));
+
+        // iOS drops its last framework in one upgrade and gains one in the next. The shared element
+        // has to come back above the macOS one, or macOS builds would take the shared value.
+        string[] macOS = ["Security"];
+        var emptied = UpdateFrameworks(text, ["Security", "SafariServices"], [], macOS, macOS);
+        Assert.Equal(Reference($"    <Frameworks {MacOSCondition}>Security</Frameworks>\n"), emptied);
+        Assert.Equal(
+            Reference($"    <Frameworks>UIKit</Frameworks>\n    <Frameworks {MacOSCondition}>Security</Frameworks>\n"),
+            UpdateFrameworks(emptied, [], ["UIKit"], macOS, macOS));
+        var reversed = Reference($"    <Frameworks {MacOSCondition}>Security</Frameworks>\n    <Frameworks>UIKit</Frameworks>\n");
+        Assert.Contains("before the shared one", Assert.Throws<Exception>(() => UpdateFrameworks(reversed, ["UIKit"], ["UIKit"], macOS, macOS)).Message);
+
+        // A macOS element that fell behind the podspec is drift even when nothing changed between versions.
+        Assert.Contains($"<Frameworks {MacOSCondition}>Security Network</Frameworks>",
+            UpdateFrameworks(text, ["Security", "SafariServices"], ["Security", "SafariServices"], ["Security", "Network"], ["Security", "Network"]));
+    }
+
+    [Fact]
+    public void MacOSChangeWithNoMacOSElementStopsForAHandEdit()
+    {
+        var text = Reference("    <Frameworks>Security UIKit</Frameworks>\n");
+        string[] ios = ["Security", "UIKit"];
+
+        // The shared element already covers macOS.
+        Assert.Equal(text, UpdateFrameworks(text, ios, ios, ["Security"], ["Security"]));
+
+        // macOS gains a framework iOS does not link, or drops one iOS still links.
+        var gained = Assert.Throws<Exception>(() => UpdateFrameworks(text, ios, ios, ["Security"], ["Security", "AppKit"]));
+        Assert.Contains("Fixture <Frameworks> differs on macOS (macOS needs AppKit)", gained.Message);
+        var dropped = Assert.Throws<Exception>(() => UpdateFrameworks(text, ios, ios, ["Security", "UIKit"], ["Security"]));
+        Assert.Contains("macOS no longer uses UIKit", dropped.Message);
+
+        // iOS gains a framework macOS does not have, which the shared element would hand to macOS too.
+        var leaked = Assert.Throws<Exception>(() => UpdateFrameworks(text, ios, ["Security", "UIKit", "CoreTelephony"], ["Security"], ["Security"]));
+        Assert.Contains("iOS gains CoreTelephony, which macOS does not use", leaked.Message);
+        Assert.Contains("<Frameworks>Security UIKit Network</Frameworks>",
+            UpdateFrameworks(text, ios, ["Security", "UIKit", "Network"], ["Security"], ["Security", "Network"]));
+
+        // Neither matters for a project or a reference that is not built for macOS.
+        Assert.Equal(text, UpdateFrameworks(text, ios, ios, null, null));
+        var iosOnly = Reference("    <Frameworks>Security UIKit</Frameworks>\n",
+            " Condition=\"$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'macos'\"");
+        Assert.Equal(iosOnly, UpdateFrameworks(iosOnly, ios, ios, ["Security"], ["Security", "AppKit"]));
+
+        // A longer condition that contains the exclusion can still hold on macOS, so it is checked.
+        var sometimes = Reference("    <Frameworks>Security UIKit</Frameworks>\n",
+            " Condition=\"$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'macos' Or '$(Configuration)' == 'Release'\"");
+        Assert.Contains("macOS needs AppKit", Assert.Throws<Exception>(() => UpdateFrameworks(sometimes, ios, ios, ["Security"], ["Security", "AppKit"])).Message);
+
+        // A condition the tooling cannot place is never guessed at.
+        foreach (var element in new[]
+                 {
+                     "<Frameworks Condition=\"'$(Configuration)' == 'Debug'\">Security</Frameworks>",
+                     // Ends like the macOS condition, but holds in Debug builds only.
+                     "<Frameworks Condition=\"'$(Configuration)' == 'Debug' And $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'macos'\">Security</Frameworks>",
+                     // Clears the shared value on macOS without a closing tag to merge into.
+                     $"<Frameworks {MacOSCondition} />",
+                 })
+        {
+            var other = Reference($"    <Frameworks>Security UIKit</Frameworks>\n    {element}\n");
+            Assert.Contains("does not understand", Assert.Throws<Exception>(() => UpdateFrameworks(other, ios, ios, ["Security"], ["Security"])).Message);
+        }
+    }
+
+    [Fact]
+    public void PodspecMetadataIsReadForOnePlatformAtATime()
+    {
+        const string podspec = """
+            {
+              "frameworks": "Security",
+              "ios": { "frameworks": ["UIKit", "FirebaseCore"], "weak_frameworks": "DeviceCheck" },
+              "osx": { "frameworks": "AppKit", "libraries": "z" },
+              "subspecs": [
+                { "name": "Chosen", "osx": { "frameworks": "IOKit" }, "ios": { "libraries": "sqlite3" } },
+                { "name": "Other", "frameworks": "CoreTelephony" }
+              ]
+            }
+            """;
+        Assert.Equal("Security UIKit | DeviceCheck | -lsqlite3", Invoke("PodSpecMetadata", podspec, "ios"));
+        Assert.Equal("Security AppKit IOKit |  | -lz", Invoke("PodSpecMetadata", podspec, "osx"));
     }
 
     [Theory]
