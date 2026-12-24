@@ -106,6 +106,28 @@ public class ReleaseMetadataUpdateTests
             .ToList();
         Assert.Contains(references, reference => reference.Id != manifest.Targets.Single(t => t.Id == reference.Target).PackageId);
 
+        // The hosts reference these four in every run, so each is handed over at its own project's
+        // version whichever targets are selected.
+        string[] hostPackages =
+        [
+            "AdamE.Firebase.iOS.Analytics", "AdamE.Firebase.iOS.Core", "AdamE.Firebase.iOS.Installations",
+            "AdamE.Google.iOS.GoogleAppMeasurement"
+        ];
+        var hostVersions = Directory
+            .EnumerateFiles(Path.Combine(root, "source"), "*.csproj", SearchOption.AllDirectories)
+            .Select(static project => XDocument.Load(project))
+            .Where(static project => project.Descendants("PackageId").Any())
+            .ToDictionary(
+                static project => project.Descendants("PackageId").First().Value,
+                static project => project.Descendants("PackageVersion").First().Value);
+        var singleTarget = new BindingSurfaceCoverageBuilder(config, BindingSourcePlatform.FromId(macOS ? "macos" : "ios"));
+        singleTarget.Build(root, manifest, "Auth");
+        foreach (var hostBuilder in new[] { builder, singleTarget })
+        {
+            Assert.Equal(hostPackages, hostBuilder.HostBasePackages.Select(static package => package.Id));
+            Assert.All(hostBuilder.HostBasePackages, package => Assert.Equal(hostVersions[package.Id], package.Version));
+        }
+
         // AppCheck's reCAPTCHA helper is compiled for iOS only, so only the iOS inventory lists it.
         var recaptchaHelper = document.Targets.Single(target => target.Id == "AppCheck").Surfaces.Any(surface =>
             surface.RuntimeTypeName == "Firebase.AppCheck.RecaptchaProvider" && surface.MemberName == "Create");

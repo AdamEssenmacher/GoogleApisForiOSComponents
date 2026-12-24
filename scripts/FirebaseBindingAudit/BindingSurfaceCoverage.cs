@@ -140,6 +140,13 @@ internal sealed class BindingSurfaceCoverageBuilder
     /// <summary>Targets the last Build left out because their package does not build for the platform.</summary>
     public IReadOnlyList<string> SkippedTargets { get; private set; } = [];
 
+    /// <summary>
+    /// The packages both test hosts reference directly, at the version each one's project packs as of
+    /// the last Build. They do not depend on which targets were selected: the hosts reference all of
+    /// them in every surface-coverage run.
+    /// </summary>
+    public IReadOnlyList<BindingSurfacePackageReference> HostBasePackages { get; private set; } = [];
+
     public BindingSurfaceCoverageBuilder(AuditConfiguration auditConfiguration, BindingSourcePlatform? platform = null)
     {
         this.auditConfiguration = auditConfiguration;
@@ -243,6 +250,13 @@ internal sealed class BindingSurfaceCoverageBuilder
         }
 
         SkippedTargets = skippedTargets;
+        var hostBasePackages = new Dictionary<string, BindingSurfacePackageReference>(StringComparer.Ordinal);
+        foreach (var packageId in HostReferencedPackageIds.Where(packedVersions.ContainsKey).Order(StringComparer.Ordinal))
+        {
+            AddPackage(hostBasePackages, packedVersions, packageId, string.Empty);
+        }
+
+        HostBasePackages = hostBasePackages.Values.ToList();
         if (targetDocuments.Count == 0)
         {
             // An empty inventory would let a coverage lane pass without exercising anything.
@@ -273,6 +287,7 @@ internal sealed class BindingSurfaceCoverageBuilder
         string coverageOutputPath,
         string propsOutputPath,
         string selectedTarget,
+        IReadOnlyList<BindingSurfacePackageReference> hostBasePackages,
         CancellationToken cancellationToken = default)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(coverageOutputPath))!);
@@ -288,13 +303,13 @@ internal sealed class BindingSurfaceCoverageBuilder
             });
         await File.WriteAllTextAsync(coverageOutputPath, json + Environment.NewLine, cancellationToken);
 
-        var props = BuildProps(document, coverageOutputPath, selectedTarget);
+        var props = BuildProps(document, coverageOutputPath, selectedTarget, hostBasePackages);
         await File.WriteAllTextAsync(propsOutputPath, props.ToString(SaveOptions.DisableFormatting) + Environment.NewLine, cancellationToken);
     }
 
     // The packages both test hosts reference directly. Their references come after this props file
-    // is imported, so a covered one is handed over as a BindingSurfaceBasePackage item, which the
-    // host swaps in for its own reference.
+    // is imported, so each is handed over as a BindingSurfaceBasePackage item, which the host swaps
+    // in for its own reference.
     private static readonly HashSet<string> HostReferencedPackageIds = new(StringComparer.Ordinal)
     {
         "AdamE.Firebase.iOS.Analytics",
@@ -306,7 +321,8 @@ internal sealed class BindingSurfaceCoverageBuilder
     internal static XDocument BuildProps(
         BindingSurfaceCoverageDocument document,
         string coverageOutputPath,
-        string selectedTarget)
+        string selectedTarget,
+        IReadOnlyList<BindingSurfacePackageReference> hostBasePackages)
     {
         var defaultPackageIds = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -320,16 +336,14 @@ internal sealed class BindingSurfaceCoverageBuilder
             "AdamE.Google.iOS.PromisesObjC"
         };
 
-        List<BindingSurfacePackageReference> Required(Func<string, bool> include) => document.Targets
+        var packages = document.Targets
             .SelectMany(static target => target.RequiredPackages)
-            .Where(package => include(package.Id))
+            .Where(package => !defaultPackageIds.Contains(package.Id))
             .GroupBy(static package => package.Id, StringComparer.Ordinal)
             .Select(static group => group.OrderByDescending(package => package.Version, StringComparer.Ordinal).First())
             .OrderBy(static package => package.Id, StringComparer.Ordinal)
             .ToList();
-
-        var packages = Required(id => !defaultPackageIds.Contains(id));
-        var basePackages = Required(HostReferencedPackageIds.Contains);
+        var basePackages = hostBasePackages;
         var assemblyNames = document.Targets
             .SelectMany(static target => target.Surfaces)
             .Select(static surface => surface.AssemblyName)

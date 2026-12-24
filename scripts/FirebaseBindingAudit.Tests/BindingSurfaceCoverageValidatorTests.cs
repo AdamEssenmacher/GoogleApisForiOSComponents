@@ -83,14 +83,18 @@ public sealed class BindingSurfaceCoverageValidatorTests
             ],
             []);
 
-        var props = BindingSurfaceCoverageBuilder.BuildProps(document, "coverage.json", "all");
+        var props = BindingSurfaceCoverageBuilder.BuildProps(
+            document,
+            "coverage.json",
+            "all",
+            [new BindingSurfacePackageReference { Id = "AdamE.Google.iOS.GoogleAppMeasurement", Version = "12.19.3.2" }]);
 
         string[] Items(string name) => props.Descendants(name)
             .Select(static item => $"{item.Attribute("Include")!.Value} {item.Attribute("Version")!.Value}")
             .ToArray();
-        // The host already references Core, so its version goes in the item the host swaps in. A second
-        // PackageReference for it here would be overridden by the host's own.
-        Assert.Equal(["AdamE.Firebase.iOS.Core 12.19.3.7"], Items("BindingSurfaceBasePackage"));
+        // The packages the hosts reference themselves go in the item the hosts swap in, whatever the
+        // selected targets require. A PackageReference for one here would be overridden by the host's own.
+        Assert.Equal(["AdamE.Google.iOS.GoogleAppMeasurement 12.19.3.2"], Items("BindingSurfaceBasePackage"));
         // A support package the host only gets transitively is left to its dependants.
         Assert.Equal(["AdamE.Firebase.iOS.Auth 12.19.3.4"], Items("PackageReference"));
     }
