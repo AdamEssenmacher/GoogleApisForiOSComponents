@@ -69,8 +69,15 @@ been published by this work.
 - **Crashlytics upload tool.** In a restored package, the shipped verification
   target accepts the packed `upload-symbols`, its digest equals the manifest's,
   and a copy of it runs and prints its usage.
+- **Release validation path.** After review, all 23 packages were packed again
+  and the release tool's inspect-and-stage step accepted them from
+  `output/firebase13`. The default branch's end-to-end test hosts, unchanged,
+  restored that staged candidate and reported Firebase 13.1.1. Six of the release
+  workflow's eight lanes passed: the iOS and macOS smoke lanes, the nullability
+  lane, the Firestore pipeline lane and both Firestore emulator lanes. The two
+  binding-surface lanes did not; see the limits below.
 - **Unit tests.** 16 manifest/delivery/archive tests, 15 Crashlytics upload
-  tests, 76 release-tool tests, 6 CI-plan tests, 10 legacy-producer tests and 144
+  tests, 77 release-tool tests, 6 CI-plan tests, 12 legacy-producer tests and 149
   binding-audit tests pass. The delivery tests stage a fixture archive with the
   real producer and confirm that inspection accepts the result and rejects an
   altered binary, link, resource, slice list or XCFramework metadata, stray files
@@ -82,11 +89,16 @@ been published by this work.
 
 ## Not run, and limits
 
-- **Native macOS.** The 20 packages build, pack and link for macOS, and the probe
-  apps start. The end-to-end macOS test host on the default branch, which calls
-  into each product, still references the Firebase 12 packages and was not run
-  against these.
-- **GitHub CI.** The renamed workflow has not run.
+- **Two version properties fail.** The binding-surface lanes call every bound
+  member. On iOS 1,786 of 1,788 surfaces passed, and on macOS 1,606 of 1,608. The
+  two that fail on both are `Firebase.Auth.Auth.CurrentVersion` and
+  `Firebase.CloudFunctions.CloudFunctions.CurrentVersion`. Each looks up a native
+  version string in the running app, and an app linked against the packed
+  frameworks does not export that symbol, so the property throws. Both lanes pass
+  on the default branch with the Firebase 12 packages, so release validation
+  fails there until this is fixed.
+- **GitHub CI.** The hosted jobs of the renamed workflow pass. Its two jobs on
+  the self-hosted Mac have not run.
 - **Legacy Sign-In job.** The lock, its unit tests and the fingerprint comparison
   pass locally. The job's native production and consumer builds were not run.
 - **Release builds.** Consumers were Debug builds with managed linking disabled.
