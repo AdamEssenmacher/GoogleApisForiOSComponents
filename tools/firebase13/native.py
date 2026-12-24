@@ -21,7 +21,7 @@ import urllib.request
 import zipfile
 import xml.etree.ElementTree as ET
 from generate import (ROOT, MANIFEST, GENERATED, PLATFORMS, SLICES, TOOLS, TRANSITIVE, bundle_folder, bundle_slice,
-                      bundle_variant, framework_name, generate, has_consumer_targets, is_loose, platforms,
+                      bundle_variant, framework_name, generate, has_consumer_targets, is_loose, package_platforms, platforms,
                       switchable_file, tool_file)
 
 STAGE = ROOT / 'externals/firebase13'
@@ -29,6 +29,13 @@ ARCHIVES = ROOT / 'externals/firebase13-archive'
 OUTPUT = ROOT / 'output/firebase13'
 NUGET_ORG_LIMIT = 250 * 1024 * 1024
 HANDWRITTEN = {'Firebase.Native.Pack.targets'}
+MACOS_MINIMUM = "$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'macos'"
+# How the archive's XCFramework metadata names each platform's slices, with their architectures.
+SLICE_KINDS = {
+    'ios': {('ios', ''): {'arm64'}, ('ios', 'simulator'): {'arm64', 'x86_64'}},
+    'maccatalyst': {('ios', 'maccatalyst'): {'arm64', 'x86_64'}},
+    'macos': {('macos', ''): {'arm64', 'x86_64'}},
+}
 
 
 def require(ok, message):
@@ -60,6 +67,9 @@ def validate_cake_graph(m, text):
     bypackage={p['package']:p['id'] for p in m['packages']}
     for package in m['packages']:
         require(package['id'] in declared and declared[package['id']]=={bypackage[d] for d in package['dependencies']}, 'Cake dependency graph differs from ownership manifest: '+package['id'])
+    # The release tools read a package's macOS support from its Cake declaration.
+    macos={symbols[symbol] for symbol in re.findall(r'(\w+)\.MacOSMinimumSupportedVersion\s*=',text) if symbol in symbols}
+    require(macos & set(bypackage.values())=={p['id'] for p in m['packages'] if 'macos' in package_platforms(p)}, 'Cake macOS declarations differ from the ownership manifest')
 
 
 def validate_schema(m):
@@ -78,6 +88,8 @@ def validate_schema(m):
         project = ET.parse(ROOT / p['project']).getroot()
         require(project.findtext('PropertyGroup/PackageId') == p['package'], 'Package owner/project mismatch')
         require(project.findtext('PropertyGroup/PackageVersion') == p['version'], 'Package version mismatch')
+        require(project.findtext('PropertyGroup/TargetFrameworks') == ';'.join('net10.0-' + name for name in package_platforms(p)), 'Target frameworks differ from the platforms the manifest ships: ' + p['id'])
+        require(any(n.get('Condition') == MACOS_MINIMUM for n in project.iter('SupportedOSPlatformVersion')) == ('macos' in package_platforms(p)), 'macOS minimum version must be declared exactly when macOS is targeted: ' + p['id'])
         guard=project.find("Target[@Name='_RequireVerifiedFirebase13Producer']")
         require(guard is not None and guard.get('BeforeTargets') == 'GenerateNuspec' and guard.get('Condition') == "'$(Firebase13BuildInfoPath)' == ''" and guard.find('Error') is not None, 'Verified producer pack guard required')
         # Native payloads are declared only in the generated props, so the manifest stays their one owner.
@@ -100,6 +112,7 @@ def validate_schema(m):
             if a['kind'] == 'XCFramework':
                 require(path.name not in ownership, 'Duplicate framework ownership'); ownership.add(path.name)
                 require(platforms(a) and platforms(a)[0] == 'ios' and set(platforms(a)) <= set(PLATFORMS) and len(platforms(a)) == len(set(platforms(a))), 'Invalid framework platforms: ' + a['id'])
+                require(all(name in platforms(a) and replaced and set(replaced) <= set(a['metadata']) for name, replaced in a.get('platformMetadata', {}).items()), 'Platform metadata must replace existing metadata on a platform the framework ships for: ' + a['id'])
             if a['kind'] == 'Bundle':
                 key = (a['logical'], a.get('condition'))
                 require(key not in destinations, 'Duplicate logical bundle'); destinations.add(key)
@@ -162,10 +175,10 @@ def archive_validate(m, archive):
                 info = plistlib.loads(z.read(a['path'] + '/Info.plist'))
                 libs = info['AvailableLibraries']
                 slices = {(x['SupportedPlatform'], x.get('SupportedPlatformVariant', '')):set(x['SupportedArchitectures']) for x in libs}
-                expected = {('ios',''):{'arm64'}, ('ios','simulator'):{'arm64','x86_64'}}
-                if 'maccatalyst' in platforms(a):
-                    expected[('ios','maccatalyst')] = {'arm64','x86_64'}
+                expected = {kind: architectures for platform in platforms(a) for kind, architectures in SLICE_KINDS[platform].items()}
                 require(all(slices.get(k) == v for k,v in expected.items()), 'Missing/unexpected supported slices: ' + a['id'])
+                left_out = {kind for platform in PLATFORMS if platform not in platforms(a) for kind in SLICE_KINDS[platform]}
+                require(not left_out & set(slices), 'The archive has a slice for a platform the manifest leaves out: ' + a['id'])
                 require({x['LibraryIdentifier'] for x in libs if (x['SupportedPlatform'], x.get('SupportedPlatformVariant','')) in expected} == {s for platform in platforms(a) for s in slices_for(platform)}, 'Unexpected slice names: ' + a['id'])
                 for lib in libs:
                     if (lib['SupportedPlatform'], lib.get('SupportedPlatformVariant','')) not in expected:
@@ -344,7 +357,7 @@ def inspect_package(path, p, m, archive):
         require(z.read('UPSTREAM-NOTICES.txt') == (ROOT/'source/Firebase/native/UPSTREAM-NOTICES.txt').read_bytes(), 'Missing/upstream notices differ')
         assembly = ET.parse(ROOT/p['project']).findtext('PropertyGroup/AssemblyName')
         # Besides build/, a package holds its assemblies with their sidecars, and NuGet's own top-level files.
-        libraries = re.compile(r'lib/net10\.0-(?:' + '|'.join(PLATFORMS) + r')[0-9.]*/' + re.escape(assembly) + r'\.(?:dll|xml|resources\.zip)')
+        libraries = re.compile(r'lib/net10\.0-(?:' + '|'.join(package_platforms(p)) + r')[0-9.]*/' + re.escape(assembly) + r'\.(?:dll|xml|resources\.zip)')
         stray = [n for n in names if '/' in n and not n.startswith(('build/', 'buildTransitive/', '_rels/', 'package/')) and not libraries.fullmatch(n)]
         require(not stray, 'Unexpected package entry: ' + ', '.join(stray[:5]))
 
@@ -371,8 +384,8 @@ def inspect_package(path, p, m, archive):
                         require(hashlib.sha256(container.read(entry)).hexdigest() == archive.content(source), 'Altered native file: ' + source)
 
         # Frameworks that are always linked: one sidecar per platform, holding only that platform's slices.
-        for platform in PLATFORMS:
-            require(any(n.startswith('lib/net10.0-'+platform) and n.endswith('/'+assembly+'.dll') for n in names), 'Missing managed platform assembly')
+        for platform in package_platforms(p):
+            require(any(n.startswith('lib/net10.0-'+platform) and n.endswith('/'+assembly+'.dll') for n in names), 'Missing managed platform assembly: ' + platform)
             expected = {framework_name(a): a for a in p['assets'] if a['kind'] == 'XCFramework' and not is_loose(a) and platform in platforms(a)}
             sidecars = [n for n in names if n.startswith('lib/net10.0-' + platform) and n.endswith('.resources.zip')]
             require(len(sidecars) == (1 if expected else 0) and all(n.endswith('/' + assembly + '.resources.zip') for n in sidecars), 'Unexpected native sidecars for ' + platform + ': ' + p['package'])

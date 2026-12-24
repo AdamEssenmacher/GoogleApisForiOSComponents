@@ -5,7 +5,7 @@
     <_FirebaseNativePlatform>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</_FirebaseNativePlatform>
   </PropertyGroup>
   <ItemGroup>
-    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Google.iOS.AppCheckCore/frameworks/$(_FirebaseNativePlatform)/AppCheckCore.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst'">
+    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Google.iOS.AppCheckCore/frameworks/$(_FirebaseNativePlatform)/AppCheckCore.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst' Or '$(_FirebaseNativePlatform)' == 'macos'">
       <Kind>Framework</Kind>
       <SmartLink>True</SmartLink>
       <ForceLoad>True</ForceLoad>

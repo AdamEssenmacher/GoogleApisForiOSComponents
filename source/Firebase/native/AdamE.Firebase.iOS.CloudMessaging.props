@@ -5,7 +5,7 @@
     <_FirebaseNativePlatform>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</_FirebaseNativePlatform>
   </PropertyGroup>
   <ItemGroup>
-    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.CloudMessaging/frameworks/$(_FirebaseNativePlatform)/FirebaseMessaging.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst'">
+    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.CloudMessaging/frameworks/$(_FirebaseNativePlatform)/FirebaseMessaging.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst' Or '$(_FirebaseNativePlatform)' == 'macos'">
       <LinkerFlags>-ObjC -lc++ -lsqlite3</LinkerFlags>
       <Frameworks>SystemConfiguration</Frameworks>
       <WeakFrameworks>UserNotifications</WeakFrameworks>

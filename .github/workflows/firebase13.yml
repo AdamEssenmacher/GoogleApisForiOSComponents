@@ -110,6 +110,8 @@ jobs:
         run: python3 tools/firebase13/consumers.py --scope combined
       - name: Analytics without advertising-ID support
         run: python3 tools/firebase13/consumers.py --scope combined --without-ad-id --quick
+      - name: Analytics without advertising-ID support on macOS
+        run: python3 tools/firebase13/consumers.py --scope combined --without-ad-id --platform macos
       - name: All Firebase products offline consumer matrix
         run: python3 tools/firebase13/consumers.py --scope all
       - uses: actions/upload-artifact@v7

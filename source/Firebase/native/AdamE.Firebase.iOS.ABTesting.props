@@ -5,7 +5,7 @@
     <_FirebaseNativePlatform>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</_FirebaseNativePlatform>
   </PropertyGroup>
   <ItemGroup>
-    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.ABTesting/frameworks/$(_FirebaseNativePlatform)/FirebaseABTesting.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst'">
+    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.ABTesting/frameworks/$(_FirebaseNativePlatform)/FirebaseABTesting.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst' Or '$(_FirebaseNativePlatform)' == 'macos'">
       <LinkerFlags>-ObjC -lc++ -lz</LinkerFlags>
       <Frameworks>Security SystemConfiguration</Frameworks>
       <Kind>Framework</Kind>

@@ -9,9 +9,9 @@ been published by this work.
 - macOS on Apple silicon, Xcode 27.3, .NET SDK 11.0.101 with workload set
   11.0.101.2: the toolchain `global.json` and `nativeBuild` in
   `eng/firebase-release.json` pin.
-- The pass ran on a local branch based on the default branch, after the packed
-  delivery work was rebased onto it. Nothing was pushed, and the audit-wrapper
-  fix and this record were written after the packages were built.
+- The pass ran on a local branch based on the default branch. Nothing was pushed.
+  The packages were built from a working tree with the native macOS changes not
+  yet committed, and this record was written after they were built.
 - The frameworks came from a local copy of the official archive, supplied with
   `--archive`. The producer's own download path was not exercised.
 
@@ -21,33 +21,37 @@ been published by this work.
   archive paths and links, METADATA, the tagged Package.swift, native versions,
   supported slices, complete framework ownership, duplicate framework payloads,
   privacy/UI resources, notices and Crashlytics tool hashes.
-- **Packages.** All 23 packages pack for iOS and Mac Catalyst with no warnings,
-  155.6 MB in total. The largest are CloudFirestore (114.6 MB), GoogleAppMeasurement
-  (10.1 MB) and Auth (7.0 MB); every package is under nuget.org's 250 MB limit.
+- **Packages.** All 23 packages pack with no warnings: every one for iOS and Mac
+  Catalyst, and 20 also for native macOS. They total 212.4 MB. The largest are
+  CloudFirestore (159.2 MB), GoogleAppMeasurement (12.2 MB) and Auth (9.2 MB);
+  every package is under nuget.org's 250 MB limit.
 - **Package inspection.** For every package: no download dependency; exact bounded
   dependency ranges; one sidecar per platform holding exactly the manifest's
   frameworks, trimmed to that platform's slices; every file and link in the
   sidecars and under `build/` byte-identical to the archive; XCFramework metadata
   equal to the archive's for the kept slices; no native file anywhere else.
 - **Symbols.** All 177 explicit Objective-C class registrations match exports in
-  the 40 staged iOS libraries. Mach-O architectures match metadata for all 119
-  device, simulator and Catalyst slices.
+  the libraries of every platform their package targets. Mach-O architectures
+  match metadata for all 154 device, simulator, Catalyst and macOS slices.
 - **Binding audit.** All 16 Firebase product audits pass against the staged
   frameworks with Sharpie 26.3.0.11: no failures, 226 documented dispositions
   matched. The audit checks every slice a project builds for, so its wrapper
-  presents each framework with its iOS and Mac Catalyst slices together. CloudFirestore and Storage use the Sharpie fallback comparison, as
-  configured. The audit also lists 115 suppression rules that matched nothing in
-  this pass; it reports them without failing, and they were not reviewed here.
+  presents each framework with all of its platforms' slices together.
+  CloudFirestore and Storage use the Sharpie fallback comparison, as configured.
+  The audit also lists 115 suppression rules that matched nothing in this pass; it
+  reports them without failing, and they were not reviewed here. The audit ran
+  before the last tooling fixes, which changed no binding source or framework.
 - **Consumers.** Each run restores online into an isolated NuGet cache and then
   builds with HTTP(S) proxied to a closed local port, in build processes of its
   own. All of the following built offline:
 
   | Scope | Shapes |
   | --- | --- |
-  | Core | iOS simulator, direct reference |
-  | Analytics + Auth + Firestore | iOS simulator and unsigned iOS device, direct and library-transitive; Mac Catalyst, direct and library-transitive |
-  | Analytics + Auth + Firestore, `FirebaseWithoutAdIdSupport=True` | iOS simulator, direct |
+  | Core | iOS simulator, direct reference; macOS, direct and library-transitive |
+  | Analytics + Auth + Firestore | iOS simulator and unsigned iOS device, Mac Catalyst and macOS, each direct and library-transitive |
+  | Analytics + Auth + Firestore, `FirebaseWithoutAdIdSupport=True` | iOS simulator, direct; macOS, direct and library-transitive |
   | All 16 Firebase products | iOS simulator, direct; Mac Catalyst, direct and library-transitive |
+  | The 13 Firebase products with a macOS slice | macOS, direct and library-transitive |
 
   Every build confirmed that no Firebase or Google framework is embedded in the
   app, that every resource bundle of every restored package reached the app
@@ -56,45 +60,43 @@ been published by this work.
   was downloaded and CocoaPods was never invoked.
 - **Advertising-ID switch.** Builds with Analytics contain the Objective-C classes
   of `GoogleAppMeasurementIdentitySupport` and, on iOS,
-  `GoogleAdsOnDeviceConversion`. The build with the switch set contains neither.
-  This is read from the linked executable, not from MSBuild items.
-- **Simulator probes.** One iOS simulator app per scope launched and reported
-  Firebase 13.1.1, representative native class availability, and, where Firestore
-  is referenced, BSON value round-trips and pipeline construction. No Firebase
-  service was contacted.
+  `GoogleAdsOnDeviceConversion`. The iOS and macOS builds with the switch set
+  contain neither. This is read from the linked executable, not from MSBuild items.
+- **Runtime probes.** One iOS simulator app per scope, and every macOS app, was
+  launched and reported Firebase 13.1.1, representative native class availability,
+  and, where Firestore is referenced, BSON value round-trips and pipeline
+  construction. No Firebase service was contacted.
 - **Crashlytics upload tool.** In a restored package, the shipped verification
   target accepts the packed `upload-symbols`, its digest equals the manifest's,
   and a copy of it runs and prints its usage.
-- **Unit tests.** 14 manifest/delivery/archive tests, 15 Crashlytics upload
-  tests, 76 release-tool tests, 6 CI-plan tests and 10 legacy-producer tests pass.
-  143 of 144 binding-audit tests pass; the exception is described under native
-  macOS below. The delivery tests stage a fixture archive with the real producer
-  and confirm that inspection accepts the result and rejects an altered binary,
-  link, resource, slice list or XCFramework metadata, and stray files in the
-  sidecar, under `build/`, or elsewhere in the package.
+- **Unit tests.** 16 manifest/delivery/archive tests, 15 Crashlytics upload
+  tests, 76 release-tool tests, 6 CI-plan tests, 10 legacy-producer tests and 144
+  binding-audit tests pass. The delivery tests stage a fixture archive with the
+  real producer and confirm that inspection accepts the result and rejects an
+  altered binary, link, resource, slice list or XCFramework metadata, stray files
+  in the sidecar, under `build/`, or elsewhere in the package, and an assembly for
+  a platform the package does not target.
 - **Legacy baseline.** The locked non-Firebase source is the default branch's
   head at the time of the rebase. Fingerprints computed from it equal those in the
   manifest of the published Sign-In 10.1.0.2 release.
 
 ## Not run, and limits
 
-- **Native macOS.** The default branch's Firebase 12 packages also target
-  `net10.0-macos`. The Firebase 13 projects here target iOS and Mac Catalyst only,
-  so 20 packages lose a target they have at 12.19.3.2. One binding-audit unit test
-  that expects macOS coverage fails for that reason, and the package readmes
-  inherited from the default branch still describe a macOS target. The official
-  archive carries a macOS slice for every framework those 20 packages own except
-  RecaptchaInterop and GoogleAdsOnDeviceConversion, matching what the default
-  branch supports. This has to be resolved before a release.
+- **Native macOS.** The 20 packages build, pack and link for macOS, and the probe
+  apps start. The end-to-end macOS test host on the default branch, which calls
+  into each product, still references the Firebase 12 packages and was not run
+  against these.
 - **GitHub CI.** The renamed workflow has not run.
 - **Legacy Sign-In job.** The lock, its unit tests and the fingerprint comparison
   pass locally. The job's native production and consumer builds were not run.
 - **Release builds.** Consumers were Debug builds with managed linking disabled.
-  Linked or Release builds, and a real dSYM upload, were not exercised.
+  Linked or Release builds, and a real dSYM upload on any platform, were not
+  exercised.
 - **Device and Catalyst execution.** Device and Mac Catalyst apps were built but
-  not launched; only iOS simulator apps were run.
+  not launched; only iOS simulator and macOS apps were run.
 - **Partial shapes.** The all-product closure was not built for an iOS device,
-  and the advertising-ID switch was exercised on the iOS simulator only.
+  and the advertising-ID switch was not exercised on Mac Catalyst. Only arm64
+  macOS apps were built.
 - **Windows and Pair to Mac.** Not exercised. Package paths were kept short
   enough to pack without long-path warnings, but restore and remote build on
   Windows are unproven.

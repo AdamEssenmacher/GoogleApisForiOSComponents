@@ -9,13 +9,13 @@ from pathlib import Path
 import plistlib
 import re
 import subprocess
-from generate import ROOT, platforms
+from generate import ROOT, package_platforms, platforms
 from native import staged_framework
 
 
 def main():
     manifest = json.loads((ROOT / 'source/Firebase/native-assets.json').read_text())
-    exports = set()
+    exports = {}
     binaries = []
     architecture_checks = 0
     for package in manifest['packages']:
@@ -33,16 +33,17 @@ def main():
                     if set(architectures) != set(lib['SupportedArchitectures']):
                         raise ValueError('Mach-O architectures differ from XCFramework metadata: ' + str(binary))
                     architecture_checks += 1
-                    if lib['LibraryIdentifier'] == 'ios-arm64':
-                        binaries.append(binary)
-    for binary in binaries:
+                    # One slice per platform is enough for class names: the device slice on iOS.
+                    if 'simulator' not in lib['LibraryIdentifier']:
+                        binaries.append((platform, binary))
+    for platform, binary in binaries:
         result = subprocess.run(['xcrun', 'nm', '-arch', 'arm64', '-gU', str(binary)], check=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        exports.update(re.findall(r'_OBJC_CLASS_\$_(\w+)', result.stdout))
-        projects = [ROOT / p['project'] for p in manifest['packages']]
+        exports.setdefault(platform, set()).update(re.findall(r'_OBJC_CLASS_\$_(\w+)', result.stdout))
     failures = []
     checked = 0
-    for project in projects:
+    for package in manifest['packages']:
+        project = ROOT / package['project']
         for source in project.parent.glob('*.cs'):
             text = source.read_text(encoding='utf-8-sig')
             for match in re.finditer(r'((?:\s*\[[^\]]*\])+\s*)interface\s+(\w+)', text):
@@ -53,11 +54,12 @@ def main():
                 if base_type:
                     native_name = base_type.group(1)
                     checked += 1
-                    if native_name not in exports:
-                        failures.append(f'{source.relative_to(ROOT)}: {managed_name} maps to missing {native_name}')
+                    for platform in package_platforms(package):
+                        if native_name not in exports[platform]:
+                            failures.append(f'{source.relative_to(ROOT)}: {managed_name} maps to {native_name}, which the {platform} libraries do not export')
     if failures:
         raise ValueError('\n'.join(failures))
-    print(f'Validated {checked} explicit Objective-C binding class names against {len(binaries)} staged iOS libraries and {architecture_checks} Mach-O slices.')
+    print(f'Validated {checked} explicit Objective-C binding class names against the libraries of each platform their package targets ({len(binaries)} libraries) and {architecture_checks} Mach-O slices.')
 
 
 if __name__ == '__main__':

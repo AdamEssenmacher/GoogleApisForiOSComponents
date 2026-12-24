@@ -5,64 +5,65 @@
     <_FirebaseNativePlatform>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</_FirebaseNativePlatform>
   </PropertyGroup>
   <ItemGroup>
-    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.Core/frameworks/$(_FirebaseNativePlatform)/FirebaseCore.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst'">
+    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.Core/frameworks/$(_FirebaseNativePlatform)/FirebaseCore.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst' Or '$(_FirebaseNativePlatform)' == 'macos'">
       <LinkerFlags>-ObjC -lc++</LinkerFlags>
       <Frameworks>Foundation UIKit</Frameworks>
       <Kind>Framework</Kind>
       <SmartLink>True</SmartLink>
       <ForceLoad>True</ForceLoad>
       <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+      <Frameworks Condition="'$(_FirebaseNativePlatform)' == 'macos'">Foundation AppKit</Frameworks>
     </NativeReference>
-    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.Core/frameworks/$(_FirebaseNativePlatform)/FirebaseCoreInternal.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst'">
+    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.Core/frameworks/$(_FirebaseNativePlatform)/FirebaseCoreInternal.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst' Or '$(_FirebaseNativePlatform)' == 'macos'">
       <LinkerFlags>-ObjC -lc++</LinkerFlags>
       <Kind>Framework</Kind>
       <SmartLink>True</SmartLink>
       <ForceLoad>True</ForceLoad>
       <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
     </NativeReference>
-    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.Core/frameworks/$(_FirebaseNativePlatform)/leveldb.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst'">
+    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.Core/frameworks/$(_FirebaseNativePlatform)/leveldb.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst' Or '$(_FirebaseNativePlatform)' == 'macos'">
       <LinkerFlags>-ObjC -lc++</LinkerFlags>
       <Kind>Framework</Kind>
       <SmartLink>True</SmartLink>
       <ForceLoad>True</ForceLoad>
       <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
     </NativeReference>
-    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.Core/frameworks/$(_FirebaseNativePlatform)/FirebaseAppCheckInterop.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst'">
+    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.Core/frameworks/$(_FirebaseNativePlatform)/FirebaseAppCheckInterop.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst' Or '$(_FirebaseNativePlatform)' == 'macos'">
       <LinkerFlags>-ObjC -lc++</LinkerFlags>
       <Kind>Framework</Kind>
       <SmartLink>True</SmartLink>
       <ForceLoad>True</ForceLoad>
       <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
     </NativeReference>
-    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.Core/frameworks/$(_FirebaseNativePlatform)/FirebaseAuthInterop.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst'">
+    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.Core/frameworks/$(_FirebaseNativePlatform)/FirebaseAuthInterop.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst' Or '$(_FirebaseNativePlatform)' == 'macos'">
       <LinkerFlags>-ObjC -lc++</LinkerFlags>
       <Kind>Framework</Kind>
       <SmartLink>True</SmartLink>
       <ForceLoad>True</ForceLoad>
       <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
     </NativeReference>
-    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.Core/frameworks/$(_FirebaseNativePlatform)/FirebaseCoreExtension.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst'">
+    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.Core/frameworks/$(_FirebaseNativePlatform)/FirebaseCoreExtension.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst' Or '$(_FirebaseNativePlatform)' == 'macos'">
       <LinkerFlags>-ObjC -lc++</LinkerFlags>
       <Kind>Framework</Kind>
       <SmartLink>True</SmartLink>
       <ForceLoad>True</ForceLoad>
       <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
     </NativeReference>
-    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.Core/frameworks/$(_FirebaseNativePlatform)/FirebaseMessagingInterop.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst'">
+    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.Core/frameworks/$(_FirebaseNativePlatform)/FirebaseMessagingInterop.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst' Or '$(_FirebaseNativePlatform)' == 'macos'">
       <LinkerFlags>-ObjC -lc++</LinkerFlags>
       <Kind>Framework</Kind>
       <SmartLink>True</SmartLink>
       <ForceLoad>True</ForceLoad>
       <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
     </NativeReference>
-    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.Core/frameworks/$(_FirebaseNativePlatform)/FirebaseRemoteConfigInterop.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst'">
+    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.Core/frameworks/$(_FirebaseNativePlatform)/FirebaseRemoteConfigInterop.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst' Or '$(_FirebaseNativePlatform)' == 'macos'">
       <LinkerFlags>-ObjC -lc++</LinkerFlags>
       <Kind>Framework</Kind>
       <SmartLink>True</SmartLink>
       <ForceLoad>True</ForceLoad>
       <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
     </NativeReference>
-    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.Core/frameworks/$(_FirebaseNativePlatform)/FirebaseSharedSwift.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst'">
+    <NativeReference Include="$(Firebase13NativeRoot)AdamE.Firebase.iOS.Core/frameworks/$(_FirebaseNativePlatform)/FirebaseSharedSwift.xcframework" Condition="'$(_FirebaseNativePlatform)' == 'ios' Or '$(_FirebaseNativePlatform)' == 'maccatalyst' Or '$(_FirebaseNativePlatform)' == 'macos'">
       <LinkerFlags>-ObjC -lc++</LinkerFlags>
       <Kind>Framework</Kind>
       <SmartLink>True</SmartLink>

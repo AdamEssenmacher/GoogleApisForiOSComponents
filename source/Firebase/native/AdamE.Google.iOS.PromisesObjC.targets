@@ -1,5 +1,5 @@
 <Project>
-  <Target Name="_FirebaseNative_AdamE_Google_iOS_PromisesObjC" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+  <Target Name="_FirebaseNative_AdamE_Google_iOS_PromisesObjC" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
     <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
       <_FirebaseBundle_fbl_promises_FBLPromises_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/FBLPromises_Privacy.bundle/**/*" />
       <BundleResource Include="@(_FirebaseBundle_fbl_promises_FBLPromises_Privacy_bundle_device)">
@@ -16,6 +16,12 @@
       <_FirebaseBundle_fbl_promises_FBLPromises_Privacy_bundle_catalyst Include="$(MSBuildThisFileDirectory)bundles/catalyst/FBLPromises_Privacy.bundle/**/*" />
       <BundleResource Include="@(_FirebaseBundle_fbl_promises_FBLPromises_Privacy_bundle_catalyst)">
         <LogicalName>FBLPromises_Privacy.bundle/%(_FirebaseBundle_fbl_promises_FBLPromises_Privacy_bundle_catalyst.RecursiveDir)%(_FirebaseBundle_fbl_promises_FBLPromises_Privacy_bundle_catalyst.Filename)%(_FirebaseBundle_fbl_promises_FBLPromises_Privacy_bundle_catalyst.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'macos'">
+      <_FirebaseBundle_fbl_promises_FBLPromises_Privacy_bundle_macos Include="$(MSBuildThisFileDirectory)bundles/macos/FBLPromises_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_fbl_promises_FBLPromises_Privacy_bundle_macos)">
+        <LogicalName>FBLPromises_Privacy.bundle/%(_FirebaseBundle_fbl_promises_FBLPromises_Privacy_bundle_macos.RecursiveDir)%(_FirebaseBundle_fbl_promises_FBLPromises_Privacy_bundle_macos.Filename)%(_FirebaseBundle_fbl_promises_FBLPromises_Privacy_bundle_macos.Extension)</LogicalName>
       </BundleResource>
     </ItemGroup>
   </Target>

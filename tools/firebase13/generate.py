@@ -23,7 +23,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / 'source/Firebase/native-assets.json'
 GENERATED = ROOT / 'source/Firebase/native'
-ACTIVE = "'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')"
+ACTIVE = "'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ({platforms}) And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')"
 TRANSITIVE = 'Firebase.Native.Transitive.targets'
 
 # XCFramework slice -> (target platform, resource variant).
@@ -31,12 +31,20 @@ SLICES = {
     'ios-arm64': ('ios', 'device'),
     'ios-arm64_x86_64-simulator': ('ios', 'simulator'),
     'ios-arm64_x86_64-maccatalyst': ('maccatalyst', 'catalyst'),
+    'macos-arm64_x86_64': ('macos', 'macos'),
 }
-PLATFORMS = ('ios', 'maccatalyst')
+PLATFORMS = ('ios', 'maccatalyst', 'macos')
 
 
 def platforms(asset):
+    """The platforms a framework ships for: all of them unless the archive lacks a slice."""
     return asset.get('platforms', list(PLATFORMS))
+
+
+def package_platforms(package):
+    """A package targets every platform one of its frameworks ships for."""
+    shipped = {name for asset in package['assets'] if asset['kind'] == 'XCFramework' for name in platforms(asset)}
+    return [name for name in PLATFORMS if name in shipped]
 
 
 def is_loose(asset):
@@ -85,6 +93,15 @@ def platform_condition(names, variable):
     return ' Or '.join("'" + variable + "' == '" + name + "'" for name in names)
 
 
+def add_metadata(item, asset, variable):
+    """Link metadata, then what a platform links differently (AppKit where iOS links UIKit)."""
+    for key, value in asset['metadata'].items():
+        ET.SubElement(item, key).text = value
+    for platform, replaced in asset.get('platformMetadata', {}).items():
+        for key, value in replaced.items():
+            ET.SubElement(item, key, Condition=platform_condition([platform], variable)).text = value
+
+
 def xml(root):
     ET.indent(root, space='  ')
     return ET.tostring(root, encoding='unicode') + '\n'
@@ -105,8 +122,7 @@ def producer_props(package, source):
         item = ET.SubElement(group, 'NativeReference',
                              Include='$(Firebase13NativeRoot)' + name + '/frameworks/$(_FirebaseNativePlatform)/' + framework_name(asset),
                              Condition=platform_condition(platforms(asset), '$(_FirebaseNativePlatform)'))
-        for key, value in asset['metadata'].items():
-            ET.SubElement(item, key).text = value
+        add_metadata(item, asset, '$(_FirebaseNativePlatform)')
     if has_consumer_targets(package):
         packed = ET.SubElement(root, 'ItemGroup')
         # NuGet keeps each file's folder below a directory PackagePath, and an extensionless file
@@ -120,17 +136,17 @@ def producer_props(package, source):
 def consumer_targets(package):
     root = ET.Element('Project')
     target = ET.SubElement(root, 'Target', Name='_FirebaseNative_' + package['package'].replace('.', '_'),
-                           BeforeTargets='_BeforeCoreCompileInterfaceDefinitions', Condition=ACTIVE)
+                           BeforeTargets='_BeforeCoreCompileInterfaceDefinitions',
+                           Condition=ACTIVE.format(platforms=platform_condition(package_platforms(package), '$(TargetPlatformIdentifier)')))
     for asset in package['assets']:
         if is_loose(asset):
             condition = asset['condition']
-            if set(platforms(asset)) != set(PLATFORMS):
+            if platforms(asset) != package_platforms(package):
                 condition = '(' + platform_condition(platforms(asset), '$(TargetPlatformIdentifier)') + ') And ' + condition
             group = ET.SubElement(target, 'ItemGroup', Condition=condition)
             item = ET.SubElement(group, 'NativeReference',
                                  Include='$(MSBuildThisFileDirectory)' + switchable_file(asset, '$(TargetPlatformIdentifier)'))
-            for key, value in asset['metadata'].items():
-                ET.SubElement(item, key).text = value
+            add_metadata(item, asset, '$(TargetPlatformIdentifier)')
         elif asset['kind'] == 'Bundle':
             item_name = '_FirebaseBundle_' + ''.join(c if c.isalnum() else '_' for c in asset['id'])
             group = ET.SubElement(target, 'ItemGroup', Condition=asset['condition'])

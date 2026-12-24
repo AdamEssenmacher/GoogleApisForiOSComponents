@@ -9,7 +9,8 @@ is reference material, not the build provider for this experiment.
 
 The 16 existing Firebase products and their seven existing Google support packages
 carry Google's official prebuilt frameworks inside the NuGets. Package IDs,
-namespaces, managed type names, and .NET 10 iOS/Mac Catalyst targets remain stable.
+namespaces, managed type names and .NET 10 targets remain stable: iOS and Mac
+Catalyst for every package, and native macOS for the 20 that have it today.
 No AI Logic binding product is introduced. No Sign-In, Maps, Places, Tag Manager,
 Cast, UMP, or ML Kit product is migrated here.
 
@@ -39,7 +40,7 @@ registrations use the actual `__FIR…` names while retaining managed class name
 | Location | Contents | Used by |
 | --- | --- | --- |
 | `lib/<tfm>/<Assembly>.resources.zip` | The package's static XCFrameworks, trimmed to that platform's slices | The Apple SDK, which links them for any app that references the assembly |
-| `build/bundles/<device, simulator or catalyst>/` | Privacy manifests and other resource bundles | `build/<PackageId>.targets`, which adds them as `BundleResource` items |
+| `build/bundles/<device, simulator, catalyst or macos>/` | Privacy manifests and other resource bundles | `build/<PackageId>.targets`, which adds them as `BundleResource` items |
 | `build/frameworks/<platform>/*.xcframework.zip` | Frameworks behind a consumer switch | `build/<PackageId>.targets`, which references them only when the switch allows |
 | `build/tools/` | Crashlytics `upload-symbols`, and Google's `run` wrapper script for it | The Crashlytics upload targets, which run `upload-symbols` directly |
 | `buildTransitive/<PackageId>.targets` | An import of the `build/` copy | Projects that reference the package transitively |
@@ -47,13 +48,14 @@ registrations use the actual `__FIR…` names while retaining managed class name
 
 Each binding project imports its generated `<PackageId>.props`, which declares one
 `NativeReference` per framework and target platform. The iOS assembly's sidecar
-holds the device and simulator slices; the Mac Catalyst assembly's sidecar holds the
-Catalyst slice. A package shipped with one shared XCFramework would carry every
-slice once per target framework and roughly double in size.
+holds the device and simulator slices, the Mac Catalyst assembly's sidecar holds the
+Catalyst slice, and the macOS assembly's sidecar holds the macOS slice. A package
+shipped with one shared XCFramework would carry every slice once per target
+framework and grow accordingly.
 
 Static frameworks do not carry their resource bundles into an application, so the
 bundles ship separately and the package's targets add the ones that match the
-build: device, simulator or Mac Catalyst. Outer, design-time, library and
+build: device, simulator, Mac Catalyst or macOS. Outer, design-time, library and
 binding-project builds skip those targets.
 
 Only packages with bundles, switchable frameworks or tools ship targets. The other
@@ -84,8 +86,8 @@ restore is the package that was inspected.
 
 The archive supplies static frameworks. Each `NativeReference` preserves the
 per-project Apple framework and linker settings, adds `-ObjC`/`-lc++`, and requests
-SDK Swift runtime linking. Privacy bundles use the actual device/simulator/Catalyst
-bundle layout. Their payloads are compared after normalizing Apple's
+SDK Swift runtime linking. Privacy bundles use the actual
+device/simulator/Catalyst/macOS bundle layout. Their payloads are compared after normalizing Apple's
 `Contents/Resources` container; SDK-specific bundle Info.plists are retained per
 slice. Compiled In-App Messaging UI resources are selected per platform instead of
 requiring byte equality across platforms. Duplicate product-framework payloads in
@@ -94,6 +96,21 @@ the archive must match except detached outer XCFramework signatures.
 Analytics/App Measurement binaries in this official 13.1.1 archive report binary
 version 13.0.1; the ownership manifest records the actual binary versions rather
 than falsely requiring every binary to report the umbrella release version.
+
+### Native macOS
+
+A package targets `net10.0-macos` when the archive has a macOS slice for its
+frameworks. In-App Messaging, Performance Monitoring and App Distribution have
+none and stay on iOS and Mac Catalyst. `RecaptchaInterop` has none either, so the
+macOS build of App Check Core ships without it. The ownership manifest records these
+exceptions as a framework's `platforms`; a package's target frameworks follow
+from them, and schema validation holds the project files and the Cake
+declarations to the same list.
+
+Five frameworks link a different set of system frameworks on macOS, the same set
+the Firebase 12 packages link there: for example FirebaseCore links AppKit in
+place of UIKit. The manifest records each as `platformMetadata`. The minimum
+macOS version is 14.0.
 
 ### Advertising-ID support
 
@@ -109,8 +126,8 @@ project to leave both out:
 
 A framework in a binding assembly's sidecar is always linked, so these two ship
 as zipped XCFrameworks under `build/frameworks/` and the application build
-references them only when the switch allows. Mac Catalyst never links
-`GoogleAdsOnDeviceConversion`; the archive has no Catalyst slice for it.
+references them only when the switch allows. Mac Catalyst and macOS never link
+`GoogleAdsOnDeviceConversion`; the archive has a slice for iOS only.
 
 ### Crashlytics symbol upload
 
@@ -150,6 +167,7 @@ python3 tools/firebase13/check_symbols.py
 python3 tools/firebase13/consumers.py --scope core
 python3 tools/firebase13/consumers.py --scope combined
 python3 tools/firebase13/consumers.py --scope combined --without-ad-id --quick
+python3 tools/firebase13/consumers.py --scope combined --without-ad-id --platform macos
 python3 tools/firebase13/consumers.py --scope all
 ```
 
@@ -199,7 +217,9 @@ check that no framework is embedded, that every bundle of every restored package
 reaches the app exactly once, and that privacy manifests match the packaged ones.
 Builds with Analytics confirm at link level that the advertising-ID classes are
 present, and the run with the switch set confirms they are absent. One simulator
-build per scope executes a secret-free load probe.
+build per scope executes a secret-free load probe, and every macOS app is started
+and has to report the Firebase runtime version. Products without a macOS slice are
+left out of the macOS apps.
 
 The experiment keeps publication disabled in both its manifest and the existing
 Firebase release configuration. These local candidates are not sealed publication

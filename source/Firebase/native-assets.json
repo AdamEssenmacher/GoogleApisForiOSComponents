@@ -56,6 +56,14 @@
           "owner": "Firebase.ABTesting",
           "logical": "FirebaseABTesting_Privacy.bundle",
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
+        },
+        {
+          "id": "firebase-ab-testing-FirebaseABTesting_Privacy.bundle-macos",
+          "path": "Firebase/FirebaseABTesting/FirebaseABTesting.xcframework/macos-arm64_x86_64/FirebaseABTesting.framework/Versions/A/Resources/FirebaseABTesting_Privacy.bundle",
+          "kind": "Bundle",
+          "owner": "Firebase.ABTesting",
+          "logical": "FirebaseABTesting_Privacy.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
       "version": "13.1.1.0",
@@ -113,7 +121,12 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.1.1",
+          "platformMetadata": {
+            "macos": {
+              "Frameworks": "Security"
+            }
+          }
         },
         {
           "id": "firebase-auth-FirebaseAuth_Privacy.bundle-device",
@@ -138,6 +151,14 @@
           "owner": "Firebase.Auth",
           "logical": "FirebaseAuth_Privacy.bundle",
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
+        },
+        {
+          "id": "firebase-auth-FirebaseAuth_Privacy.bundle-macos",
+          "path": "Firebase/FirebaseAuth/FirebaseAuth.xcframework/macos-arm64_x86_64/FirebaseAuth.framework/Versions/A/Resources/FirebaseAuth_Privacy.bundle",
+          "kind": "Bundle",
+          "owner": "Firebase.Auth",
+          "logical": "FirebaseAuth_Privacy.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
       "version": "13.1.1.0",
@@ -166,7 +187,12 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.1.1",
+          "platformMetadata": {
+            "macos": {
+              "Frameworks": "SystemConfiguration"
+            }
+          }
         },
         {
           "id": "firebase-firestore-FirebaseFirestore_Privacy.bundle-device",
@@ -193,6 +219,14 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
         },
         {
+          "id": "firebase-firestore-FirebaseFirestore_Privacy.bundle-macos",
+          "path": "Firebase/FirebaseFirestore/FirebaseFirestore.xcframework/macos-arm64_x86_64/FirebaseFirestore.framework/Versions/A/Resources/FirebaseFirestore_Privacy.bundle",
+          "kind": "Bundle",
+          "owner": "Firebase.CloudFirestore",
+          "logical": "FirebaseFirestore_Privacy.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
+        },
+        {
           "id": "firebase-firestore-internal",
           "path": "Firebase/FirebaseFirestore/FirebaseFirestoreInternal.xcframework",
           "kind": "XCFramework",
@@ -207,7 +241,12 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.1.1",
+          "platformMetadata": {
+            "macos": {
+              "Frameworks": "SystemConfiguration Network"
+            }
+          }
         },
         {
           "id": "firebase-firestore-internal-FirebaseFirestoreInternal_Privacy.bundle-device",
@@ -232,6 +271,14 @@
           "owner": "Firebase.CloudFirestore",
           "logical": "FirebaseFirestoreInternal_Privacy.bundle",
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
+        },
+        {
+          "id": "firebase-firestore-internal-FirebaseFirestoreInternal_Privacy.bundle-macos",
+          "path": "Firebase/FirebaseFirestore/FirebaseFirestoreInternal.xcframework/macos-arm64_x86_64/FirebaseFirestoreInternal.framework/Versions/A/Resources/FirebaseFirestoreInternal_Privacy.bundle",
+          "kind": "Bundle",
+          "owner": "Firebase.CloudFirestore",
+          "logical": "FirebaseFirestoreInternal_Privacy.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         },
         {
           "id": "firebase-firestore-absl",
@@ -274,6 +321,14 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
         },
         {
+          "id": "firebase-firestore-absl-xcprivacy.bundle-macos",
+          "path": "Firebase/FirebaseFirestore/absl.xcframework/macos-arm64_x86_64/absl.framework/Versions/A/Resources/xcprivacy.bundle",
+          "kind": "Bundle",
+          "owner": "Firebase.CloudFirestore",
+          "logical": "xcprivacy.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
+        },
+        {
           "id": "firebase-firestore-grpc",
           "path": "Firebase/FirebaseFirestore/grpc.xcframework",
           "kind": "XCFramework",
@@ -312,6 +367,14 @@
           "owner": "Firebase.CloudFirestore",
           "logical": "grpc.bundle",
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
+        },
+        {
+          "id": "firebase-firestore-grpc-grpc.bundle-macos",
+          "path": "Firebase/FirebaseFirestore/grpc.xcframework/macos-arm64_x86_64/grpc.framework/Versions/A/Resources/grpc.bundle",
+          "kind": "Bundle",
+          "owner": "Firebase.CloudFirestore",
+          "logical": "grpc.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         },
         {
           "id": "firebase-firestore-grpcpp",
@@ -354,6 +417,14 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
         },
         {
+          "id": "firebase-firestore-grpcpp-grpcpp.bundle-macos",
+          "path": "Firebase/FirebaseFirestore/grpcpp.xcframework/macos-arm64_x86_64/grpcpp.framework/Versions/A/Resources/grpcpp.bundle",
+          "kind": "Bundle",
+          "owner": "Firebase.CloudFirestore",
+          "logical": "grpcpp.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
+        },
+        {
           "id": "firebase-firestore-openssl-grpc",
           "path": "Firebase/FirebaseFirestore/openssl_grpc.xcframework",
           "kind": "XCFramework",
@@ -392,6 +463,14 @@
           "owner": "Firebase.CloudFirestore",
           "logical": "openssl_grpc.bundle",
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
+        },
+        {
+          "id": "firebase-firestore-openssl-grpc-openssl_grpc.bundle-macos",
+          "path": "Firebase/FirebaseFirestore/openssl_grpc.xcframework/macos-arm64_x86_64/openssl_grpc.framework/Versions/A/Resources/openssl_grpc.bundle",
+          "kind": "Bundle",
+          "owner": "Firebase.CloudFirestore",
+          "logical": "openssl_grpc.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
       "version": "13.1.1.0",
@@ -473,6 +552,14 @@
           "owner": "Firebase.CloudMessaging",
           "logical": "FirebaseMessaging_Privacy.bundle",
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
+        },
+        {
+          "id": "firebase-messaging-FirebaseMessaging_Privacy.bundle-macos",
+          "path": "Firebase/FirebaseMessaging/FirebaseMessaging.xcframework/macos-arm64_x86_64/FirebaseMessaging.framework/Versions/A/Resources/FirebaseMessaging_Privacy.bundle",
+          "kind": "Bundle",
+          "owner": "Firebase.CloudMessaging",
+          "logical": "FirebaseMessaging_Privacy.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
       "version": "13.1.1.0",
@@ -501,7 +588,12 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.1.1",
+          "platformMetadata": {
+            "macos": {
+              "Frameworks": "Foundation AppKit"
+            }
+          }
         },
         {
           "id": "firebase-core-FirebaseCore_Privacy.bundle-device",
@@ -526,6 +618,14 @@
           "owner": "Firebase.Core",
           "logical": "FirebaseCore_Privacy.bundle",
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
+        },
+        {
+          "id": "firebase-core-FirebaseCore_Privacy.bundle-macos",
+          "path": "Firebase/FirebaseAnalytics/FirebaseCore.xcframework/macos-arm64_x86_64/FirebaseCore.framework/Versions/A/Resources/FirebaseCore_Privacy.bundle",
+          "kind": "Bundle",
+          "owner": "Firebase.Core",
+          "logical": "FirebaseCore_Privacy.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         },
         {
           "id": "firebase-core-internal",
@@ -568,6 +668,14 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
         },
         {
+          "id": "firebase-core-internal-FirebaseCoreInternal_Privacy.bundle-macos",
+          "path": "Firebase/FirebaseAnalytics/FirebaseCoreInternal.xcframework/macos-arm64_x86_64/FirebaseCoreInternal.framework/Versions/A/Resources/FirebaseCoreInternal_Privacy.bundle",
+          "kind": "Bundle",
+          "owner": "Firebase.Core",
+          "logical": "FirebaseCoreInternal_Privacy.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
+        },
+        {
           "id": "firebase-leveldb",
           "path": "Firebase/FirebaseFirestore/leveldb.xcframework",
           "kind": "XCFramework",
@@ -606,6 +714,14 @@
           "owner": "Firebase.Core",
           "logical": "leveldb_Privacy.bundle",
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
+        },
+        {
+          "id": "firebase-leveldb-leveldb_Privacy.bundle-macos",
+          "path": "Firebase/FirebaseFirestore/leveldb.xcframework/macos-arm64_x86_64/leveldb.framework/Versions/A/Resources/leveldb_Privacy.bundle",
+          "kind": "Bundle",
+          "owner": "Firebase.Core",
+          "logical": "leveldb_Privacy.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         },
         {
           "id": "firebase-app-check-interop",
@@ -678,6 +794,14 @@
           "owner": "Firebase.Core",
           "logical": "FirebaseCoreExtension_Privacy.bundle",
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
+        },
+        {
+          "id": "firebase-core-extension-FirebaseCoreExtension_Privacy.bundle-macos",
+          "path": "Firebase/FirebaseAuth/FirebaseCoreExtension.xcframework/macos-arm64_x86_64/FirebaseCoreExtension.framework/Versions/A/Resources/FirebaseCoreExtension_Privacy.bundle",
+          "kind": "Bundle",
+          "owner": "Firebase.Core",
+          "logical": "FirebaseCoreExtension_Privacy.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         },
         {
           "id": "firebase-messaging-interop",
@@ -784,6 +908,14 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
         },
         {
+          "id": "firebase-crashlytics-FirebaseCrashlytics_Privacy.bundle-macos",
+          "path": "Firebase/FirebaseCrashlytics/FirebaseCrashlytics.xcframework/macos-arm64_x86_64/FirebaseCrashlytics.framework/Versions/A/Resources/FirebaseCrashlytics_Privacy.bundle",
+          "kind": "Bundle",
+          "owner": "Firebase.Crashlytics",
+          "logical": "FirebaseCrashlytics_Privacy.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
+        },
+        {
           "id": "firebase-crashlytics-run",
           "path": "Firebase/FirebaseCrashlytics/run",
           "kind": "Tool",
@@ -856,7 +988,11 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.1.1",
+          "platforms": [
+            "ios",
+            "maccatalyst"
+          ]
         },
         {
           "id": "firebase-in-app-messaging-InAppMessagingDisplayResources.bundle-device",
@@ -937,6 +1073,14 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
         },
         {
+          "id": "firebase-installations-FirebaseInstallations_Privacy.bundle-macos",
+          "path": "Firebase/FirebaseAnalytics/FirebaseInstallations.xcframework/macos-arm64_x86_64/FirebaseInstallations.framework/Versions/A/Resources/FirebaseInstallations_Privacy.bundle",
+          "kind": "Bundle",
+          "owner": "Firebase.Installations",
+          "logical": "FirebaseInstallations_Privacy.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
+        },
+        {
           "id": "firebase-sessions",
           "path": "Firebase/FirebaseCrashlytics/FirebaseSessions.xcframework",
           "kind": "XCFramework",
@@ -978,7 +1122,11 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.1.1",
+          "platforms": [
+            "ios",
+            "maccatalyst"
+          ]
         }
       ],
       "version": "13.1.1.0",
@@ -1034,6 +1182,14 @@
           "owner": "Firebase.RemoteConfig",
           "logical": "FirebaseRemoteConfig_Privacy.bundle",
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
+        },
+        {
+          "id": "firebase-remote-config-FirebaseRemoteConfig_Privacy.bundle-macos",
+          "path": "Firebase/FirebaseRemoteConfig/FirebaseRemoteConfig.xcframework/macos-arm64_x86_64/FirebaseRemoteConfig.framework/Versions/A/Resources/FirebaseRemoteConfig_Privacy.bundle",
+          "kind": "Bundle",
+          "owner": "Firebase.RemoteConfig",
+          "logical": "FirebaseRemoteConfig_Privacy.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
       "version": "13.1.1.0",
@@ -1091,7 +1247,11 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.1.1",
+          "platforms": [
+            "ios",
+            "maccatalyst"
+          ]
         }
       ],
       "version": "13.1.1.0",
@@ -1166,7 +1326,11 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "101.0.0"
+          "binaryVersion": "101.0.0",
+          "platforms": [
+            "ios",
+            "maccatalyst"
+          ]
         }
       ],
       "version": "12.0.0.0",
@@ -1285,6 +1449,14 @@
           "owner": "Google.PromisesObjC",
           "logical": "FBLPromises_Privacy.bundle",
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
+        },
+        {
+          "id": "fbl-promises-FBLPromises_Privacy.bundle-macos",
+          "path": "Firebase/FirebaseAnalytics/FBLPromises.xcframework/macos-arm64_x86_64/FBLPromises.framework/Versions/A/Resources/FBLPromises_Privacy.bundle",
+          "kind": "Bundle",
+          "owner": "Google.PromisesObjC",
+          "logical": "FBLPromises_Privacy.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
       "version": "2.4.1.0",
@@ -1335,6 +1507,14 @@
           "owner": "Google.GTMSessionFetcher",
           "logical": "GTMSessionFetcher_Core_Privacy.bundle",
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
+        },
+        {
+          "id": "gtm-session-fetcher-GTMSessionFetcher_Core_Privacy.bundle-macos",
+          "path": "Firebase/FirebaseAuth/GTMSessionFetcher.xcframework/macos-arm64_x86_64/GTMSessionFetcher.framework/Versions/A/Resources/GTMSessionFetcher_Core_Privacy.bundle",
+          "kind": "Bundle",
+          "owner": "Google.GTMSessionFetcher",
+          "logical": "GTMSessionFetcher_Core_Privacy.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
       "version": "5.3.1.0",
@@ -1385,6 +1565,14 @@
           "owner": "Google.Nanopb",
           "logical": "nanopb_Privacy.bundle",
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
+        },
+        {
+          "id": "nanopb-nanopb_Privacy.bundle-macos",
+          "path": "Firebase/FirebaseAnalytics/nanopb.xcframework/macos-arm64_x86_64/nanopb.framework/Versions/A/Resources/nanopb_Privacy.bundle",
+          "kind": "Bundle",
+          "owner": "Google.Nanopb",
+          "logical": "nanopb_Privacy.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
       "version": "3.30910.0.7",
@@ -1436,6 +1624,14 @@
           "owner": "Google.GoogleUtilities",
           "logical": "GoogleUtilities_Privacy.bundle",
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
+        },
+        {
+          "id": "google-utilities-GoogleUtilities_Privacy.bundle-macos",
+          "path": "Firebase/FirebaseAnalytics/GoogleUtilities.xcframework/macos-arm64_x86_64/GoogleUtilities.framework/Versions/A/Resources/GoogleUtilities_Privacy.bundle",
+          "kind": "Bundle",
+          "owner": "Google.GoogleUtilities",
+          "logical": "GoogleUtilities_Privacy.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
       "version": "8.1.5.1",
@@ -1462,7 +1658,12 @@
             "LinkerFlags": "-ObjC -lc++",
             "Frameworks": "SystemConfiguration CoreTelephony"
           },
-          "binaryVersion": "10.1.1"
+          "binaryVersion": "10.1.1",
+          "platformMetadata": {
+            "macos": {
+              "Frameworks": "SystemConfiguration"
+            }
+          }
         },
         {
           "id": "google-data-transport-GoogleDataTransport_Privacy.bundle-device",
@@ -1487,6 +1688,14 @@
           "owner": "Google.GoogleDataTransport",
           "logical": "GoogleDataTransport_Privacy.bundle",
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
+        },
+        {
+          "id": "google-data-transport-GoogleDataTransport_Privacy.bundle-macos",
+          "path": "Firebase/FirebaseCrashlytics/GoogleDataTransport.xcframework/macos-arm64_x86_64/GoogleDataTransport.framework/Versions/A/Resources/GoogleDataTransport_Privacy.bundle",
+          "kind": "Bundle",
+          "owner": "Google.GoogleDataTransport",
+          "logical": "GoogleDataTransport_Privacy.bundle",
+          "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
       "version": "10.1.1.0",
