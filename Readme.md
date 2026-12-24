@@ -145,7 +145,7 @@ Some package combinations still work more reliably when `AdamE.Firebase.iOS.Inst
 
 The underlying Crashlytics SDK does not understand managed .NET exceptions the same way it understands native crashes. Treat it as native crash reporting support, not a complete .NET error-reporting solution.
 
-On .NET 8 iOS projects, set this property to avoid missing symbol/export issues:
+If Crashlytics reports no crashes from an iOS app, set this property. Since .NET 8 the iOS SDK exports only a fixed list of symbols from the app binary by default, which has stopped Crashlytics from detecting crashes; the default is unchanged in .NET 10. Turning it off increases the app's size.
 
 ```xml
 <PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">
