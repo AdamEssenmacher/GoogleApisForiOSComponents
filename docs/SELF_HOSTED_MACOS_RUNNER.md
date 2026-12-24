@@ -121,7 +121,8 @@ available simulator whose name starts with `iPhone`, so they never pick `GoogleA
 ## Throughput and sharing
 
 One runner runs one job at a time, so native jobs from several merges or manual runs queue behind
-each other. Other runners on the same Mac can run at the same time; they share the CPU and the simulator
+each other. Firebase validations for pushes to `main` do not pile up: only the last one
+to queue behind the current one is kept (see [FIREBASE_RELEASES.md](FIREBASE_RELEASES.md)). Other runners on the same Mac can run at the same time; they share the CPU and the simulator
 service, but not a simulator. The Firestore emulator checks pick free loopback ports for each run, so they do not
 collide with emulators started by other jobs.
 
