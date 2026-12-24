@@ -86,8 +86,17 @@ namespace Google.Maps
 
 		// FOUNDATION_EXPORT GMSMapPoint GMSMapPointInterpolate(GMSMapPoint a, GMSMapPoint b, double t);
 		[DllImport ("__Internal", EntryPoint = "GMSMapPointInterpolate")]
-		extern internal static CLLocationCoordinate2D _MapPointInterpolate (MapPoint a, MapPoint b, double t);
-		public static CLLocationCoordinate2D MapPointInterpolate (MapPoint a, MapPoint b, double t) => _MapPointInterpolate (a, b, t);
+		extern internal static MapPoint _MapPointInterpolate (MapPoint a, MapPoint b, double t);
+		public static MapPoint InterpolateMapPoint (MapPoint a, MapPoint b, double t) => _MapPointInterpolate (a, b, t);
+
+		// The native function returns a map point. This overload has always handed it back in a
+		// coordinate, with X in Latitude and Y in Longitude, and stays so existing callers keep working.
+		[Obsolete ("The result is a map point, not a coordinate: Latitude holds X and Longitude holds Y. Use InterpolateMapPoint.")]
+		public static CLLocationCoordinate2D MapPointInterpolate (MapPoint a, MapPoint b, double t)
+		{
+			var point = _MapPointInterpolate (a, b, t);
+			return new CLLocationCoordinate2D (point.X, point.Y);
+		}
 
 		// FOUNDATION_EXPORT double GMSMapPointDistance(GMSMapPoint a, GMSMapPoint b);
 		[DllImport ("__Internal", EntryPoint = "GMSMapPointDistance")]
@@ -182,8 +191,14 @@ namespace Google.Maps
 
 		// FOUNDATION_EXPORT NSUInteger GMSStyleHashForString (NSString * _Nonnull string);
 		[DllImport ("__Internal", EntryPoint = "GMSStyleHashForString")]
-		extern internal static nuint _StyleHashForString(NSString @string);
-		public static nuint StyleHashForString(NSString @string) => _StyleHashForString(@string);
+		extern internal static nuint _StyleHashForString (IntPtr @string);
+		public static nuint StyleHashForString (NSString @string)
+		{
+			ArgumentNullException.ThrowIfNull (@string);
+			var hash = _StyleHashForString (@string.Handle);
+			GC.KeepAlive (@string);
+			return hash;
+		}
 	}
 }
 

@@ -3,6 +3,9 @@ using System.Runtime.InteropServices;
 using CoreLocation;
 using Foundation;
 using ObjCRuntime;
+using UIKit;
+using GeometryUtils = Google.Maps.GeometryUtils;
+using MapPoint = Google.Maps.MapPoint;
 using MapsMapView = Google.Maps.MapView;
 
 namespace GoogleFoundationE2E;
@@ -27,6 +30,8 @@ public static class MapsCases
         await execute(result, status, "maps-managed-binding-loads", VerifyManagedBindingLoadsAsync);
         await execute(result, status, "maps-pinvoke-linkage", VerifyPInvokeLinkageAsync);
         await execute(result, status, "maps-objc-class-lookup", VerifyObjCClassLookupAsync);
+        await execute(result, status, "maps-geometry-helpers", VerifyGeometryHelpersAsync);
+        await execute(result, status, "maps-writable-properties", VerifyWritablePropertiesAsync);
         await execute(result, status, "maps-resource-bundle-present", VerifyResourceBundlePresentAsync);
         await execute(result, status, "maps-resource-bundle-contents", VerifyResourceBundleContentsAsync);
     }
@@ -72,6 +77,110 @@ public static class MapsCases
                 "The __Internal native library was not found, so the GoogleMaps native framework " +
                 "was not linked into the app. This is a package delivery failure.", ex);
         }
+    }
+
+    /// <summary>
+    /// Calls the binding's own C-function helpers, which need no API key. Interpolation has to give
+    /// back a map point that composes with the other map-point helpers, and the style hash has to
+    /// accept a real NSString.
+    /// </summary>
+    static Task<string> VerifyGeometryHelpersAsync()
+    {
+        var a = GeometryUtils.Project(new CLLocationCoordinate2D(37.7749, -122.4194));
+        var b = GeometryUtils.Project(new CLLocationCoordinate2D(37.7849, -122.4094));
+        var whole = GeometryUtils.MapPointDistance(a, b);
+        var middle = GeometryUtils.InterpolateMapPoint(a, b, 0.5);
+
+        void Near(double actual, double expected, string what)
+        {
+            if (!(Math.Abs(actual - expected) <= 1e-9))
+            {
+                throw new InvalidOperationException($"{what}: expected {expected:R}, got {actual:R}.");
+            }
+        }
+
+        if (!(whole > 0))
+        {
+            throw new InvalidOperationException($"MapPointDistance returned {whole:R} for two different points.");
+        }
+
+        Near(GeometryUtils.MapPointDistance(GeometryUtils.InterpolateMapPoint(a, b, 0), a), 0, "Interpolating at 0 should give the first point");
+        Near(GeometryUtils.MapPointDistance(GeometryUtils.InterpolateMapPoint(a, b, 1), b), 0, "Interpolating at 1 should give the second point");
+        Near(GeometryUtils.MapPointDistance(a, middle), whole / 2, "The midpoint should be half way from the first point");
+        Near(GeometryUtils.MapPointDistance(middle, b), whole / 2, "The midpoint should be half way from the second point");
+
+        var coordinate = GeometryUtils.Unproject(middle);
+        if (!(coordinate.Latitude > 37.7749 && coordinate.Latitude < 37.7849 &&
+              coordinate.Longitude > -122.4194 && coordinate.Longitude < -122.4094))
+        {
+            throw new InvalidOperationException(
+                $"The midpoint unprojects to {coordinate.Latitude:R}, {coordinate.Longitude:R}, outside the two inputs.");
+        }
+
+#pragma warning disable CS0618 // The older overload stays for existing callers and must agree.
+        var legacy = GeometryUtils.MapPointInterpolate(a, b, 0.5);
+#pragma warning restore CS0618
+        Near(legacy.Latitude, middle.X, "The older overload's Latitude should hold X");
+        Near(legacy.Longitude, middle.Y, "The older overload's Longitude should hold Y");
+
+        using var text = new NSString("road.arterial");
+        using var same = new NSString("road.arterial");
+        var hash = GeometryUtils.StyleHashForString(text);
+        if (hash != GeometryUtils.StyleHashForString(same))
+        {
+            throw new InvalidOperationException("StyleHashForString gave two hashes for equal strings.");
+        }
+
+        try
+        {
+            GeometryUtils.StyleHashForString(null!);
+            throw new InvalidOperationException("StyleHashForString accepted null.");
+        }
+        catch (ArgumentNullException)
+        {
+        }
+
+        return Task.FromResult(
+            $"Interpolated ({middle.X:F6}, {middle.Y:F6}) between two projected points; style hash {hash}.");
+    }
+
+    [DllImport("/usr/lib/libobjc.dylib")]
+    static extern IntPtr class_getInstanceMethod(IntPtr cls, IntPtr selector);
+
+    /// <summary>
+    /// Two properties the native SDK declares readwrite. The stroke style is set and read back on a
+    /// real object. An indoor display only exists inside a map view, which needs an API key, so its
+    /// setter is checked on the class and on the managed property instead.
+    /// </summary>
+    static Task<string> VerifyWritablePropertiesAsync()
+    {
+        using var image = new UIGraphicsImageRenderer(new CoreGraphics.CGSize(2, 2)).CreateImage(_ => { });
+        using var stamp = new Google.Maps.SpriteStyle(image);
+        using var stroke = Google.Maps.StrokeStyle.GetSolidColor(UIColor.Red);
+
+        stroke.StampStyle = stamp;
+        if (stroke.StampStyle?.Handle != stamp.Handle)
+        {
+            throw new InvalidOperationException("StrokeStyle.StampStyle did not keep the style it was given.");
+        }
+
+        stroke.StampStyle = null;
+        if (stroke.StampStyle is not null)
+        {
+            throw new InvalidOperationException("StrokeStyle.StampStyle did not clear.");
+        }
+
+        if (class_getInstanceMethod(Class.GetHandle("GMSIndoorDisplay"), Selector.GetHandle("setActiveLevel:")) == IntPtr.Zero)
+        {
+            throw new InvalidOperationException("GMSIndoorDisplay has no setActiveLevel: method.");
+        }
+
+        if (typeof(Google.Maps.IndoorDisplay).GetProperty("ActiveLevel")?.CanWrite != true)
+        {
+            throw new InvalidOperationException("IndoorDisplay.ActiveLevel has no setter in the binding.");
+        }
+
+        return Task.FromResult("StrokeStyle.StampStyle set, read back and cleared; IndoorDisplay.ActiveLevel is writable.");
     }
 
     static Task<string> VerifyObjCClassLookupAsync()

@@ -453,9 +453,10 @@ namespace Google.Maps
 		[Export ("activeBuilding")]
 		IndoorBuilding ActiveBuilding { get; }
 
+		// @property(nonatomic, nullable) GMSIndoorLevel *activeLevel;
 		[NullAllowed]
-		[Export ("activeLevel")]
-		IndoorLevel ActiveLevel { get; }
+		[Export ("activeLevel", ArgumentSemantic.Strong)]
+		IndoorLevel ActiveLevel { get; set; }
 	}
 
 	[DisableDefaultCtor]
@@ -1393,8 +1394,9 @@ namespace Google.Maps
 	interface StrokeStyle
 	{
 		// @property(nonatomic, strong, nullable) GMSStampStyle *stampStyle;
-		[Export ("stampStyle")]
-		StampStyle StampStyle { get; }
+		[NullAllowed]
+		[Export ("stampStyle", ArgumentSemantic.Strong)]
+		StampStyle StampStyle { get; set; }
 
 		[Static]
 		[Export ("solidColor:")]
