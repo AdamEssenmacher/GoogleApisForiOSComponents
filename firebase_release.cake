@@ -166,6 +166,8 @@ class FirebaseReleaseContext
 	public Dictionary<string, FirebaseReleaseDownloadInfo> ExternalDownloads { get; set; }
 	public Dictionary<string, FirebaseReleaseNativeMetadata> FromNativeMetadata { get; set; }
 	public Dictionary<string, FirebaseReleaseNativeMetadata> TargetNativeMetadata { get; set; }
+	public Dictionary<string, FirebaseReleaseNativeMetadata> FromMacOSNativeMetadata { get; set; }
+	public Dictionary<string, FirebaseReleaseNativeMetadata> TargetMacOSNativeMetadata { get; set; }
 }
 
 class FirebaseReleaseDownloadInfo
@@ -261,6 +263,10 @@ FirebaseReleaseContext CreateFirebaseReleaseContext ()
 	var fromNativeMetadata = string.Equals (fromVersion, FIREBASE_RELEASE_VERSION, StringComparison.Ordinal)
 		? targetNativeMetadata
 		: ResolveFirebaseReleaseNativeMetadata (fromVersion);
+	var targetMacOSNativeMetadata = ResolveFirebaseReleaseNativeMetadata (FIREBASE_RELEASE_VERSION, "osx");
+	var fromMacOSNativeMetadata = string.Equals (fromVersion, FIREBASE_RELEASE_VERSION, StringComparison.Ordinal)
+		? targetMacOSNativeMetadata
+		: ResolveFirebaseReleaseNativeMetadata (fromVersion, "osx");
 
 	return new FirebaseReleaseContext {
 		TargetVersion = FIREBASE_RELEASE_VERSION,
@@ -269,7 +275,9 @@ FirebaseReleaseContext CreateFirebaseReleaseContext ()
 		UploadSymbolsSha256 = ResolveFirebaseUploadSymbolsSha256 (tagCommit),
 		ExternalDownloads = externalDownloads,
 		FromNativeMetadata = fromNativeMetadata,
-		TargetNativeMetadata = targetNativeMetadata
+		TargetNativeMetadata = targetNativeMetadata,
+		FromMacOSNativeMetadata = fromMacOSNativeMetadata,
+		TargetMacOSNativeMetadata = targetMacOSNativeMetadata
 	};
 }
 
@@ -388,10 +396,22 @@ string UpdateFirebaseReleaseComponentsCake (string text, string targetVersion)
 	return text;
 }
 
+// A fourth version component is a binding revision of the same native SDK. Tags and pods exist only
+// for the first three, so the revision stays for as long as those are unchanged.
+string KeepFirebaseReleaseBindingRevision (string existingVersion, string targetVersion)
+{
+	var parts = existingVersion.Trim ().Split ('.');
+	return parts.Length == 4 && string.Join (".", parts.Take (3)) == targetVersion ? existingVersion.Trim () : targetVersion;
+}
+
+string ReplaceFirebaseReleaseVersion (string text, string pattern, string targetVersion)
+	=> Regex.Replace (text, pattern, match =>
+		match.Groups [1].Value + KeepFirebaseReleaseBindingRevision (match.Groups [2].Value, targetVersion) + match.Groups [3].Value);
+
 string ReplaceFirebaseReleaseArtifactVersion (string text, string variableName, string targetVersion)
 {
 	var pattern = "(" + Regex.Escape (variableName) + "\\s*=\\s*new Artifact\\s*\\(\\s*\"[^\"]+\"\\s*,\\s*\")([^\"]+)(\")";
-	return Regex.Replace (text, pattern, "${1}" + targetVersion + "${3}");
+	return ReplaceFirebaseReleaseVersion (text, pattern, targetVersion);
 }
 
 string ReplaceFirebaseReleasePodSpecVersion (string text, string podSpecName, string targetVersion)
@@ -424,14 +444,21 @@ string UpdateFirebaseReleaseProjectFile (string text, Artifact artifact, Firebas
 	if (artifact.Id == "Firebase.Analytics")
 		text = ReplaceFirebaseReleasePackageReferenceVersion (text, "AdamE.Google.iOS.GoogleAppMeasurement", context.TargetVersion);
 
-	text = UpdateFirebaseReleaseNativeReferences (text, context.FromNativeMetadata, context.TargetNativeMetadata);
+	// A project that does not build for macOS has no macOS linker metadata to keep in step.
+	var targetsMacOS = Regex.IsMatch (text, "<TargetFrameworks?>[^<]*-macos");
+	text = UpdateFirebaseReleaseNativeReferences (
+		text,
+		context.FromNativeMetadata,
+		context.TargetNativeMetadata,
+		targetsMacOS ? context.FromMacOSNativeMetadata : null,
+		targetsMacOS ? context.TargetMacOSNativeMetadata : null);
 	return text;
 }
 
 string ReplaceFirebaseReleaseXmlElement (string text, string elementName, string targetVersion)
 {
 	var pattern = "(<" + Regex.Escape (elementName) + ">)([^<]+)(</" + Regex.Escape (elementName) + ">)";
-	return Regex.Replace (text, pattern, "${1}" + targetVersion + "${3}");
+	return ReplaceFirebaseReleaseVersion (text, pattern, targetVersion);
 }
 
 string ReplaceFirebaseReleasePackageVersion (string text, string targetVersion)
@@ -441,20 +468,25 @@ string ReplaceFirebaseReleasePackageVersion (string text, string targetVersion)
 		"(<PackageVersion>)([^<]+)(</PackageVersion>)",
 		match => match.Groups [2].Value.Contains ("-")
 			? match.Value
-			: match.Groups [1].Value + targetVersion + match.Groups [3].Value);
+			: match.Groups [1].Value + KeepFirebaseReleaseBindingRevision (match.Groups [2].Value, targetVersion) + match.Groups [3].Value);
 }
 
 string ReplaceFirebaseReleasePackageReferenceVersion (string text, string packageId, string targetVersion)
 {
 	var pattern = "(<PackageReference\\s+Include=\"" + Regex.Escape (packageId) + "\"\\s+Version=\")([^\"]+)(\")";
-	var dependencyVersion = packageId == "AdamE.Google.iOS.GoogleAppMeasurement" ? $"[{targetVersion}]" : targetVersion;
-	return Regex.Replace (text, pattern, "${1}" + dependencyVersion + "${3}");
+	return Regex.Replace (text, pattern, match => {
+		var version = KeepFirebaseReleaseBindingRevision (match.Groups [2].Value.Trim ('[', ']'), targetVersion);
+		var dependencyVersion = packageId == "AdamE.Google.iOS.GoogleAppMeasurement" ? $"[{version}]" : version;
+		return match.Groups [1].Value + dependencyVersion + match.Groups [3].Value;
+	});
 }
 
 string UpdateFirebaseReleaseNativeReferences (
 	string text,
 	Dictionary<string, FirebaseReleaseNativeMetadata> fromMetadata,
-	Dictionary<string, FirebaseReleaseNativeMetadata> targetMetadata)
+	Dictionary<string, FirebaseReleaseNativeMetadata> targetMetadata,
+	Dictionary<string, FirebaseReleaseNativeMetadata> fromMacOSMetadata = null,
+	Dictionary<string, FirebaseReleaseNativeMetadata> targetMacOSMetadata = null)
 {
 	var pattern = "(<_?NativeReference\\b[^>]*Include=\"([^\"]+\\.xcframework)\"[^>]*>)([\\s\\S]*?)(</_?NativeReference>)";
 	return Regex.Replace (text, pattern, match => {
@@ -476,8 +508,69 @@ string UpdateFirebaseReleaseNativeReferences (
 		block = UpdateFirebaseReleaseNativeReferenceElement (block, "Frameworks", from.Frameworks, target.Frameworks);
 		block = UpdateFirebaseReleaseNativeReferenceElement (block, "WeakFrameworks", from.WeakFrameworks, target.WeakFrameworks);
 		block = UpdateFirebaseReleaseNativeReferenceElement (block, "LinkerFlags", from.LinkerFlags, target.LinkerFlags);
+
+		// The reference is not built into the macOS package at all. Only the whole exclusion counts:
+		// a longer condition that contains it can still hold on macOS.
+		if (fromMacOSMetadata == null || targetMacOSMetadata == null || Regex.IsMatch (match.Groups [1].Value, "\\sCondition=\"\\$\\(\\[MSBuild\\]::GetTargetPlatformIdentifier\\('\\$\\(TargetFramework\\)'\\)\\)\\s*!=\\s*'macos'\""))
+			return block;
+
+		var fromMacOS = fromMacOSMetadata.ContainsKey (frameworkName)
+			? fromMacOSMetadata [frameworkName]
+			: new FirebaseReleaseNativeMetadata { FrameworkName = frameworkName };
+		var targetMacOS = targetMacOSMetadata.ContainsKey (frameworkName)
+			? targetMacOSMetadata [frameworkName]
+			: new FirebaseReleaseNativeMetadata { FrameworkName = frameworkName };
+
+		block = UpdateFirebaseReleaseMacOSNativeReferenceElement (block, match.Value, frameworkName, "Frameworks", fromMacOS.Frameworks, targetMacOS.Frameworks);
+		block = UpdateFirebaseReleaseMacOSNativeReferenceElement (block, match.Value, frameworkName, "WeakFrameworks", fromMacOS.WeakFrameworks, targetMacOS.WeakFrameworks);
+		block = UpdateFirebaseReleaseMacOSNativeReferenceElement (block, match.Value, frameworkName, "LinkerFlags", fromMacOS.LinkerFlags, targetMacOS.LinkerFlags);
 		return block;
 	});
+}
+
+// A macOS build takes an element conditioned on the macOS platform over the shared one. Where a
+// reference has such an element, it follows the podspec's macOS metadata. Where it has none, macOS
+// links what the shared element says, and that has to cover what the podspec asks for on macOS.
+// originalBlock is the reference before this run changed its shared elements.
+string UpdateFirebaseReleaseMacOSNativeReferenceElement (string block, string originalBlock, string frameworkName, string elementName, List<string> fromTokens, List<string> targetTokens)
+{
+	var name = Regex.Escape (elementName);
+	// Only the one condition the projects use is understood, written out in full: a longer condition
+	// that merely ends the same way would apply to fewer builds than the metadata is needed in.
+	var macOSOpenTag = "^<" + name + "\\s+Condition=\"\\$\\(\\[MSBuild\\]::GetTargetPlatformIdentifier\\('\\$\\(TargetFramework\\)'\\)\\)\\s*==\\s*'macos'\"\\s*>$";
+	var conditioned = Regex.Matches (block, "(<" + name + "\\s[^>]*>)([^<]*)(</" + name + ">)");
+	if (Regex.IsMatch (block, "<" + name + "\\b[^>]*/>") || conditioned.Count > 1 || (conditioned.Count == 1 && !Regex.IsMatch (conditioned [0].Groups [1].Value, macOSOpenTag)))
+		throw new Exception ($"{frameworkName} has a <{elementName}> the release tooling does not understand: a condition other than the macOS one, or an element with no closing tag. Update its native metadata by hand.");
+
+	if (conditioned.Count == 1) {
+		// MSBuild takes the last value, so the macOS element only wins when it comes second.
+		var shared = Regex.Match (block, "<" + name + ">");
+		if (shared.Success && shared.Index > conditioned [0].Index)
+			throw new Exception ($"{frameworkName} has its macOS <{elementName}> before the shared one, so macOS builds ignore it. Move the macOS element below the shared one.");
+
+		var existingTokens = SplitFirebaseReleaseNativeMetadataTokens (conditioned [0].Groups [2].Value);
+		// An empty macOS element still replaces the shared one, so it stays.
+		var updatedValue = string.Join (" ", MergeFirebaseReleaseNativeMetadataTokens (existingTokens, fromTokens, targetTokens));
+		return block.Substring (0, conditioned [0].Groups [2].Index) + updatedValue + block.Substring (conditioned [0].Groups [2].Index + conditioned [0].Groups [2].Length);
+	}
+
+	var sharedTokens = ReadFirebaseReleaseNativeReferenceTokens (block, elementName);
+	var originalSharedTokens = ReadFirebaseReleaseNativeReferenceTokens (originalBlock, elementName);
+	var missing = targetTokens.Where (token => !sharedTokens.Contains (token)).ToList ();
+	var removed = fromTokens.Where (token => !targetTokens.Contains (token) && sharedTokens.Contains (token)).ToList ();
+	// What this run adds for iOS would reach macOS as well.
+	var added = sharedTokens.Where (token => !originalSharedTokens.Contains (token) && !targetTokens.Contains (token)).ToList ();
+	if (missing.Count == 0 && removed.Count == 0 && added.Count == 0)
+		return block;
+
+	var details = new List<string> ();
+	if (missing.Count > 0)
+		details.Add ("macOS needs " + string.Join (" ", missing));
+	if (removed.Count > 0)
+		details.Add ("macOS no longer uses " + string.Join (" ", removed));
+	if (added.Count > 0)
+		details.Add ("iOS gains " + string.Join (" ", added) + ", which macOS does not use");
+	throw new Exception ($"{frameworkName} <{elementName}> differs on macOS ({string.Join ("; ", details)}), and the reference has no macOS element. Add a <{elementName}> with the macOS condition to its NativeReference, then run this again.");
 }
 
 string GetFirebaseReleaseFrameworkNameFromInclude (string include)
@@ -538,6 +631,11 @@ string SetFirebaseReleaseNativeReferenceElementValue (string block, string eleme
 	if (string.IsNullOrWhiteSpace (value))
 		return block;
 
+	// A conditioned element of the same name overrides the shared one only from below it.
+	var overrideMatch = Regex.Match (block, "(\\r?\\n)([ \\t]*)<" + Regex.Escape (elementName) + "\\s");
+	if (overrideMatch.Success)
+		return block.Insert (overrideMatch.Index, overrideMatch.Groups [1].Value + overrideMatch.Groups [2].Value + "<" + elementName + ">" + value + "</" + elementName + ">");
+
 	var closeMatch = Regex.Match (block, "(\\r?\\n)(\\s*)(</_?NativeReference>)");
 	if (!closeMatch.Success)
 		return block;
@@ -566,7 +664,7 @@ string UpdateFirebaseReleaseTargetsFile (string text, string targetVersion, stri
 string UpdateFirebaseReleaseBindingSurfaceCoverage (string text, string targetVersion)
 {
 	if (text.Contains ("DefaultFirebasePackageVersion"))
-		return Regex.Replace (text, "(DefaultFirebasePackageVersion\\s*=\\s*\")([^\"]+)(\")", "${1}" + targetVersion + "${3}");
+		return ReplaceFirebaseReleaseVersion (text, "(DefaultFirebasePackageVersion\\s*=\\s*\")([^\"]+)(\")", targetVersion);
 
 	var newLine = text.Contains ("\r\n") ? "\r\n" : "\n";
 	var namespaceLine = "namespace FirebaseBindingAudit;" + newLine;
@@ -594,10 +692,10 @@ string UpdateFirebaseReleaseBindingSurfaceCoverageTests (string text)
 
 string UpdateFirebaseReleaseBindingSurfaceCoverageManifest (string text, string targetVersion)
 {
-	return Regex.Replace (
+	return ReplaceFirebaseReleaseVersion (
 		text,
 		"(\"id\"\\s*:\\s*\"AdamE\\.Firebase\\.iOS\\.[^\"]+\"\\s*,\\s*\\r?\\n\\s*\"version\"\\s*:\\s*\")([^\"]+)(\")",
-		"${1}" + targetVersion + "${3}");
+		targetVersion);
 }
 
 string UpdateFirebaseReleaseE2EProject (string text, string targetVersion)
@@ -621,7 +719,8 @@ string UpdateFirebaseReleaseE2EProject (string text, string targetVersion)
 	return text;
 }
 
-Dictionary<string, FirebaseReleaseNativeMetadata> ResolveFirebaseReleaseNativeMetadata (string firebaseVersion)
+// platform is the podspec's own name for it: "ios", or "osx" for macOS.
+Dictionary<string, FirebaseReleaseNativeMetadata> ResolveFirebaseReleaseNativeMetadata (string firebaseVersion, string platform = "ios")
 {
 	var podFrameworkNames = GetFirebaseReleaseKnownPodFrameworkNames ();
 	var metadataByFrameworkName = new Dictionary<string, FirebaseReleaseNativeMetadata> (StringComparer.Ordinal);
@@ -631,7 +730,7 @@ Dictionary<string, FirebaseReleaseNativeMetadata> ResolveFirebaseReleaseNativeMe
 			continue;
 
 		foreach (var podSpec in artifact.PodSpecs) {
-			var metadata = ResolveFirebaseReleasePodSpecNativeMetadata (podSpec, firebaseVersion, podFrameworkNames);
+			var metadata = ResolveFirebaseReleasePodSpecNativeMetadata (podSpec, firebaseVersion, podFrameworkNames, platform);
 			metadataByFrameworkName [metadata.FrameworkName] = metadata;
 
 			if (!FIREBASE_RELEASE_NATIVE_FRAMEWORK_ALIASES.ContainsKey (metadata.FrameworkName))
@@ -668,26 +767,31 @@ HashSet<string> GetFirebaseReleaseKnownPodFrameworkNames ()
 	return result;
 }
 
-FirebaseReleaseNativeMetadata ResolveFirebaseReleasePodSpecNativeMetadata (PodSpec podSpec, string firebaseVersion, HashSet<string> podFrameworkNames)
+FirebaseReleaseNativeMetadata ResolveFirebaseReleasePodSpecNativeMetadata (PodSpec podSpec, string firebaseVersion, HashSet<string> podFrameworkNames, string platform = "ios")
 {
 	var podVersion = GetFirebaseReleasePodSpecVersion (podSpec, firebaseVersion);
 	var specJson = RunPodSpecCatExact (podSpec.Name, podVersion);
-	using (var document = JsonDocument.Parse (specJson)) {
-		var metadata = new FirebaseReleaseNativeMetadata { FrameworkName = podSpec.FrameworkName };
-		AddFirebaseReleaseNativeMetadataFromElement (metadata, document.RootElement);
-		AddFirebaseReleaseNativeMetadataFromPlatformElement (metadata, document.RootElement);
+	return ReadFirebaseReleasePodSpecNativeMetadata (specJson, podSpec.FrameworkName, podSpec.SubSpecs, podFrameworkNames, platform);
+}
 
-		if (podSpec.SubSpecs != null && document.RootElement.TryGetProperty ("subspecs", out var subSpecs) && subSpecs.ValueKind == JsonValueKind.Array) {
+FirebaseReleaseNativeMetadata ReadFirebaseReleasePodSpecNativeMetadata (string specJson, string frameworkName, IEnumerable<string> selectedSubSpecs, HashSet<string> podFrameworkNames, string platform)
+{
+	using (var document = JsonDocument.Parse (specJson)) {
+		var metadata = new FirebaseReleaseNativeMetadata { FrameworkName = frameworkName };
+		AddFirebaseReleaseNativeMetadataFromElement (metadata, document.RootElement);
+		AddFirebaseReleaseNativeMetadataFromPlatformElement (metadata, document.RootElement, platform);
+
+		if (selectedSubSpecs != null && document.RootElement.TryGetProperty ("subspecs", out var subSpecs) && subSpecs.ValueKind == JsonValueKind.Array) {
 			foreach (var subSpec in subSpecs.EnumerateArray ()) {
 				if (!subSpec.TryGetProperty ("name", out var subSpecNameElement))
 					continue;
 
 				var subSpecName = subSpecNameElement.GetString ();
-				if (!podSpec.SubSpecs.Contains (subSpecName))
+				if (!selectedSubSpecs.Contains (subSpecName))
 					continue;
 
 				AddFirebaseReleaseNativeMetadataFromElement (metadata, subSpec);
-				AddFirebaseReleaseNativeMetadataFromPlatformElement (metadata, subSpec);
+				AddFirebaseReleaseNativeMetadataFromPlatformElement (metadata, subSpec, platform);
 			}
 		}
 
@@ -711,10 +815,10 @@ string GetFirebaseReleasePodSpecVersion (PodSpec podSpec, string firebaseVersion
 		? ResolveFirebaseNativeReleaseVersion (podSpec.Name, firebaseVersion)
 		: podSpec.Version;
 
-void AddFirebaseReleaseNativeMetadataFromPlatformElement (FirebaseReleaseNativeMetadata metadata, JsonElement element)
+void AddFirebaseReleaseNativeMetadataFromPlatformElement (FirebaseReleaseNativeMetadata metadata, JsonElement element, string platform)
 {
-	if (element.TryGetProperty ("ios", out var iosElement) && iosElement.ValueKind == JsonValueKind.Object)
-		AddFirebaseReleaseNativeMetadataFromElement (metadata, iosElement);
+	if (element.TryGetProperty (platform, out var platformElement) && platformElement.ValueKind == JsonValueKind.Object)
+		AddFirebaseReleaseNativeMetadataFromElement (metadata, platformElement);
 }
 
 void AddFirebaseReleaseNativeMetadataFromElement (FirebaseReleaseNativeMetadata metadata, JsonElement element)
@@ -909,7 +1013,18 @@ string RunPodSpecCat (string podName, string version)
 	return RunFirebaseReleaseProcess ("pod", args, ".");
 }
 
+// Each podspec is read once per platform, so keep the text.
+var FIREBASE_RELEASE_PODSPEC_TEXT = new Dictionary<string, string> (StringComparer.Ordinal);
+
 string RunPodSpecCatExact (string podName, string version)
+{
+	var key = podName + "@" + version;
+	if (!FIREBASE_RELEASE_PODSPEC_TEXT.ContainsKey (key))
+		FIREBASE_RELEASE_PODSPEC_TEXT [key] = RunPodSpecCatExactUncached (podName, version);
+	return FIREBASE_RELEASE_PODSPEC_TEXT [key];
+}
+
+string RunPodSpecCatExactUncached (string podName, string version)
 {
 	var args = new ProcessArgumentBuilder ();
 	args.Append ("spec");
