@@ -1408,7 +1408,10 @@
         }
       ],
       "version": "13.1.1.0",
-      "dependencies": []
+      "dependencies": [
+        "AdamE.Google.iOS.GoogleUtilities",
+        "AdamE.Google.iOS.Nanopb"
+      ]
     },
     {
       "id": "Google.PromisesObjC",

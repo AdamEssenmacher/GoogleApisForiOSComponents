@@ -39,6 +39,10 @@
     <ObjcBindingApiDefinition Include="ApiDefinition.cs" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../GoogleUtilities/GoogleUtilities.csproj" PrivateAssets="None" />
+    <ProjectReference Include="../Nanopb/Nanopb.csproj" PrivateAssets="None" />
+  </ItemGroup>
+  <ItemGroup>
     <None Include="../../../source/Firebase/native/UPSTREAM-NOTICES.txt" Pack="True" PackagePath="UPSTREAM-NOTICES.txt" />
   </ItemGroup>
   <ItemGroup>
