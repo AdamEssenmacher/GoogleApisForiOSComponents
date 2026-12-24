@@ -509,8 +509,9 @@ string UpdateFirebaseReleaseNativeReferences (
 		block = UpdateFirebaseReleaseNativeReferenceElement (block, "WeakFrameworks", from.WeakFrameworks, target.WeakFrameworks);
 		block = UpdateFirebaseReleaseNativeReferenceElement (block, "LinkerFlags", from.LinkerFlags, target.LinkerFlags);
 
-		// The reference is not built into the macOS package at all.
-		if (fromMacOSMetadata == null || targetMacOSMetadata == null || Regex.IsMatch (match.Groups [1].Value, "!=\\s*'macos'"))
+		// The reference is not built into the macOS package at all. Only the whole exclusion counts:
+		// a longer condition that contains it can still hold on macOS.
+		if (fromMacOSMetadata == null || targetMacOSMetadata == null || Regex.IsMatch (match.Groups [1].Value, "\\sCondition=\"\\$\\(\\[MSBuild\\]::GetTargetPlatformIdentifier\\('\\$\\(TargetFramework\\)'\\)\\)\\s*!=\\s*'macos'\""))
 			return block;
 
 		var fromMacOS = fromMacOSMetadata.ContainsKey (frameworkName)

@@ -308,6 +308,11 @@ public class ReleaseMetadataUpdateTests
             " Condition=\"$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'macos'\"");
         Assert.Equal(iosOnly, UpdateFrameworks(iosOnly, ios, ios, ["Security"], ["Security", "AppKit"]));
 
+        // A longer condition that contains the exclusion can still hold on macOS, so it is checked.
+        var sometimes = Reference("    <Frameworks>Security UIKit</Frameworks>\n",
+            " Condition=\"$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'macos' Or '$(Configuration)' == 'Release'\"");
+        Assert.Contains("macOS needs AppKit", Assert.Throws<Exception>(() => UpdateFrameworks(sometimes, ios, ios, ["Security"], ["Security", "AppKit"])).Message);
+
         // A condition the tooling cannot place is never guessed at.
         foreach (var element in new[]
                  {
