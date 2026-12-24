@@ -42,10 +42,16 @@ internal static class XcframeworkSliceAudit
     {
         var xcframeworkPath = Path.Combine(xcframeworksDirectory, target.Xcframework + ".xcframework");
         var infoPlistPath = Path.Combine(xcframeworkPath, "Info.plist");
-        if (!File.Exists(infoPlistPath))
+        if (!Directory.Exists(xcframeworkPath))
         {
             // The main comparison already reports a framework that is not there.
             return [];
+        }
+
+        if (!File.Exists(infoPlistPath))
+        {
+            // The main comparison can still find a framework by searching the folder, so say it here.
+            return [Failure(target.Xcframework, $"{target.Xcframework}.xcframework has no Info.plist, so its slices could not be checked.")];
         }
 
         var projectDirectory = target.BaselineDirectoryPath(repoRoot);

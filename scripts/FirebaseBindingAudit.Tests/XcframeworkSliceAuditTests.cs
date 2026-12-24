@@ -130,6 +130,14 @@ public sealed class XcframeworkSliceAuditTests
                 "<Project><PropertyGroup><TargetFrameworks>net10.0-ios</TargetFrameworks></PropertyGroup></Project>");
             Assert.Empty(XcframeworkSliceAudit.Check(target, configuration, repoRoot, frameworks));
 
+            // A framework folder without its manifest is a failure; a framework that is not there at all
+            // is left to the main comparison.
+            File.Delete(Path.Combine(frameworks, "FirebaseAuth.xcframework", "Info.plist"));
+            Assert.Contains("has no Info.plist", Assert.Single(XcframeworkSliceAudit.Check(target, configuration, repoRoot, frameworks)).Message);
+            Directory.Delete(Path.Combine(frameworks, "FirebaseAuth.xcframework"), recursive: true);
+            Assert.Empty(XcframeworkSliceAudit.Check(target, configuration, repoRoot, frameworks));
+            WriteXcframework(frameworks, "FirebaseAuth", new() { ["ios-arm64"] = ("ios", null, ["signOut"]) });
+
             // A project the check cannot read fails this target instead of stopping the audit.
             File.WriteAllText(
                 Path.Combine(sourceDirectory, "Auth.csproj"),
