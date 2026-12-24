@@ -1,4 +1,4 @@
-"""Producer archive preflight; consumer extraction remains stock XBD."""
+"""Producer archive preflight, run before anything is extracted for staging."""
 import posixpath
 import stat
 import zipfile

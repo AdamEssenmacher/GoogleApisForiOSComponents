@@ -1,4 +1,4 @@
-name: Firebase 13 XBD experiment
+name: Firebase 13 packed delivery
 
 on:
   pull_request:
@@ -34,14 +34,14 @@ on:
       - 'scripts/firebase-binding-audit*.json'
       - 'tests/crashlytics/**'
       - 'tools/e2e/select-simulator.sh'
-      - '.github/workflows/firebase13-xbd.yml'
+      - '.github/workflows/firebase13.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: firebase13-xbd-${{ github.ref }}
+  group: firebase13-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -51,6 +51,8 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
         with:
+          # The repository tools target net10.0, so keep that runtime beside the pinned SDK.
+          dotnet-version: 10.0.x
           global-json-file: global.json
       - run: python3 -m unittest discover -s tests/firebase13 -v
       - run: python3 tools/firebase13/native.py native-assets-validate
@@ -60,7 +62,7 @@ jobs:
         env:
           MSBuildEnableWorkloadResolver: false
         run: dotnet test scripts/FirebaseBindingAudit.Tests
-      - name: Crashlytics upload integrity and stock XBD ZIP cache tests
+      - name: Crashlytics upload integrity tests
         run: python3 -m unittest discover -s tests/crashlytics -v
 
   native:
@@ -71,15 +73,17 @@ jobs:
       (github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name == github.repository)
     needs: schema
-    runs-on: [self-hosted, macOS, ARM64, xcode-27.1]
+    runs-on: [self-hosted, macOS, ARM64, xcode-27.3]
     timeout-minutes: 180
     env:
       E2E_SIMULATOR_NAME: GoogleApisCI-iPhone
     steps:
       - uses: actions/checkout@v5
-      - run: tools/ci/select-xcode.sh '27.1'
+      - run: tools/ci/select-xcode.sh '27.3'
       - uses: actions/setup-dotnet@v5
         with:
+          # The repository tools target net10.0, so keep that runtime beside the pinned SDK.
+          dotnet-version: 10.0.x
           global-json-file: global.json
       - name: Install a failing pod sentinel
         run: |
@@ -91,26 +95,27 @@ jobs:
           EOF
           chmod +x "$RUNNER_TEMP/firebase13-tools/pod"
           echo "$RUNNER_TEMP/firebase13-tools" >> "$GITHUB_PATH"
-      - name: Acquire, validate and pack exact Firebase closure
-        run: python3 tools/firebase13/native.py nuget
+      - name: Verify the official archive, then stage, pack and inspect the Firebase closure
+        # The archive is kept outside the checkout so runs reuse it; its digest is checked every time.
+        run: python3 tools/firebase13/native.py nuget --cache "$HOME/Library/Caches/firebase13-archive"
       - name: Audit all Firebase Objective-C bindings
         run: |
           dotnet tool install Sharpie.Bind.Tool --version 26.3.0.11 --tool-path "$RUNNER_TEMP/firebase13-sharpie"
-          python3 tools/firebase13/audit.py --cache "$HOME/Library/Caches/XamarinBuildDownload" --sharpie-path "$RUNNER_TEMP/firebase13-sharpie/sharpie"
+          python3 tools/firebase13/audit.py --sharpie-path "$RUNNER_TEMP/firebase13-sharpie/sharpie"
       - name: Verify actual native binding registrations
-        run: python3 tools/firebase13/check_symbols.py --cache "$HOME/Library/Caches/XamarinBuildDownload"
-      - name: Core cold-cache and offline matrix
+        run: python3 tools/firebase13/check_symbols.py
+      - name: Core offline consumer matrix
         run: python3 tools/firebase13/consumers.py --scope core
-      - name: Combined Analytics Auth Firestore cold-cache and offline matrix
+      - name: Combined Analytics Auth Firestore offline consumer matrix
         run: python3 tools/firebase13/consumers.py --scope combined
       - name: Analytics without advertising-ID support
         run: python3 tools/firebase13/consumers.py --scope combined --without-ad-id --quick
-      - name: All Firebase products cold-cache and offline matrix
+      - name: All Firebase products offline consumer matrix
         run: python3 tools/firebase13/consumers.py --scope all
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: firebase13-xbd-experimental-validation
+          name: firebase13-experimental-validation
           path: |
             output/firebase13/*.nupkg
             output/firebase13-results/*

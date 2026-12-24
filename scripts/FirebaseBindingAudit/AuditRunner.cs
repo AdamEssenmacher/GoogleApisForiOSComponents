@@ -1336,7 +1336,7 @@ internal sealed class AuditRunner
         }
         var umbrellaHeaders = Directory.EnumerateFiles(xcframeworkPath, "*-umbrella.h", SearchOption.AllDirectories).ToList();
         // Official Firebase ZIPs use FrameworkName.h instead of CocoaPods' -umbrella.h.
-        // Modify only the materialized audit copy, never the shared XBD cache.
+        // Modify only the materialized audit copy, never the staged frameworks.
         if (prebuiltLayout && umbrellaHeaders.Count == 0)
         {
             foreach (var headersDirectory in Directory.EnumerateDirectories(xcframeworkPath, "Headers", SearchOption.AllDirectories))

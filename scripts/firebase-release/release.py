@@ -256,14 +256,22 @@ def snapshot_at(metadata, input_root, tracked):
         require(version(xml.findtext('.//PackageVersion')) == version(package['version']),
                 f"Project/Cake versions differ: {package['id']}")
         files = {p for p in tracked if p.startswith(project.parent.relative_to(input_root).as_posix() + '/')}
-        for element in xml.iter():
-            if element.get('Pack', '').lower() == 'true' or element.tag in ('Compile', 'Import'):
-                include = element.get('Include') or element.get('Project')
-                if include and '$(' not in include and '*' not in include:
-                    path = (project.parent / include.replace('\\', '/')).resolve()
-                    require(path.is_relative_to(input_root), f'Input outside repository: {include}')
-                    if path.is_file():
-                        files.add(path.relative_to(input_root).as_posix())
+
+        def add_inputs(document, base, imported):
+            for element in document.iter():
+                if element.get('Pack', '').lower() == 'true' or element.tag in ('Compile', 'Import'):
+                    include = element.get('Include') or element.get('Project')
+                    if include and imported:
+                        include = include.replace('$(MSBuildThisFileDirectory)', '')
+                    if include and '$(' not in include and '*' not in include:
+                        path = (base / include.replace('\\', '/')).resolve()
+                        require(path.is_relative_to(input_root), f'Input outside repository: {include}')
+                        if path.is_file():
+                            files.add(path.relative_to(input_root).as_posix())
+                            # An imported file can declare packed files of its own; they are inputs too.
+                            if element.tag == 'Import' and not imported:
+                                add_inputs(ET.parse(path), path.parent, True)
+        add_inputs(xml, project.parent, False)
         references = {}
         for element in xml.findall('.//ProjectReference'):
             path = (project.parent / element.attrib['Include'].replace('\\', '/')).resolve()

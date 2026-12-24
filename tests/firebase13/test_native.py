@@ -1,13 +1,18 @@
 import copy
 import importlib.util
+import io
 import json
+import os
 from pathlib import Path
+import plistlib
+import shutil
 import stat
 import subprocess
 import xml.etree.ElementTree as ET
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -62,30 +67,115 @@ class NativeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Cake dependency graph'):native.validate_cake_graph(self.manifest,wrong)
 
     def test_package_dependency_ranges_cannot_be_open_ended(self):
-        p=self.manifest['packages'][0]
+        p=next(p for p in self.manifest['packages'] if p['dependencies'])
         versions={n['package']:n['version'].removesuffix('.0') for n in self.manifest['packages']}
-        assembly=ET.parse(ROOT/p['project']).findtext('PropertyGroup/AssemblyName')
+        for bounded in (True,False):
+            spec=ET.Element('package');meta=ET.SubElement(spec,'metadata')
+            ET.SubElement(meta,'id').text=p['package'];ET.SubElement(meta,'version').text=p['version']
+            deps=ET.SubElement(meta,'dependencies')
+            for platform in ('ios','maccatalyst'):
+                group=ET.SubElement(deps,'group',targetFramework='net10.0-'+platform)
+                for dep in p['dependencies']:
+                    ET.SubElement(group,'dependency',id=dep,version=('['+versions[dep]+']') if bounded else versions[dep])
+            if bounded:native.inspect_dependencies(spec,p,self.manifest)
+            else:
+                with self.assertRaisesRegex(ValueError,'exact bounded version'):native.inspect_dependencies(spec,p,self.manifest)
+
+    def fixture_archive(self,path,package):
+        """A small stand-in for the official archive: one framework with a slice no package ships."""
+        framework=next(a for a in package['assets'] if a['kind']=='XCFramework')
+        name=Path(framework['path']).stem
+        libraries=[{'LibraryIdentifier':i,'LibraryPath':name+'.framework','SupportedPlatform':'ios','SupportedArchitectures':['arm64']} for i in native.SLICES]
+        libraries.append({'LibraryIdentifier':'macos-arm64_x86_64','LibraryPath':name+'.framework','SupportedPlatform':'macos','SupportedArchitectures':['arm64']})
+        with zipfile.ZipFile(path,'w') as z:
+            def link(entry,target):
+                item=zipfile.ZipInfo(entry);item.external_attr=(stat.S_IFLNK|0o777)<<16;z.writestr(item,target)
+            root=framework['path']+'/'
+            z.writestr(root+'Info.plist',plistlib.dumps({'AvailableLibraries':libraries,'CFBundlePackageType':'XFWK'}))
+            z.writestr(root+'_CodeSignature/CodeResources','signature over every slice')
+            z.writestr(root+'macos-arm64_x86_64/'+name+'.framework/'+name,'macos binary')
+            for identifier in ('ios-arm64','ios-arm64_x86_64-simulator'):
+                z.writestr(root+identifier+'/'+name+'.framework/'+name,identifier+' binary')
+            versioned=root+'ios-arm64_x86_64-maccatalyst/'+name+'.framework/'
+            z.writestr(versioned+'Versions/A/'+name,'catalyst binary')
+            link(versioned+'Versions/Current','A');link(versioned+name,'Versions/Current/'+name);link(versioned+'Resources','Versions/Current/Resources')
+            for asset in package['assets']:
+                if asset['kind']=='Bundle':z.writestr(asset['path']+'/PrivacyInfo.xcprivacy','privacy '+asset['id'])
+        return native.Archive(path)
+
+    def fixture_package(self,path,package,archive,fault=None):
+        """Stage the fixture archive with the real producer and pack the result, optionally with one defect."""
+        work=path.parent/'stage'
+        shutil.rmtree(work,ignore_errors=True)
+        with mock.patch.object(native,'STAGE',work):native.stage([package],archive.zip.filename)
+        home=work/package['package']
+        framework=next(a for a in package['assets'] if a['kind']=='XCFramework')
+        name=Path(framework['path']).name;binary=Path(name).stem
+        assembly=ET.parse(ROOT/package['project']).findtext('PropertyGroup/AssemblyName')
+        staged=home/'frameworks/ios'/name
+        if fault=='binary':(staged/'ios-arm64'/(binary+'.framework')/binary).write_text('rebuilt binary')
+        if fault=='resource':next((home/'build').rglob('PrivacyInfo.xcprivacy')).write_text('substituted')
+        if fault=='link':
+            current=home/'frameworks/maccatalyst'/name/'ios-arm64_x86_64-maccatalyst'/(binary+'.framework')/'Versions/Current'
+            current.unlink();current.symlink_to('B')
+        if fault in ('slice','plist'):
+            info=plistlib.loads((staged/'Info.plist').read_bytes())
+            if fault=='slice':
+                (staged/'macos-arm64_x86_64'/(binary+'.framework')).mkdir(parents=True);(staged/'macos-arm64_x86_64'/(binary+'.framework')/binary).write_text('macos binary')
+                info['AvailableLibraries'].append({'LibraryIdentifier':'macos-arm64_x86_64','LibraryPath':binary+'.framework','SupportedPlatform':'macos','SupportedArchitectures':['arm64']})
+            else:info['AvailableLibraries'][0]['SupportedArchitectures']=['arm64','arm64e']
+            (staged/'Info.plist').write_bytes(plistlib.dumps(info))
+        spec=ET.Element('package');meta=ET.SubElement(spec,'metadata')
+        ET.SubElement(meta,'id').text=package['package'];ET.SubElement(meta,'version').text=package['version']
+        generated=generate(self.manifest)
+        with zipfile.ZipFile(path,'w') as z:
+            z.writestr('package.nuspec',ET.tostring(spec))
+            z.writestr('UPSTREAM-NOTICES.txt',(ROOT/'source/Firebase/native/UPSTREAM-NOTICES.txt').read_bytes())
+            z.writestr('build/'+package['package']+'.targets',generated[package['package']+'.targets'])
+            z.writestr('buildTransitive/'+package['package']+'.targets',generated[native.TRANSITIVE])
+            for file in sorted((home/'build').rglob('*')):
+                if file.is_file():z.write(file,'build/'+file.relative_to(home/'build').as_posix())
+            if fault=='loose':z.writestr('build/frameworks/ios/Extra.xcframework.zip','unowned')
+            if fault=='stray':z.writestr('runtimes/ios-arm64/native/libextra.dylib','unowned')
+            for platform in native.PLATFORMS:
+                z.writestr('lib/net10.0-'+platform+'26.0/'+assembly+'.dll','managed fixture')
+                payload=io.BytesIO()
+                with zipfile.ZipFile(payload,'w') as sidecar:
+                    sidecar.writestr('manifest','<BindingAssembly/>')
+                    if fault=='sidecar' and platform=='ios':sidecar.writestr('libextra.a','unowned')
+                    root=home/'frameworks'/platform
+                    for file in sorted(root.rglob('*')):
+                        if file.is_symlink():
+                            item=zipfile.ZipInfo(file.relative_to(root).as_posix());item.external_attr=(stat.S_IFLNK|0o777)<<16
+                            sidecar.writestr(item,os.readlink(file))
+                        elif file.is_file():sidecar.write(file,file.relative_to(root).as_posix())
+                z.writestr('lib/net10.0-'+platform+'26.0/'+assembly+'.resources.zip',payload.getvalue())
+
+    def test_staged_packages_pass_and_altered_ones_do_not(self):
+        package=next(p for p in self.manifest['packages'] if p['id']=='Google.Nanopb')
         with tempfile.TemporaryDirectory() as tmp:
-            for bounded in (True,False):
-                archive=Path(tmp)/'package.nupkg'
-                spec=ET.Element('package');meta=ET.SubElement(spec,'metadata')
-                ET.SubElement(meta,'id').text=p['package'];ET.SubElement(meta,'version').text=p['version']
-                deps=ET.SubElement(meta,'dependencies')
-                with zipfile.ZipFile(archive,'w') as z:
-                    for platform in ('ios','maccatalyst'):
-                        group=ET.SubElement(deps,'group',targetFramework='net10.0-'+platform)
-                        for dep in p['dependencies']:
-                            ET.SubElement(group,'dependency',id=dep,version=('['+versions[dep]+']') if bounded else versions[dep])
-                        ET.SubElement(group,'dependency',id='Xamarin.Build.Download',version='[0.11.6]')
-                        z.writestr('lib/net10.0-'+platform+'/'+assembly+'.dll',b'managed fixture')
-                    z.writestr('package.nuspec',ET.tostring(spec))
-                    z.writestr('UPSTREAM-NOTICES.txt',(ROOT/'source/Firebase/native/UPSTREAM-NOTICES.txt').read_bytes())
-                    for folder in ('build','buildTransitive'):
-                        for name in ('Firebase.Native.Common.targets',p['package']+'.targets'):
-                            z.writestr(folder+'/'+name,generate(self.manifest)[name])
-                if bounded:native.inspect_package(archive,p)
-                else:
-                    with self.assertRaisesRegex(ValueError,'exact bounded version'):native.inspect_package(archive,p)
+            archive=self.fixture_archive(Path(tmp).resolve()/'Firebase.zip',package)
+            for fault,message in ((None,None),('binary','Altered native file'),('link','Altered link'),('resource','Altered native file'),
+                                  ('slice','Unexpected slices in sidecar'),('plist','XCFramework metadata differs'),
+                                  ('loose','Native files differ from the manifest'),('sidecar','Unexpected entries in sidecar'),
+                                  ('stray','Unexpected package entry')):
+                with self.subTest(fault=fault):
+                    path=Path(tmp).resolve()/'package.nupkg';self.fixture_package(path,package,archive,fault)
+                    if fault is None:native.inspect_package(path,package,self.manifest,archive)
+                    else:
+                        with self.assertRaisesRegex(ValueError,message):native.inspect_package(path,package,self.manifest,archive)
+
+    def test_trimming_keeps_only_the_named_slices(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            framework=Path(tmp)/'F.xcframework'
+            for identifier in list(native.SLICES)+['macos-arm64_x86_64']:
+                (framework/identifier/'F.framework').mkdir(parents=True);(framework/identifier/'F.framework/F').write_text(identifier)
+            (framework/'_CodeSignature').mkdir();(framework/'_CodeSignature/CodeResources').write_text('signature')
+            (framework/'Info.plist').write_bytes(plistlib.dumps({'AvailableLibraries':[{'LibraryIdentifier':i,'LibraryPath':'F.framework'} for i in list(native.SLICES)+['macos-arm64_x86_64']]}))
+            native.trim_xcframework(framework,native.slices_for('ios'))
+            self.assertEqual({f.name for f in framework.iterdir()},{'Info.plist','ios-arm64','ios-arm64_x86_64-simulator'})
+            self.assertEqual([x['LibraryIdentifier'] for x in plistlib.loads((framework/'Info.plist').read_bytes())['AvailableLibraries']],['ios-arm64','ios-arm64_x86_64-simulator'])
+            with self.assertRaisesRegex(ValueError,'Slice missing'):native.trim_xcframework(framework,native.slices_for('maccatalyst'))
 
     def test_hostile_archive_paths_and_links(self):
         for fault in ('traversal','absolute','escaping-link','cycle','write-through','case-collision','file-parent'):
@@ -117,27 +207,34 @@ class NativeTests(unittest.TestCase):
             path=Path(tmp)/'bad.zip';path.write_bytes(b'not an archive')
             with self.assertRaisesRegex(ValueError,'SHA-256 mismatch'):native.archive_validate(self.manifest,path)
 
+    def consumer_fixture(self,work,package):
+        """Lay out a restored package's build folders and a project that imports both of them."""
+        targets=generate(self.manifest)
+        (work/'build').mkdir();(work/'buildTransitive').mkdir()
+        (work/'build'/(package['package']+'.targets')).write_text(targets[package['package']+'.targets'])
+        (work/'buildTransitive'/(package['package']+'.targets')).write_text(targets[native.TRANSITIVE])
+        for a in package['assets']:
+            if a['kind']=='Bundle':
+                bundle=work/'build'/native.bundle_folder(a);bundle.mkdir(parents=True)
+                (bundle/'Info.plist').write_text('metadata');(bundle/'PrivacyInfo.xcprivacy').write_text('privacy')
+        imports=''.join('<Import Project="'+str(work/folder/(package['package']+'.targets'))+'"/>' for folder in ('build','buildTransitive'))
+        target='_FirebaseNative_'+package['package'].replace('.','_')
+        project=work/'probe.proj'
+        project.write_text('<Project><PropertyGroup><TargetPlatformIdentifier>ios</TargetPlatformIdentifier><RuntimeIdentifier>iossimulator-arm64</RuntimeIdentifier><OutputType>Exe</OutputType></PropertyGroup>'+imports+'<Target Name="_BeforeCoreCompileInterfaceDefinitions"/><Target Name="Test" DependsOnTargets="_BeforeCoreCompileInterfaceDefinitions"><WriteLinesToFile File="'+str(work/'resources.txt')+'" Lines="@(BundleResource -&gt; &apos;%(LogicalName)&apos;)" Overwrite="true"/><WriteLinesToFile File="'+str(work/'frameworks.txt')+'" Lines="@(NativeReference -&gt; &apos;%(Identity)|%(Kind)|%(ForceLoad)&apos;)" Overwrite="true"/></Target></Project>')
+        def build(properties):
+            for name in ('resources.txt','frameworks.txt'):(work/name).unlink(missing_ok=True)
+            result=subprocess.run(['dotnet','msbuild',str(project),'-t:Test','-nologo']+properties,capture_output=True,text=True)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            return tuple((work/name).read_text().splitlines() if (work/name).exists() else [] for name in ('resources.txt','frameworks.txt'))
+        return build
+
     def test_msbuild_resource_metadata_survives_two_import_paths(self):
-        m=self.manifest
-        p=next(p for p in m['packages'] if p['id']=='Firebase.Core')
+        p=next(p for p in self.manifest['packages'] if p['id']=='Firebase.Core')
         with tempfile.TemporaryDirectory() as tmp:
-            work=Path(tmp);cache=work/'cache';source=cache/m['source']['id']
-            for a in p['assets']:
-                target=source/a['path'];target.mkdir(parents=True,exist_ok=True)
-                if a['kind']=='Bundle':
-                    (target/'Info.plist').write_text('metadata')
-                    (target/'PrivacyInfo.xcprivacy').write_text('privacy')
-            imports=''
-            for folder in ('build','buildTransitive'):
-                directory=work/folder;directory.mkdir()
-                targets=generate(m)
-                for name in ('Firebase.Native.Common.targets',p['package']+'.targets'):
-                    (directory/name).write_text(targets[name])
-                imports+='<Import Project="'+str(directory/(p['package']+'.targets'))+'"/>'
-            project=work/'probe.proj'
-            project.write_text('<Project><PropertyGroup><XamarinBuildDownloadDir>'+str(cache)+'/</XamarinBuildDownloadDir><TargetPlatformIdentifier>ios</TargetPlatformIdentifier><RuntimeIdentifier>iossimulator-arm64</RuntimeIdentifier><OutputType>Exe</OutputType></PropertyGroup>'+imports+'<Target Name="_XamarinBuildDownload"/><Target Name="Test" DependsOnTargets="_FirebaseNative_AdamE_Firebase_iOS_Core"><WriteLinesToFile File="'+str(work/'resources.txt')+'" Lines="@(BundleResource -&gt; &apos;%(LogicalName)&apos;)" Overwrite="true"/><WriteLinesToFile File="'+str(work/'downloads.txt')+'" Lines="@(XamarinBuildDownload)" Overwrite="true"/></Target></Project>')
+            build=self.consumer_fixture(Path(tmp).resolve(),p)
             for label, properties, active, variant in (
                 ('application', [], True, '-simulator'),
+                ('device', ['-p:RuntimeIdentifier=ios-arm64'], True, '-device'),
                 ('extension', ['-p:OutputType=Library','-p:IsAppExtension=True'], True, '-simulator'),
                 ('library', ['-p:OutputType=Library'], False, '-simulator'),
                 ('binding', ['-p:IsBindingProject=true'], False, '-simulator'),
@@ -145,15 +242,29 @@ class NativeTests(unittest.TestCase):
                 ('outer', ['-p:IsCrossTargetingBuild=true'], False, '-simulator'),
                 ('catalyst', ['-p:TargetPlatformIdentifier=maccatalyst','-p:RuntimeIdentifier=maccatalyst-arm64'], True, '-catalyst')):
                 with self.subTest(shape=label):
-                    for name in ('resources.txt','downloads.txt'):(work/name).unlink(missing_ok=True)
-                    result=subprocess.run(['dotnet','msbuild',str(project),'-t:Test','-nologo']+properties,capture_output=True,text=True)
-                    self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-                    resources=(work/'resources.txt').read_text().splitlines() if (work/'resources.txt').exists() else []
-                    expected={a['logical']+'/'+name for a in p['assets'] if a['kind']=='Bundle' and variant in a['id'] for name in ('Info.plist','PrivacyInfo.xcprivacy')} if active else set()
+                    resources,frameworks=build(properties)
+                    expected={a['logical']+'/'+name for a in p['assets'] if a['kind']=='Bundle' and a['id'].endswith(variant) for name in ('Info.plist','PrivacyInfo.xcprivacy')} if active else set()
+                    self.assertTrue(expected or not active)
                     self.assertEqual(set(resources),expected)
                     self.assertEqual(len(resources),len(expected))
-                    downloads=(work/'downloads.txt').read_text().splitlines() if (work/'downloads.txt').exists() else []
-                    self.assertEqual(downloads,[m['source']['id']] if active else [])
+                    self.assertEqual(frameworks,[])
+
+    def test_ad_id_frameworks_follow_the_consumer_switch(self):
+        p=next(p for p in self.manifest['packages'] if p['id']=='Google.AppMeasurement')
+        with tempfile.TemporaryDirectory() as tmp:
+            build=self.consumer_fixture(Path(tmp).resolve(),p)
+            catalyst=['-p:TargetPlatformIdentifier=maccatalyst','-p:RuntimeIdentifier=maccatalyst-arm64']
+            for label, properties, expected in (
+                ('ios', [], {'ios/GoogleAppMeasurementIdentitySupport.xcframework.zip','ios/GoogleAdsOnDeviceConversion.xcframework.zip'}),
+                ('ios without ad id', ['-p:FirebaseWithoutAdIdSupport=True'], set()),
+                ('catalyst', catalyst, {'maccatalyst/GoogleAppMeasurementIdentitySupport.xcframework.zip'}),
+                ('catalyst without ad id', catalyst+['-p:FirebaseWithoutAdIdSupport=True'], set()),
+                ('library', ['-p:OutputType=Library'], set())):
+                with self.subTest(shape=label):
+                    _,frameworks=build(properties)
+                    self.assertEqual({f.split('|')[0].split('frameworks/')[1] for f in frameworks},expected)
+                    self.assertEqual(len(frameworks),len(expected))
+                    self.assertTrue(all(f.split('|')[1:]==['Framework','True'] for f in frameworks),frameworks)
 
     def test_missing_declared_payload_is_rejected(self):
         m=copy.deepcopy(self.manifest)
@@ -166,17 +277,22 @@ class NativeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Missing payload'):
                 native.archive_validate(m,path)
 
-    def test_both_import_paths_use_identical_shared_acquisition(self):
+    def test_generated_delivery_downloads_nothing(self):
         targets=generate(self.manifest)
-        self.assertEqual(sum('XamarinBuildDownload Include=' in t for t in targets.values()),1)
+        self.assertFalse([name for name,text in targets.items() if 'XamarinBuildDownload' in text or 'http' in text])
+        self.assertIn('../build/$(MSBuildThisFile)',targets[native.TRANSITIVE])
         for p in self.manifest['packages']:
-            text=targets[p['package']+'.targets']
-            self.assertIn('DependsOnTargets="_XamarinBuildDownload"',text)
-            self.assertIn('maccatalyst',text)
-            self.assertIn('DesignTimeBuild',text)
-            self.assertIn('IsAppExtension',text)
+            props=targets[p['package']+'.props']
+            always=[a for a in p['assets'] if a['kind']=='XCFramework' and not a.get('condition')]
+            self.assertEqual(props.count('<NativeReference '),len(always))
+            needs_targets=any(a['kind']!='XCFramework' or a.get('condition') for a in p['assets'])
+            self.assertEqual(p['package']+'.targets' in targets,needs_targets)
+            if needs_targets:
+                text=targets[p['package']+'.targets']
+                for word in ('maccatalyst','DesignTimeBuild','IsAppExtension'):self.assertIn(word,text)
         gam=targets['AdamE.Google.iOS.GoogleAppMeasurement.targets']
         self.assertIn('FirebaseWithoutAdIdSupport',gam)
+        self.assertNotIn('FirebaseWithoutAdIdSupport',targets['AdamE.Google.iOS.GoogleAppMeasurement.props'])
 
 
 if __name__=='__main__':unittest.main()

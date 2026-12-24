@@ -1,0 +1,234 @@
+# Firebase 13.1.1 native delivery
+
+This is an unpublished Firebase-only delivery experiment. Firebase 13.1.1 is the
+first candidate; versions 13.1.0 and earlier do not contain the Firestore eMudhra
+certificate-trust-store security fix. The preserved earlier Firebase 13 migration
+is reference material, not the build provider for this experiment.
+
+## Scope and delivery
+
+The 16 existing Firebase products and their seven existing Google support packages
+carry Google's official prebuilt frameworks inside the NuGets. Package IDs,
+namespaces, managed type names, and .NET 10 iOS/Mac Catalyst targets remain stable.
+No AI Logic binding product is introduced. No Sign-In, Maps, Places, Tag Manager,
+Cast, UMP, or ML Kit product is migrated here.
+
+Firebase 13 was not published to CocoaPods, so the frameworks come from the
+`Firebase.zip` asset of the official GitHub release rather than from a pod build.
+The producer verifies that archive, copies each package's frameworks, resource
+bundles and tools out of it unchanged, and packs them. It never builds Firebase's
+native SDKs from source.
+
+Restore is the only step that needs the network. An application build downloads
+nothing: it links the frameworks from the restored packages and copies their
+resources. A restored consumer builds offline with `--no-restore`.
+
+`source/Firebase/native-assets.json` owns the source, package versions, dependency
+closure, native framework paths, linker metadata, actual binary versions, resource
+slices, and tool digests. `tools/firebase13/generate.py` produces the checked-in
+files in `source/Firebase/native/`; schema validation rejects stale generated files.
+Repository-owned NuGet dependencies use exact bounded versions for the verified
+archive closure. Schema validation checks Cake, project references and the ownership
+manifest together, including duplicate dependencies; package inspection checks the
+actual nuspec ranges for every target framework.
+RecaptchaInterop retains its AppCheckCore NuGet owner. Firestore native bridge
+registrations use the actual `__FIR…` names while retaining managed class names.
+
+## What a package contains
+
+| Location | Contents | Used by |
+| --- | --- | --- |
+| `lib/<tfm>/<Assembly>.resources.zip` | The package's static XCFrameworks, trimmed to that platform's slices | The Apple SDK, which links them for any app that references the assembly |
+| `build/bundles/<device, simulator or catalyst>/` | Privacy manifests and other resource bundles | `build/<PackageId>.targets`, which adds them as `BundleResource` items |
+| `build/frameworks/<platform>/*.xcframework.zip` | Frameworks behind a consumer switch | `build/<PackageId>.targets`, which references them only when the switch allows |
+| `build/tools/` | Crashlytics `upload-symbols`, and Google's `run` wrapper script for it | The Crashlytics upload targets, which run `upload-symbols` directly |
+| `buildTransitive/<PackageId>.targets` | An import of the `build/` copy | Projects that reference the package transitively |
+| `UPSTREAM-NOTICES.txt` | The archive's `NOTICES`, verbatim | |
+
+Each binding project imports its generated `<PackageId>.props`, which declares one
+`NativeReference` per framework and target platform. The iOS assembly's sidecar
+holds the device and simulator slices; the Mac Catalyst assembly's sidecar holds the
+Catalyst slice. A package shipped with one shared XCFramework would carry every
+slice once per target framework and roughly double in size.
+
+Static frameworks do not carry their resource bundles into an application, so the
+bundles ship separately and the package's targets add the ones that match the
+build: device, simulator or Mac Catalyst. Outer, design-time, library and
+binding-project builds skip those targets.
+
+Only packages with bundles, switchable frameworks or tools ship targets. The other
+packages need none: the sidecar is all the Apple SDK requires.
+
+Trimming a framework to one platform invalidates Google's outer XCFramework
+signature, which covers every slice, so packed frameworks carry none. The files
+inside each slice are byte-identical to the archive. Package inspection compares
+every file and link in the sidecars and under `build/` against it, and rejects a
+package with native files anywhere else.
+
+## Source
+
+- URL: `https://github.com/firebase/firebase-ios-sdk/releases/download/13.1.1/Firebase.zip`
+- SHA-256: `eab04111b6b6ebd2bbd9264b452b2eec5be13703207f32f7cf10d9040e246b70`
+- Archive bytes: 387,929,918; expanded archive bytes: 1,682,508,330.
+
+The producer downloads the archive once into `externals/firebase13-archive/`
+(`--cache` relocates it; `--archive` supplies a copy already on disk). The complete
+digest is checked on every run, before anything is extracted, together with path
+and link safety. A digest mismatch, or an absent official archive, is a release
+blocker; there is no CocoaPods or source-build fallback.
+
+Consumers never see the archive. Integrity for them is NuGet's: the package they
+restore is the package that was inspected.
+
+## Native details and compatibility
+
+The archive supplies static frameworks. Each `NativeReference` preserves the
+per-project Apple framework and linker settings, adds `-ObjC`/`-lc++`, and requests
+SDK Swift runtime linking. Privacy bundles use the actual device/simulator/Catalyst
+bundle layout. Their payloads are compared after normalizing Apple's
+`Contents/Resources` container; SDK-specific bundle Info.plists are retained per
+slice. Compiled In-App Messaging UI resources are selected per platform instead of
+requiring byte equality across platforms. Duplicate product-framework payloads in
+the archive must match except detached outer XCFramework signatures.
+
+Analytics/App Measurement binaries in this official 13.1.1 archive report binary
+version 13.0.1; the ownership manifest records the actual binary versions rather
+than falsely requiring every binary to report the umbrella release version.
+
+### Advertising-ID support
+
+`GoogleAppMeasurementIdentitySupport` and, on iOS only, `GoogleAdsOnDeviceConversion`
+are linked by default. Set `FirebaseWithoutAdIdSupport=True` in the application
+project to leave both out:
+
+```xml
+<PropertyGroup>
+  <FirebaseWithoutAdIdSupport>True</FirebaseWithoutAdIdSupport>
+</PropertyGroup>
+```
+
+A framework in a binding assembly's sidecar is always linked, so these two ship
+as zipped XCFrameworks under `build/frameworks/` and the application build
+references them only when the switch allows. Mac Catalyst never links
+`GoogleAdsOnDeviceConversion`; the archive has no Catalyst slice for it.
+
+### Crashlytics symbol upload
+
+`upload-symbols` ships in the Crashlytics package. Its SHA-256 is checked before
+every execution, including after it is copied to a paired Mac, and a missing or
+altered tool is never run. To replace one, remove the package's folder from the
+NuGet global packages folder and restore again.
+
+### Shared dependencies
+
+The shared native baseline includes AppCheckCore 12.0.0, GTMSessionFetcher 5.3.1,
+PromisesObjC 2.4.1, GoogleUtilities 8.1.5 and GoogleDataTransport 10.1.1. These are
+new package payloads with new package versions, including binding revisions when
+upstream native versions did not change. Previously published versions are not
+replaced. Non-Firebase product source/native pins remain untouched. Existing
+Sign-In packages with AppCheckCore `<12` or GTMSessionFetcher `<4` bounds cannot be
+represented as compatible with this Firebase closure. Google's native Sign-In
+10.1.0 allows AppCheckCore 11.x/12.x and GTMSessionFetcher 3.3 through 5.x.
+Supporting that combination here would require a separately validated NuGet
+binding revision with compatible dependency ranges. The native Sign-In version
+can stay at 10.1.0. The existing published NuGet stays on the Firebase 12
+compatibility path.
+
+## Commands
+
+Run from the repository root on a Mac with the pinned .NET workload and Xcode:
+
+```sh
+dotnet tool restore
+dotnet tool run dotnet-cake firebase13.cake --target=native-assets-validate
+dotnet tool run dotnet-cake firebase13.cake --target=externals
+dotnet tool run dotnet-cake firebase13.cake --target=nuget
+python3 tools/firebase13/native.py packages-validate
+dotnet tool install Sharpie.Bind.Tool --version 26.3.0.11 --tool-path /tmp/firebase13-sharpie
+python3 tools/firebase13/audit.py --sharpie-path /tmp/firebase13-sharpie/sharpie
+python3 tools/firebase13/check_symbols.py
+python3 tools/firebase13/consumers.py --scope core
+python3 tools/firebase13/consumers.py --scope combined
+python3 tools/firebase13/consumers.py --scope combined --without-ad-id --quick
+python3 tools/firebase13/consumers.py --scope all
+```
+
+`externals` verifies the archive and stages each package's payload under
+`externals/firebase13/<PackageId>/`. `nuget` does that, packs, and inspects every
+package. `--names=Firebase.Core` selects its dependency closure; an omitted name
+packs all 23 packages. Packages go to `output/firebase13`, separate from legacy
+outputs. The audit and symbol checks read the staged frameworks, so run them after
+`externals` or `nuget`.
+
+Firebase 13 production uses `firebase13.cake` or a Firebase selection through
+`build.cake`. Existing non-Firebase commands use the isolated, locked legacy
+producer. Default/mixed requests are partitioned so a Firebase 13 failure never
+falls back to CocoaPods. Scoped projects reject unverified packing. See
+[LEGACY_PRODUCTION.md](LEGACY_PRODUCTION.md) for commands, source isolation and the
+unchanged Sign-In 10.1.0 production/validation baseline.
+
+## Managed API updates
+
+Firestore retains its existing managed names while correcting Objective-C class
+names for its pipeline bridge types to the actual `__FIR…Bridge` exports. New 13.x
+bindings cover BSON ObjectId/Timestamp, Decimal128, explicit Int32, binary subtypes,
+MinKey/MaxKey/Regex values, literal-source and write pipeline stages, and the atomic
+pipeline constructor. The literals, update and upsert stages expose expression-valued
+`NSDictionary<NSString, ExprBridge>` constructors (including the literals array).
+Their untyped native interop initializers are internal. Simulator probes exercise
+these typed stage constructors, BSON round-trips, inherited
+NSObject equality and pipeline construction without contacting a Firebase service.
+
+The existing binding audit runs against all 16 Firebase products using the staged
+frameworks. Audit-only copies adapt Google's standard framework headers and Swift
+compatibility headers; the staged frameworks are never modified. Explicitly scoped
+audit dispositions document inherited NSObject/NSCopying methods and the Storage
+task protocol methods already generated by bgen. They do not remove those public
+managed APIs or waive the required fallback comparison.
+
+## Validation and publication limits
+
+The `Firebase 13 packed delivery` workflow runs schema/hostile-archive/unit checks
+on PRs. Same-repository PR branches also run the Mac producer and consumer matrix;
+fork PRs cannot schedule the self-hosted runner. Manual dispatch is available once
+the workflow exists on the default branch. The workflow has read-only repository
+permissions and no publication job. A failing `pod` is placed first on PATH.
+Consumer tests isolate NuGet caches, restore online, then block HTTP(S) for every
+build. They test direct and transitive references and the supported platforms,
+check that no framework is embedded, that every bundle of every restored package
+reaches the app exactly once, and that privacy manifests match the packaged ones.
+Builds with Analytics confirm at link level that the advertising-ID classes are
+present, and the run with the switch set confirms they are absent. One simulator
+build per scope executes a secret-free load probe.
+
+The experiment keeps publication disabled in both its manifest and the existing
+Firebase release configuration. These local candidates are not sealed publication
+artifacts. Do not bypass existing release checks or represent the experiment as
+released. The current pinned .NET Catalyst SDK requires a 17.0 deployment floor for
+test applications; binding TFMs and declared package minimums are preserved.
+Validation evidence is summarized in
+[FIREBASE_13_VALIDATION.md](FIREBASE_13_VALIDATION.md).
+Non-Firebase package production uses the isolated baseline described in
+[LEGACY_PRODUCTION.md](LEGACY_PRODUCTION.md). Sign-In remains at 10.1.0 without a
+binding revision; its existing consumer dependency bounds remain unchanged.
+Real Pair-to-Mac execution and credentialed Firebase service flows are not proved
+by the simulator load probe. Windows path/remote-task behavior still needs review.
+
+## Licensing
+
+Packing the frameworks means these NuGets redistribute Google's binaries. That is
+a different position from downloading them on the consumer's machine, and it has
+to be settled before publication.
+
+The archive's `NOTICES` file is retained verbatim as `UPSTREAM-NOTICES.txt` in every
+package. Confirm before publishing that redistribution in binary form is permitted
+for every framework a package carries, with particular attention to the prebuilt,
+closed-source Analytics frameworks: `FirebaseAnalytics`, `GoogleAppMeasurement`,
+`GoogleAppMeasurementIdentitySupport` and `GoogleAdsOnDeviceConversion`. The last of
+these has not shipped in an earlier package from this repository. This document
+does not establish legal clearance.
+
+References:
+- [Firebase 13.1.1 release](https://github.com/firebase/firebase-ios-sdk/releases/tag/13.1.1)
+- [Google eMudhra remediation guidance](https://firebase.google.com/support/guides/compromised-emudhra-intermediate-ca)
+- [Tagged upstream package manifest](https://github.com/firebase/firebase-ios-sdk/blob/13.1.1/Package.swift)

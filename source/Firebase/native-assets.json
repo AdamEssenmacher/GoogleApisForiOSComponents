@@ -8,8 +8,7 @@
     "url": "https://github.com/firebase/firebase-ios-sdk/releases/download/13.1.1/Firebase.zip",
     "sha256": "eab04111b6b6ebd2bbd9264b452b2eec5be13703207f32f7cf10d9040e246b70",
     "kind": "Zip",
-    "extractionRoot": "Firebase",
-    "lockTimeout": 1800
+    "extractionRoot": "Firebase"
   },
   "packages": [
     {
@@ -1223,7 +1222,10 @@
           "kind": "XCFramework",
           "owner": "Google.AppMeasurement",
           "logical": null,
-          "condition": "'$(TargetPlatformIdentifier)' == 'ios' And '$(FirebaseWithoutAdIdSupport)' != 'True'",
+          "condition": "'$(FirebaseWithoutAdIdSupport)' != 'True'",
+          "platforms": [
+            "ios"
+          ],
           "metadata": {
             "Kind": "Framework",
             "SmartLink": "True",

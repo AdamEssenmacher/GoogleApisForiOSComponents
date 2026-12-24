@@ -17,8 +17,8 @@
   <PropertyGroup>
     <PackageId>AdamE.Google.iOS.PromisesObjC</PackageId>
     <Title>PromisesObjC</Title>
-    <Summary>PromisesObjC managed bindings and XBD native delivery for .NET for iOS</Summary>
-    <Description>PromisesObjC managed bindings and XBD native delivery for .NET for iOS</Description>
+    <Summary>PromisesObjC managed bindings and native frameworks for .NET for iOS</Summary>
+    <Description>PromisesObjC managed bindings and native frameworks for .NET for iOS</Description>
     <Authors>Microsoft, Adam Essenmacher</Authors>
     <Owners>Adam Essenmacher</Owners>
     <Copyright>© Microsoft Corporation. All rights reserved. © 2024, Adam Essenmacher.</Copyright>
@@ -39,13 +39,6 @@
     <ObjcBindingApiDefinition Include="ApiDefinition.cs" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Xamarin.Build.Download" Version="[0.11.6]" PrivateAssets="None" />
-    <None Include="../../../source/Firebase/native/AdamE.Google.iOS.PromisesObjC.targets" Pack="True" PackagePath="build/AdamE.Google.iOS.PromisesObjC.targets" />
-    <None Include="../../../source/Firebase/native/Firebase.Native.Common.targets" Pack="True" PackagePath="build/Firebase.Native.Common.targets" />
-    <None Include="../../../source/Firebase/native/AdamE.Google.iOS.PromisesObjC.targets" Pack="True" PackagePath="buildTransitive/AdamE.Google.iOS.PromisesObjC.targets" />
-    <None Include="../../../source/Firebase/native/Firebase.Native.Common.targets" Pack="True" PackagePath="buildTransitive/Firebase.Native.Common.targets" />
-  </ItemGroup>
-  <ItemGroup>
     <None Include="../../../source/Firebase/native/UPSTREAM-NOTICES.txt" Pack="True" PackagePath="UPSTREAM-NOTICES.txt" />
   </ItemGroup>
   <ItemGroup>
@@ -54,5 +47,6 @@
   <Target Name="_RequireVerifiedFirebase13Producer" BeforeTargets="GenerateNuspec" Condition="'$(Firebase13BuildInfoPath)' == ''">
     <Error Text="Use dotnet tool run dotnet-cake firebase13.cake --target=nuget to verify the official Firebase archive before packing this package." />
   </Target>
+  <Import Project="../../Firebase/native/AdamE.Google.iOS.PromisesObjC.props" />
   <Import Project="../../Firebase/native/Firebase.Native.Pack.targets" />
 </Project>

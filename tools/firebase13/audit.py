@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
-"""Run the existing binding audit against the pinned, prebuilt Firebase closure only."""
+"""Run the existing binding audit against the staged Firebase frameworks.
+
+Stage them first with `native.py externals`, which verifies the pinned archive.
+"""
 import argparse
 import json
 from pathlib import Path
 import subprocess
 from generate import ROOT, MANIFEST
-from native import archive_validate, validate_schema
+from native import staged_framework, validate_schema
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--cache',type=Path,required=True)
-    parser.add_argument('--archive',type=Path)
     parser.add_argument('--sharpie-path',required=True)
     args=parser.parse_args()
     m=json.loads(MANIFEST.read_text());validate_schema(m)
-    archive_validate(m,args.archive or args.cache/(m['source']['id']+'.zip'))
     directory=ROOT/'externals';directory.mkdir(exist_ok=True)
     for package in m['packages']:
         for asset in package['assets']:
             if asset['kind']!='XCFramework':continue
-            source=(args.cache/m['source']['id']/asset['path']).resolve()
-            if not source.exists():raise ValueError('Acquire the pinned archive before auditing: '+str(source))
+            source=staged_framework(package,asset).resolve()
+            if not source.exists():raise ValueError('Stage the verified archive before auditing: '+str(source))
             destination=directory/source.name
             if destination.is_symlink() and destination.resolve()==source:continue
             if destination.exists() or destination.is_symlink():

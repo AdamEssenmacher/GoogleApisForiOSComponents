@@ -20,7 +20,7 @@ dotnet tool run dotnet-cake -- --target=nuget --names=Firebase.Core
 
 Non-Firebase selections build in an isolated copy of the locked repository source,
 using the original CocoaPods pins, Ruby hooks, project files and pack commands.
-Firebase 13 selections use the verified XBD producer. An unfiltered or mixed build
+Firebase 13 selections use the verified archive producer. An unfiltered or mixed build
 partitions those requests; an unsupported Firebase 13 acquisition never falls back
 to CocoaPods. The lock distinguishes Cake registry aliases from artifact IDs.
 

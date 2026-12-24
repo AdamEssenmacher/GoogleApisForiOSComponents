@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""Exercise direct/transitive Firebase native acquisition and warm-cache offline builds."""
+"""Build direct and transitive consumers of the packed Firebase packages with the network blocked.
+
+Restore is the only step allowed online. Every build then has to find its frameworks, resource
+bundles and tools inside the restored packages.
+"""
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import time
-from generate import ROOT, MANIFEST
+from generate import ROOT, MANIFEST, bundle_folder, bundle_variant
 from native import digest
 
 PROBE = '''using System; using System.IO; using System.Runtime.InteropServices; using Foundation; using UIKit;
@@ -42,7 +47,6 @@ def main():
     parser.add_argument('--scope',choices=['core','combined','all'],default='combined')
     parser.add_argument('--without-ad-id',action='store_true')
     parser.add_argument('--quick',action='store_true',help='Direct iOS simulator only; the default includes device/Catalyst/transitive shapes')
-    parser.add_argument('--cache',type=Path,help='Reuse an existing XBD cache instead of testing a fresh acquisition')
     args=parser.parse_args()
     m=json.loads(MANIFEST.read_text());feed=ROOT/'output/firebase13'
     label=args.scope+('-without-ad-id' if args.without_ad_id else '')
@@ -51,8 +55,12 @@ def main():
     results=ROOT/'output/firebase13-results';results.mkdir(parents=True,exist_ok=True)
     (results/(label+'-workspace.txt')).write_text(str(work))
     shutil.copy2(ROOT/'global.json',work/'global.json')
-    cache=(args.cache or work/'xbd').resolve()
+    # Nothing may download at build time; a populated download cache would be evidence that something did.
+    cache=work/'download-cache-must-stay-empty';cache.mkdir(exist_ok=True)
     env=dict(os.environ,NUGET_PACKAGES=str(work/'nuget'),NUGET_HTTP_CACHE_PATH=str(work/'http'),XamarinBuildDownloadDir=str(cache))
+    # A shared build server keeps the proxy settings of whoever started it, so an online restore could be
+    # refused, or an offline build could reach the network. Every command here gets its own processes.
+    env.update(DOTNET_CLI_USE_MSBUILD_SERVER='0',MSBUILDDISABLENODEREUSE='1')
     tools=work/'tools';tools.mkdir(exist_ok=True);pod=tools/'pod';pod.write_text('#!/bin/sh\ntouch "'+str(work/'pod-invoked')+'"\nexit 97\n');pod.chmod(0o755);env['PATH']=str(tools)+os.pathsep+env['PATH']
     offline=dict(env,NO_PROXY='localhost,127.0.0.1',no_proxy='localhost,127.0.0.1',NUGET_CERT_REVOCATION_MODE='offline')
     for k in ('HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy'):offline[k]='http://127.0.0.1:9'
@@ -114,9 +122,8 @@ def main():
             bundle='com.googleapisforioscomponents.firebase13.'+work.name.split('-')[-1]+'.'+platform+('.transitive' if transitive else '.direct')
             (project/'Info.plist').write_text(f'<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>{bundle}</string><key>CFBundleShortVersionString</key><string>1.0</string><key>CFBundleVersion</key><string>1</string><key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/><key>UISceneConfigurations</key><dict><key>UIWindowSceneSessionRoleApplication</key><array><dict><key>UISceneConfigurationName</key><string>Default Configuration</string><key>UISceneDelegateClassName</key><string>SceneDelegate</string></dict></array></dict></dict></dict></plist>')
             projects.append((project,platform,bundle))
-    before=snapshot(cache)
     for project,platform,bundle in projects:run('restore-'+project.name,['dotnet','restore',str(project/'Probe.csproj'),'--force','--configfile',str(work/'NuGet.config')])
-    assert snapshot(cache)==before,'Restore acquired native SDK files'
+    assert not (work/'nuget/xamarin.build.download').exists(),'A Firebase package still depends on a build-time downloader'
     for p in m['packages']:
         version=p['version'].removesuffix('.0')
         restored=work/'nuget'/p['package'].lower()/version/(p['package'].lower()+'.'+version+'.nupkg')
@@ -129,13 +136,14 @@ def main():
             cmd=['dotnet','build',str(project/'Probe.csproj'),'-c','Debug','--no-restore','-p:RuntimeIdentifier='+rid,'-p:UseSharedCompilation=false','-p:BuildInParallel=false']
             if args.without_ad_id:cmd+=['-p:FirebaseWithoutAdIdSupport=True']
             if platform=='ios':cmd+=['-p:Platform='+('iPhoneSimulator' if 'simulator' in rid else 'iPhone'),'-p:SdkIsSimulator='+('true' if 'simulator' in rid else 'false')]
-            run(project.name+'-'+rid,cmd,blocked=not first)
-            warm=snapshot(cache)
-            run(project.name+'-'+rid+'-offline-rebuild',cmd+(['-t:Rebuild'] if first and not args.resume else []),blocked=True)
-            assert snapshot(cache)==warm,'Offline build modified the native cache'
+            run(project.name+'-'+rid,cmd,blocked=True)
+            assert not any(cache.iterdir()),'A build downloaded native files'
+            # Frameworks in a package's sidecar are linked by the SDK; only switchable ones are items here.
             assets=(project/'native-assets.txt').read_text().splitlines()
-            assert assets and len(assets)==len(set(assets)),'Missing/duplicate native references'
+            assert len(assets)==len(set(assets)),'Duplicate native references'
             app=next(project.glob('bin/**/'+rid+'/Probe.app'))
+            executable=app/'Probe' if (app/'Probe').exists() else app/'Contents/MacOS/Probe'
+            assert not [f.name for f in app.rglob('*.framework') if f.name.startswith(('Firebase','Google','grpc','absl','openssl','FBL','nanopb','leveldb','GTM','AppCheck','Recaptcha'))],'A static framework was embedded in the app'
             for row in (project/'bundle-assets.txt').read_text().splitlines():
                 source, logical = row.split('|',1)
                 if source.endswith('PrivacyInfo.xcprivacy'):
@@ -143,8 +151,38 @@ def main():
                     assert any(p.exists() and digest(p)==digest(Path(source)) for p in candidates), 'Missing/altered privacy resource: '+logical
             bundles=[p.name for p in app.rglob('*.bundle')]
             assert len(bundles)==len(set(bundles)),'Duplicate logical bundles'
-            if args.scope!='core':assert ('GoogleAdsOnDeviceConversion.xcframework' in '\n'.join(assets)) == (platform=='ios' and not args.without_ad_id)
-            if args.without_ad_id:assert 'GoogleAppMeasurementIdentitySupport.xcframework' not in '\n'.join(assets)
+            # Every bundle of every restored package has to reach the app; a build that adds none still succeeds.
+            variant='catalyst' if platform=='maccatalyst' else 'simulator' if 'simulator' in rid else 'device'
+            resources=app if platform=='ios' else app/'Contents/Resources'
+            expected=0
+            for package in m['packages']:
+                home=next((work/'nuget'/package['package'].lower()).glob('*/build'),None)
+                for asset in package['assets'] if home else []:
+                    if asset['kind']!='Bundle' or bundle_variant(asset)!=variant:continue
+                    packed=[f for f in (home/bundle_folder(asset)).rglob('*') if f.is_file()]
+                    assert packed,'Package ships an empty bundle: '+asset['id']
+                    missing=[str(f.relative_to(home/bundle_folder(asset))) for f in packed if not (resources/asset['logical']/f.relative_to(home/bundle_folder(asset))).is_file()]
+                    assert not missing,'Bundle files missing from the app: '+asset['logical']+': '+', '.join(missing[:5])
+                    expected+=1
+            assert expected,'No resource bundle was expected, so nothing was checked'
+            if args.scope!='core':
+                assert ('GoogleAdsOnDeviceConversion.xcframework' in '\n'.join(assets)) == (platform=='ios' and not args.without_ad_id)
+                assert ('GoogleAppMeasurementIdentitySupport.xcframework' in '\n'.join(assets)) == (not args.without_ad_id)
+                # The switch has to reach the linker: the ad-ID classes are in the app only when it is on.
+                linked=set(re.findall(r'_OBJC_CLASS_\$_(\w+)',subprocess.check_output(['nm','-arch','arm64','-U',str(executable)],text=True,stderr=subprocess.DEVNULL)))
+                assert 'FIRAnalytics' in linked,'Analytics was not linked'
+                for name,expected in (('GoogleAppMeasurementIdentitySupport',not args.without_ad_id),('GoogleAdsOnDeviceConversion',platform=='ios' and not args.without_ad_id)):
+                    packed=next((work/'nuget/adame.google.ios.googleappmeasurement').glob('*/build/frameworks/'+platform+'/'+name+'.xcframework.zip'),None)
+                    if packed is None:
+                        assert name=='GoogleAdsOnDeviceConversion' and platform!='ios','Missing switchable framework: '+name
+                        continue
+                    home=work/'switchable'/platform
+                    if not (home/(name+'.xcframework')).exists():
+                        home.mkdir(parents=True,exist_ok=True);subprocess.run(['unzip','-q',str(packed),'-d',str(home)],check=True)
+                    binary=next(f for f in (home/(name+'.xcframework')).rglob(name) if f.is_file() and not f.is_symlink() and ('simulator' in f.relative_to(home).as_posix())==('simulator' in rid))
+                    classes=set(re.findall(r'_OBJC_CLASS_\$_(\w+)',subprocess.check_output(['nm','-arch','arm64','-U',str(binary)],text=True,stderr=subprocess.DEVNULL)))
+                    assert classes,'No Objective-C classes to look for in '+name
+                    assert (classes<=linked if expected else not classes&linked),name+(' was not linked' if expected else ' was linked despite FirebaseWithoutAdIdSupport')
             if first:simulator=(app,bundle)
             first=False
     assert snapshot(work/'nuget')==restored_packages,'Consumer modified restored package bytes'

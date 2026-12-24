@@ -1,8 +1,9 @@
 <Project>
   <PropertyGroup>
     <_FirebaseCrashlyticsAssemblyName>Firebase.Crashlytics, Version=13.1.1.0, Culture=neutral, PublicKeyToken=null</_FirebaseCrashlyticsAssemblyName>
-    <_FirebaseCrashlyticsItemsFolder>FirebaseiOSSDK-13.1.1</_FirebaseCrashlyticsItemsFolder>
-    <_FirebaseCrashlyticsSDKBaseFolder>$(_FirebaseNativeRoot)Firebase/FirebaseCrashlytics/</_FirebaseCrashlyticsSDKBaseFolder>
+    <!-- The upload tool ships in this package, beside this file. -->
+    <_FirebaseCrashlyticsSDKBaseFolder>$(MSBuildThisFileDirectory)tools/</_FirebaseCrashlyticsSDKBaseFolder>
+    <_FirebaseCrashlyticsToolRecovery>Remove this package's folder from the NuGet global packages folder and restore again.</_FirebaseCrashlyticsToolRecovery>
     <_FirebaseScriptName>upload-symbols</_FirebaseScriptName>
     <_FirebaseCrashlyticsScriptSha256>ad9cd5816b9abe1f746ff37b073d3b3cf3a2dc835f1a1476bc30ba5bf66e2822</_FirebaseCrashlyticsScriptSha256>
 
@@ -28,17 +29,17 @@
   <Target Name="_FirebaseCrashlyticsVerifyUploadTool"
     Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True'">
     <Error Condition="!Exists('$(_FirebaseCrashlyticsSDKBaseFolder)$(_FirebaseScriptName)')"
-      Text="Crashlytics upload tool is missing. $(_FirebaseNativeCleanup)" />
+      Text="Crashlytics upload tool is missing from $(_FirebaseCrashlyticsSDKBaseFolder). $(_FirebaseCrashlyticsToolRecovery)" />
     <GetFileHash Files="$(_FirebaseCrashlyticsSDKBaseFolder)$(_FirebaseScriptName)" Algorithm="SHA256">
       <Output TaskParameter="Items" ItemName="_FirebaseCrashlyticsHashedTool" />
     </GetFileHash>
     <Error Condition="'%(_FirebaseCrashlyticsHashedTool.FileHash)'!='$(_FirebaseCrashlyticsScriptSha256)'"
-      Text="Crashlytics upload tool SHA-256 mismatch; it was not executed. $(_FirebaseNativeCleanup)" />
+      Text="Crashlytics upload tool SHA-256 mismatch at $(_FirebaseCrashlyticsSDKBaseFolder); it was not executed. $(_FirebaseCrashlyticsToolRecovery)" />
   </Target>
 <!-- Target to upload dSYM symbols to Firebase when using Visual Studio for Mac -->
   <Target Name="_FirebaseCrashlyticsUploadDSymToFirebaseOnMac"
     Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True'"
-    DependsOnTargets="_XamarinBuildDownload;_FirebaseCrashlyticsVerifyUploadTool">
+    DependsOnTargets="_FirebaseCrashlyticsVerifyUploadTool">
     <!-- Make file executable -->
     <Exec Command="chmod +x '$(_FirebaseCrashlyticsSDKBaseFolder)$(_FirebaseScriptName)'" ContinueOnError="true" />
     
@@ -50,7 +51,7 @@
   <!-- Target to upload dSYM symbols to Firebase when using Visual Studio for Windows -->
   <Target Name="_FirebaseCrashlyticsUploadDSymToFirebaseOnWindows"
     Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(IsMacEnabled)'=='true' AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True'"
-    DependsOnTargets="_XamarinBuildDownload;_FirebaseCrashlyticsVerifyUploadTool">
+    DependsOnTargets="_FirebaseCrashlyticsVerifyUploadTool">
     <ItemGroup>
       <_CopyFilesToMacOutput Include="$(_FirebaseCrashlyticsSDKBaseFolder)$(_FirebaseScriptName)">
         <TargetPath>$(_FirebaseScriptName)</TargetPath>

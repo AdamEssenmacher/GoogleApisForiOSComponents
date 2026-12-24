@@ -46,14 +46,9 @@
     <ObjcBindingApiDefinition Include="Enums.cs" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Xamarin.Build.Download" Version="[0.11.6]" PrivateAssets="None" />
     <ProjectReference Include="../Core/Core.csproj" PrivateAssets="None" />
     <ProjectReference Include="../Installations/Installations.csproj" PrivateAssets="None" />
     <ProjectReference Include="../../Google/GoogleAppMeasurement/GoogleAppMeasurement.csproj" PrivateAssets="None" />
-    <None Include="../../../source/Firebase/native/AdamE.Firebase.iOS.Analytics.targets" Pack="True" PackagePath="build/AdamE.Firebase.iOS.Analytics.targets" />
-    <None Include="../../../source/Firebase/native/Firebase.Native.Common.targets" Pack="True" PackagePath="build/Firebase.Native.Common.targets" />
-    <None Include="../../../source/Firebase/native/AdamE.Firebase.iOS.Analytics.targets" Pack="True" PackagePath="buildTransitive/AdamE.Firebase.iOS.Analytics.targets" />
-    <None Include="../../../source/Firebase/native/Firebase.Native.Common.targets" Pack="True" PackagePath="buildTransitive/Firebase.Native.Common.targets" />
   </ItemGroup>
   <ItemGroup>
     <None Include="../../../source/Firebase/native/UPSTREAM-NOTICES.txt" Pack="True" PackagePath="UPSTREAM-NOTICES.txt" />
@@ -64,5 +59,6 @@
   <Target Name="_RequireVerifiedFirebase13Producer" BeforeTargets="GenerateNuspec" Condition="'$(Firebase13BuildInfoPath)' == ''">
     <Error Text="Use dotnet tool run dotnet-cake firebase13.cake --target=nuget to verify the official Firebase archive before packing this package." />
   </Target>
+  <Import Project="../native/AdamE.Firebase.iOS.Analytics.props" />
   <Import Project="../native/Firebase.Native.Pack.targets" />
 </Project>

@@ -6,19 +6,15 @@ selector coverage, authentication behavior, or service correctness.
 """
 import json
 from pathlib import Path
+import plistlib
 import re
 import subprocess
-
-ROOT = Path(__file__).resolve().parents[2]
+from generate import ROOT, platforms
+from native import staged_framework
 
 
 def main():
     manifest = json.loads((ROOT / 'source/Firebase/native-assets.json').read_text())
-    import argparse
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--cache', type=Path, required=True)
-    args = parser.parse_args()
-    import plistlib
     exports = set()
     binaries = []
     architecture_checks = 0
@@ -26,20 +22,19 @@ def main():
         for asset in package['assets']:
             if asset['kind'] != 'XCFramework':
                 continue
-            framework = args.cache / manifest['source']['id'] / asset['path']
-            info = plistlib.loads((framework / 'Info.plist').read_bytes())
-            for lib in info['AvailableLibraries']:
-                if lib['SupportedPlatform'] != 'ios':
-                    continue
-                binary = framework / lib['LibraryIdentifier'] / lib['LibraryPath'] / framework.stem
-                architectures = subprocess.check_output(['xcrun', 'lipo', '-archs', str(binary)]).decode().split()
-                if set(architectures) != set(lib['SupportedArchitectures']):
-                    raise ValueError('Mach-O architectures differ from XCFramework metadata: ' + str(binary))
-                architecture_checks += 1
-                if lib.get('SupportedPlatformVariant', '') == '':
-                    binaries.append(binary)
-    if len(binaries) < 35:
-        raise ValueError('Acquire the verified Firebase archive before native-symbol validation')
+            for platform in platforms(asset):
+                framework = staged_framework(package, asset, platform)
+                if not framework.exists():
+                    raise ValueError('Stage the verified Firebase archive before native-symbol validation: ' + str(framework))
+                info = plistlib.loads((framework / 'Info.plist').read_bytes())
+                for lib in info['AvailableLibraries']:
+                    binary = framework / lib['LibraryIdentifier'] / lib['LibraryPath'] / framework.stem
+                    architectures = subprocess.check_output(['xcrun', 'lipo', '-archs', str(binary)]).decode().split()
+                    if set(architectures) != set(lib['SupportedArchitectures']):
+                        raise ValueError('Mach-O architectures differ from XCFramework metadata: ' + str(binary))
+                    architecture_checks += 1
+                    if lib['LibraryIdentifier'] == 'ios-arm64':
+                        binaries.append(binary)
     for binary in binaries:
         result = subprocess.run(['xcrun', 'nm', '-arch', 'arm64', '-gU', str(binary)], check=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -62,7 +57,7 @@ def main():
                         failures.append(f'{source.relative_to(ROOT)}: {managed_name} maps to missing {native_name}')
     if failures:
         raise ValueError('\n'.join(failures))
-    print(f'Validated {checked} explicit Objective-C binding class names against {len(binaries)} native iOS libraries and {architecture_checks} actual Mach-O slices.')
+    print(f'Validated {checked} explicit Objective-C binding class names against {len(binaries)} staged iOS libraries and {architecture_checks} Mach-O slices.')
 
 
 if __name__ == '__main__':

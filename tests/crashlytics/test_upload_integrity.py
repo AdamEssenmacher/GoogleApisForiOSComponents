@@ -45,35 +45,29 @@ return true;
 
 class UploadIntegrityTests(unittest.TestCase):
     def assertRecoveryStepsNamed(self, log):
-        """Guard the recovery steps themselves, which only live in the error text.
-
-        The real XBD archive fixture checks cache recovery separately; this checks
-        that the error messages explain removal of the archive and completion marker.
-        """
-        folder = targets_property('_FirebaseCrashlyticsItemsFolder')
-        suffix = '.zip'  # The tool now comes from the shared official Firebase archive.
-        # The marker is what makes deleting the directory alone a no-op.
-        self.assertIn(folder + '.unpacked', log)
-        # The download cache restores its bytes instead of re-downloading.
-        self.assertIn(folder + suffix, log)
-        # Deleting it is immaterial to recovery, so the steps must not ask for it.
-        self.assertNotIn(folder + '.locked', log)
+        """The recovery steps only live in the error text, so guard them here."""
+        # The tool ships in the package; restoring it again is the only way to replace it.
+        self.assertIn('NuGet global packages folder', log)
+        self.assertIn('restore again', log)
 
     def exercise(self, remote=False, content=TOOL, enabled=True, tamper=False, continue_on_error=False, recover=False, output_type="Exe", app_extension=False):
         with tempfile.TemporaryDirectory(prefix='crashlytics-integrity-') as tmp:
             root = Path(tmp).resolve()
             (root / 'global.json').write_bytes((ROOT / 'global.json').read_bytes())
-            cache_name = targets_property('_FirebaseCrashlyticsItemsFolder')
-            cache = root / 'cache' / cache_name / 'Firebase/FirebaseCrashlytics'; cache.mkdir(parents=True)
+            # Stands in for build/ of the restored package: the targets find the tool beside themselves.
+            cache = root / 'package/build/tools'; cache.mkdir(parents=True)
+            shipped = root / 'package/build/Firebase.Crashlytics.Upload.targets'
+            shipped.write_bytes(TARGETS.read_bytes())
             script = cache / targets_property('_FirebaseScriptName')
             if content is not None: script.write_bytes(content)
             marker = root / 'executed'
             project = root / 'fixture.proj'
-            project.write_text('<Project>' + SHIMS + '<Import Project="' + str(ROOT / 'source/Firebase/native/Firebase.Native.Common.targets') + '"/><Import Project="' + str(TARGETS) + '"/><Target Name="_XamarinBuildDownload"/></Project>')
-            env = dict(os.environ, TEST_UPLOAD_MARKER=str(marker), TEST_REMOTE_ROOT=str(root / 'remote'), TEST_TAMPER_REMOTE=str(tamper).lower())
+            project.write_text('<Project>' + SHIMS + '<Import Project="' + str(shipped) + '"/></Project>')
+            env = dict(os.environ, TEST_UPLOAD_MARKER=str(marker), TEST_REMOTE_ROOT=str(root / 'remote'), TEST_TAMPER_REMOTE=str(tamper).lower(),
+                       # The fixture tool's output is asserted on, so it must not go to a shared build server.
+                       DOTNET_CLI_USE_MSBUILD_SERVER='0', MSBUILDDISABLENODEREUSE='1')
             name = '_FirebaseCrashlyticsUploadDSymToFirebaseOn' + ('Windows' if remote else 'Mac')
             command = ['dotnet', 'msbuild', str(project), '-nologo', '-t:' + name,
-                       '-p:XamarinBuildDownloadDir=' + str(root / 'cache') + '/',
                        '-p:_FirebaseCrashlyticsScriptSha256=' + hashlib.sha256(TOOL).hexdigest(),
                        '-p:FirebaseCrashlyticsUploadSymbolsEnabled=' + str(enabled),
                        '-p:FirebaseCrashlyticsUploadSymbolsContinueOnError=' + str(continue_on_error),
@@ -83,9 +77,7 @@ class UploadIntegrityTests(unittest.TestCase):
             if recover:
                 self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
                 self.assertFalse(marker.exists())
-                # Stands in for a cache the download has repopulated; the documented
-                # Xamarin.Build.Download recovery itself is covered by
-                # test_download_cache_recovery.py, which drives the real download path.
+                # Stands in for the package folder after it was removed and restored.
                 shutil.rmtree(cache)
                 cache.mkdir()
                 script.write_bytes(TOOL)
@@ -108,7 +100,7 @@ class UploadIntegrityTests(unittest.TestCase):
                     self.assertEqual(content == TOOL, code == 0, log)
                     self.assertEqual(content == TOOL, executed, log)
 
-    def test_build_recovers_once_the_cache_holds_the_pinned_tool(self):
+    def test_build_recovers_once_the_package_holds_the_pinned_tool(self):
         for remote in (False, True):
             with self.subTest(remote=remote):
                 code, executed, log = self.exercise(remote=remote, content=b'corrupt', recover=True)
@@ -122,9 +114,9 @@ class UploadIntegrityTests(unittest.TestCase):
                 self.assertEqual(0, code, log)
                 self.assertTrue(executed, log)
 
-    def test_missing_or_substituted_download_never_executes_even_when_upload_errors_continue(self):
+    def test_missing_or_substituted_tool_never_executes_even_when_upload_errors_continue(self):
         for remote in (False, True):
-            for content in (None, b'corrupt existing cache', b'substituted download'):
+            for content in (None, b'corrupt restored file', b'substituted tool'):
                 with self.subTest(remote=remote, content=content):
                     code, executed, log = self.exercise(remote=remote, content=content, continue_on_error=True)
                     self.assertNotEqual(0, code, log)
