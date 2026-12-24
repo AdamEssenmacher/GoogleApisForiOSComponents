@@ -41,7 +41,11 @@ or `signin-candidate` release-workflow artifacts, or request a manual pack run.
 
 1. Open a version-update PR. Update affected package versions and native metadata,
    plus the consumer harness fixtures. For SDK upgrades, use the existing
-   `firebase-release-update` / `firebase-release-check` targets.
+   `firebase-release-update` / `firebase-release-check` targets. Pass the native SDK
+   version as `--firebase-version`, without a binding revision: a package already at a
+   revision of that version keeps it. The targets update macOS linker metadata from each
+   podspec's `osx` section where a native reference has a macOS-conditioned element, and
+   stop with an error naming the reference where macOS needs one that is missing.
 2. Set `releaseVersion` in `eng/firebase-release.json` to a new stable release version.
    The first supported release is `12.12.0`. The initial null value disables publication.
    A binding-only release can use a revision such as `12.12.0.1`; individual package
