@@ -140,6 +140,14 @@ class EmulatorRunnerTests(unittest.TestCase):
         self.assertIsNone(references)
         self.assertFalse(self.calls('dotnet'))
 
+    def test_hosts_apply_generated_package_versions_last(self):
+        # A reference group below the swap would put the host's own version back over a pinned one.
+        for host in ['FirebaseFoundationE2E/FirebaseFoundationE2E.csproj', 'FirebaseFoundationE2E.Mac/FirebaseFoundationE2E.Mac.csproj']:
+            with self.subTest(host=host):
+                text = (ROOT / 'tests/E2E/Firebase.Foundation' / host).read_text()
+                swap = text.index('<PackageReference Include="@(HostBasePackage)" />')
+                self.assertNotIn('<PackageReference', text[swap + 1:])
+
     def test_reentry_preserves_arguments_and_caller_environment(self):
         for version in ['21.0.12', '25']:
             for xdg, cache in [(None, None), ('', None), (None, ''), ("caller config ' $dollar; literal", "different cache ' $path")]:
