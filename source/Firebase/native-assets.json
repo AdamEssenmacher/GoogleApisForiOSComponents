@@ -1575,7 +1575,7 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
-      "version": "3.30910.0.7",
+      "version": "3.30910.0.9",
       "dependencies": []
     },
     {
@@ -1634,7 +1634,7 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
-      "version": "8.1.5.1",
+      "version": "8.1.5.3",
       "dependencies": []
     },
     {
