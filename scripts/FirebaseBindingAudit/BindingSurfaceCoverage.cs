@@ -157,6 +157,7 @@ internal sealed class BindingSurfaceCoverageBuilder
         var selectsAll = string.Equals(selectedTarget, "all", StringComparison.OrdinalIgnoreCase);
         var targetDocuments = new List<BindingSurfaceCoverageTargetDocument>();
         var skippedTargets = new List<string>();
+        var packedVersions = ReadPackedVersions(repoRoot);
 
         foreach (var targetManifest in selectedTargets)
         {
@@ -226,10 +227,10 @@ internal sealed class BindingSurfaceCoverageBuilder
             }
 
             var requiredPackages = new Dictionary<string, BindingSurfacePackageReference>(StringComparer.Ordinal);
-            AddPackage(requiredPackages, targetManifest.PackageId, FirebasePackageVersions.DefaultFirebasePackageVersion);
+            AddPackage(requiredPackages, packedVersions, targetManifest.PackageId, FirebasePackageVersions.DefaultFirebasePackageVersion);
             foreach (var package in targetManifest.RequiredExtraPackages)
             {
-                AddPackage(requiredPackages, package.Id, package.Version);
+                AddPackage(requiredPackages, packedVersions, package.Id, package.Version);
             }
 
             targetDocuments.Add(new BindingSurfaceCoverageTargetDocument(
@@ -1108,8 +1109,13 @@ internal sealed class BindingSurfaceCoverageBuilder
         return (attribute, attribute is null ? null : value);
     }
 
-    private void AddPackage(
+    // A package built from this repository is referenced at the version its own project packs,
+    // because that is the version that gets published. Packages can be revised separately, so one
+    // release-wide number is not a stand-in for it. The given version only applies to a package
+    // that no project here produces.
+    private static void AddPackage(
         Dictionary<string, BindingSurfacePackageReference> packages,
+        IReadOnlyDictionary<string, string> packedVersions,
         string packageId,
         string version)
     {
@@ -1118,11 +1124,19 @@ internal sealed class BindingSurfaceCoverageBuilder
             return;
         }
 
-        version = string.IsNullOrWhiteSpace(version) ? FirebasePackageVersions.DefaultFirebasePackageVersion : version;
-        if (platform == BindingSourcePlatform.MacOS && packageId.StartsWith("AdamE.Firebase.iOS.", StringComparison.Ordinal)
-            && version == "12.19.3")
+        if (packedVersions.TryGetValue(packageId, out var packedVersion))
         {
-            version = "12.19.3.1";
+            if (packedVersion.Length == 0 || packedVersion.Contains("$(", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"The project that packs {packageId} has no literal PackageVersion or Version (found '{packedVersion}'), so the version it packs cannot be read.");
+            }
+
+            version = packedVersion;
+        }
+        else if (string.IsNullOrWhiteSpace(version))
+        {
+            version = FirebasePackageVersions.DefaultFirebasePackageVersion;
         }
 
         packages.TryAdd(packageId, new BindingSurfacePackageReference
@@ -1130,6 +1144,43 @@ internal sealed class BindingSurfaceCoverageBuilder
             Id = packageId,
             Version = version
         });
+    }
+
+    private static Dictionary<string, string> ReadPackedVersions(string repoRoot)
+    {
+        var versions = new Dictionary<string, string>(StringComparer.Ordinal);
+        var sourceRoot = Path.Combine(repoRoot, "source");
+        if (!Directory.Exists(sourceRoot))
+        {
+            return versions;
+        }
+
+        foreach (var projectFile in Directory.EnumerateFiles(sourceRoot, "*.csproj", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        {
+            var project = XDocument.Load(projectFile);
+            // Properties only: a PackageReference can carry a Version element of its own. The last one
+            // wins, as it does when MSBuild evaluates the project.
+            string? Property(string name) => project.Descendants()
+                .LastOrDefault(element => element.Name.LocalName == name && element.Parent?.Name.LocalName == "PropertyGroup")?.Value.Trim();
+            var packageId = Property("PackageId");
+            if (string.IsNullOrEmpty(packageId))
+            {
+                continue;
+            }
+
+            // PackageVersion falls back to Version, as it does in MSBuild. A project with neither is
+            // kept with an empty version, so asking for its package is an error rather than a guess.
+            var packageVersion = Property("PackageVersion") is { Length: > 0 } explicitVersion
+                ? explicitVersion
+                : Property("Version") ?? string.Empty;
+
+            if (!versions.TryAdd(packageId, packageVersion))
+            {
+                throw new InvalidOperationException($"More than one project under {sourceRoot} packs {packageId}.");
+            }
+        }
+
+        return versions;
     }
 
     private static string ResolveAssemblyName(string? namespaceName)
