@@ -1312,7 +1312,9 @@ internal sealed class AuditRunner
         return $"#import <{trimmedImport}>";
     }
 
-    private static void StageSharpieFrameworkSlices(
+    // Staging only gives Sharpie a search path, so a framework that cannot be read is left out here.
+    // The target that needs it reports the problem when its own Sharpie run resolves the same path.
+    internal static void StageSharpieFrameworkSlices(
         string stagedFrameworksDirectory,
         string destinationDirectory,
         IReadOnlyList<string> xcframeworkNames)
@@ -1331,7 +1333,7 @@ internal sealed class AuditRunner
             {
                 frameworkPath = ResolveSharpieFrameworkPath(xcframeworkDirectory);
             }
-            catch (InvalidOperationException)
+            catch (Exception exception) when (exception is InvalidOperationException or XmlException or IOException or UnauthorizedAccessException)
             {
                 continue;
             }

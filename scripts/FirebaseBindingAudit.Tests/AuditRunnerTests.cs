@@ -142,6 +142,41 @@ public sealed class AuditRunnerTests
     }
 
     [Fact]
+    public void StageSharpieFrameworkSlices_LeavesOutAFrameworkWhoseManifestCannotBeRead()
+    {
+        var root = Directory.CreateTempSubdirectory("sharpie-staging-").FullName;
+        try
+        {
+            var staged = Path.Combine(root, "frameworks");
+            var destination = Path.Combine(root, "search");
+            const string manifest = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <plist version="1.0"><dict><key>AvailableLibraries</key><array><dict>
+                <key>LibraryIdentifier</key><string>ios-arm64</string>
+                <key>LibraryPath</key><string>{0}.framework</string>
+                <key>SupportedPlatform</key><string>ios</string>
+                </dict></array></dict></plist>
+                """;
+            foreach (var name in new[] { "Broken", "Sound" })
+            {
+                Directory.CreateDirectory(Path.Combine(staged, $"{name}.xcframework", "ios-arm64", $"{name}.framework"));
+                File.WriteAllText(Path.Combine(staged, $"{name}.xcframework", "Info.plist"), string.Format(manifest, name));
+            }
+
+            // Cut the first manifest off partway, as an interrupted download or build would.
+            File.WriteAllText(Path.Combine(staged, "Broken.xcframework", "Info.plist"), manifest[..(manifest.Length / 2)]);
+
+            AuditRunner.StageSharpieFrameworkSlices(staged, destination, ["Broken", "Missing", "Sound"]);
+
+            Assert.Equal(["Sound.framework"], Directory.EnumerateFileSystemEntries(destination).Select(Path.GetFileName));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ShouldStageSharpieFrameworkSlices_SkipsWhenSharpieIsDisabled()
     {
         var selectedTargets = new[] { CreateTarget("Auth", "FirebaseAuth") };
