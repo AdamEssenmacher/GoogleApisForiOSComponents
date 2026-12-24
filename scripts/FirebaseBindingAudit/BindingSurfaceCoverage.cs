@@ -309,7 +309,7 @@ internal sealed class BindingSurfaceCoverageBuilder
     }
 
     // The packages both test hosts reference directly. Their references come after this props file
-    // is imported, so each is handed over as a BindingSurfaceBasePackage item, which the host swaps
+    // is imported, so each is handed over as a HostBasePackage item, which the host swaps
     // in for its own reference.
     private static readonly HashSet<string> HostReferencedPackageIds = new(StringComparer.Ordinal)
     {
@@ -372,7 +372,7 @@ internal sealed class BindingSurfaceCoverageBuilder
                         new XAttribute("Version", package.Version)))),
             new XElement("ItemGroup",
                 basePackages.Select(package =>
-                    new XElement("BindingSurfaceBasePackage",
+                    new XElement("HostBasePackage",
                         new XAttribute("Include", package.Id),
                         new XAttribute("Version", package.Version)))),
             new XElement("ItemGroup",
