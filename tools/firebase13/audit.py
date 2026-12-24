@@ -6,9 +6,30 @@ Stage them first with `native.py externals`, which verifies the pinned archive.
 import argparse
 import json
 from pathlib import Path
+import plistlib
+import shutil
 import subprocess
-from generate import ROOT, MANIFEST
-from native import staged_framework, validate_schema
+from generate import ROOT, MANIFEST, platforms
+from native import STAGE, staged_framework, validate_schema
+
+
+def whole_framework(package, asset, directory):
+    """One XCFramework with every platform's slices again: the audit checks each slice a project builds for.
+
+    Staging keeps one trimmed copy per platform, so this links their slices side by side.
+    """
+    copies=[staged_framework(package,asset,platform) for platform in platforms(asset)]
+    for copy in copies:
+        if not copy.exists():raise ValueError('Stage the verified archive before auditing: '+str(copy))
+    whole=directory/copies[0].name;whole.mkdir(parents=True)
+    libraries=[]
+    for copy in copies:
+        for library in plistlib.loads((copy/'Info.plist').read_bytes())['AvailableLibraries']:
+            (whole/library['LibraryIdentifier']).symlink_to((copy/library['LibraryIdentifier']).resolve(),target_is_directory=True)
+            libraries.append(library)
+    info=plistlib.loads((copies[0]/'Info.plist').read_bytes());info['AvailableLibraries']=libraries
+    (whole/'Info.plist').write_bytes(plistlib.dumps(info))
+    return whole.resolve()
 
 
 def main():
@@ -17,11 +38,11 @@ def main():
     args=parser.parse_args()
     m=json.loads(MANIFEST.read_text());validate_schema(m)
     directory=ROOT/'externals';directory.mkdir(exist_ok=True)
+    assembled=STAGE/'_audit';shutil.rmtree(assembled,ignore_errors=True)
     for package in m['packages']:
         for asset in package['assets']:
             if asset['kind']!='XCFramework':continue
-            source=staged_framework(package,asset).resolve()
-            if not source.exists():raise ValueError('Stage the verified archive before auditing: '+str(source))
+            source=whole_framework(package,asset,assembled)
             destination=directory/source.name
             if destination.is_symlink() and destination.resolve()==source:continue
             if destination.exists() or destination.is_symlink():

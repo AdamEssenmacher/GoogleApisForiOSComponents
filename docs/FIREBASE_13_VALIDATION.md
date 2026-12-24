@@ -7,14 +7,11 @@ been published by this work.
 ## Environment
 
 - macOS on Apple silicon, Xcode 27.3, .NET SDK 11.0.101 with workload set
-  11.0.101.2.
-- This is the toolchain `global.json` and `nativeBuild` in
-  `eng/firebase-release.json` pin. The full pass below ran before the pin was
-  moved to it, with a temporary local `global.json` of the same content. After
-  the move, a shorter pass repeated the unit tests, packed the Core closure
-  through the Cake entry point, re-inspected all 23 packages, repeated the symbol
-  check, and rebuilt and launched the three iOS simulator consumers (Core; Analytics
-  + Auth + Firestore, with and without the advertising-ID switch).
+  11.0.101.2: the toolchain `global.json` and `nativeBuild` in
+  `eng/firebase-release.json` pin.
+- The pass ran on a local branch based on the default branch, after the packed
+  delivery work was rebased onto it. Nothing was pushed, and the audit-wrapper
+  fix and this record were written after the packages were built.
 - The frameworks came from a local copy of the official archive, supplied with
   `--archive`. The producer's own download path was not exercised.
 
@@ -37,7 +34,8 @@ been published by this work.
   device, simulator and Catalyst slices.
 - **Binding audit.** All 16 Firebase product audits pass against the staged
   frameworks with Sharpie 26.3.0.11: no failures, 226 documented dispositions
-  matched. CloudFirestore and Storage use the Sharpie fallback comparison, as
+  matched. The audit checks every slice a project builds for, so its wrapper
+  presents each framework with its iOS and Mac Catalyst slices together. CloudFirestore and Storage use the Sharpie fallback comparison, as
   configured. The audit also lists 115 suppression rules that matched nothing in
   this pass; it reports them without failing, and they were not reviewed here.
 - **Consumers.** Each run restores online into an isolated NuGet cache and then
@@ -67,24 +65,30 @@ been published by this work.
 - **Crashlytics upload tool.** In a restored package, the shipped verification
   target accepts the packed `upload-symbols`, its digest equals the manifest's,
   and a copy of it runs and prints its usage.
-- **Unit tests.** 14 manifest/delivery/archive tests, 7 Crashlytics upload
-  integrity tests, 72 release-tool tests, 9 of 10 legacy-producer tests and 125
-  binding-audit tests pass. The tenth legacy-producer test fails by design; see
-  the legacy Sign-In lane below. The delivery tests stage a fixture archive with the
-  real producer and confirm that inspection accepts the result and rejects an
-  altered binary, link, resource, slice list or XCFramework metadata, and stray
-  files in the sidecar, under `build/`, or elsewhere in the package.
+- **Unit tests.** 14 manifest/delivery/archive tests, 15 Crashlytics upload
+  tests, 76 release-tool tests, 6 CI-plan tests and 10 legacy-producer tests pass.
+  143 of 144 binding-audit tests pass; the exception is described under native
+  macOS below. The delivery tests stage a fixture archive with the real producer
+  and confirm that inspection accepts the result and rejects an altered binary,
+  link, resource, slice list or XCFramework metadata, and stray files in the
+  sidecar, under `build/`, or elsewhere in the package.
+- **Legacy baseline.** The locked non-Firebase source is the default branch's
+  head at the time of the rebase. Fingerprints computed from it equal those in the
+  manifest of the published Sign-In 10.1.0.2 release.
 
 ## Not run, and limits
 
+- **Native macOS.** The default branch's Firebase 12 packages also target
+  `net10.0-macos`. The Firebase 13 projects here target iOS and Mac Catalyst only,
+  so 20 packages lose a target they have at 12.19.3.2. One binding-audit unit test
+  that expects macOS coverage fails for that reason, and the package readmes
+  inherited from the default branch still describe a macOS target. The official
+  archive carries a macOS slice for every framework those 20 packages own except
+  RecaptchaInterop and GoogleAdsOnDeviceConversion, matching what the default
+  branch supports. This has to be resolved before a release.
 - **GitHub CI.** The renamed workflow has not run.
-- **Legacy Sign-In lane.** The locked legacy baseline builds from its own source
-  tree, whose `global.json` pins the older SDK and Xcode 27.1. The producer
-  refuses to run while the repository's `global.json` differs from that baseline's,
-  so one legacy-producer unit test fails and the workflow's legacy Sign-In job,
-  which still selects Xcode 27.1, cannot pass. Either the baseline must advance
-  to a commit built on the current toolchain, or the lane must be allowed its own
-  pinned toolchain.
+- **Legacy Sign-In job.** The lock, its unit tests and the fingerprint comparison
+  pass locally. The job's native production and consumer builds were not run.
 - **Release builds.** Consumers were Debug builds with managed linking disabled.
   Linked or Release builds, and a real dSYM upload, were not exercised.
 - **Device and Catalyst execution.** Device and Mac Catalyst apps were built but
@@ -99,8 +103,10 @@ been published by this work.
   Sign-In dependency bounds are incompatible; see
   [FIREBASE_13_NATIVE_DELIVERY.md](FIREBASE_13_NATIVE_DELIVERY.md).
 - **Publication.** It remains disabled. The older Firebase publisher's candidate
-  validation, artifact handoff and evidence sealing have not been rerun for these
-  packages, and the complete matrix must be repeated for the exact release commit.
+  inspection expects every platform's slices in one sidecar and native references
+  declared in the project file, so it does not yet accept these packages; its
+  artifact handoff and evidence sealing have not been rerun either. The complete
+  matrix must be repeated for the exact release commit.
 - **Licensing.** Packing the frameworks means the NuGets redistribute Google's
   binaries. That review is open; see the Licensing section of
   [FIREBASE_13_NATIVE_DELIVERY.md](FIREBASE_13_NATIVE_DELIVERY.md).
