@@ -10,7 +10,24 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 TARGETS = ROOT / 'source/Firebase/Crashlytics/Crashlytics.targets'
-TOOL = b'#!/bin/sh\nprintf executed >> "$TEST_UPLOAD_MARKER"\n'
+# The fixture tool records that it ran and the arguments it was given.
+TOOL = b'#!/bin/sh\nprintf executed >> "$TEST_UPLOAD_MARKER"\nprintf \'%s\\n\' "$@" >> "$TEST_UPLOAD_MARKER.args"\n'
+TOOL += b'case "$5" in *.appex.dSYM) exit "${TEST_EXTENSION_EXIT:-0}";; esac\n'
+
+# Model the SDK's app generation list separately from what exists on disk.
+APP_SYMBOL_ITEMS = """
+<PropertyGroup>
+  <AppBundleExtension>.app</AppBundleExtension>
+  <AppBundleDir Condition="'$(AppBundleDir)'==''">$(DeviceSpecificOutputPath)$(AssemblyName).app</AppBundleDir>
+  <_AppBundleName>$([System.IO.Path]::GetFileNameWithoutExtension($(AppBundleDir)))</_AppBundleName>
+</PropertyGroup>
+<ItemGroup Condition="'$(NoDSymUtil)'!='true'">
+  <_GenerateDSymItems Include="$(AppBundleDir)/Contents/MacOS/$(AssemblyName)">
+    <DSymName>$(_AppBundleName).app.dSYM</DSymName><DSymDir>$(AppBundleDir).dSYM</DSymDir>
+  </_GenerateDSymItems>
+</ItemGroup>
+"""
+
 
 
 def targets_property(name):
@@ -18,16 +35,19 @@ def targets_property(name):
     if not value:
         raise AssertionError('Crashlytics.targets is missing ' + name)
     return value.strip()
-SHIMS = r'''
+REMOTE_TASKS = r'''
 <UsingTask TaskName="Exec" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll" Override="true">
 <ParameterGroup><Command ParameterType="System.String" Required="true"/><SessionId ParameterType="System.String"/></ParameterGroup>
 <Task><Using Namespace="System"/><Using Namespace="System.IO"/><Using Namespace="System.Diagnostics"/>
 <Code Type="Fragment" Language="cs"><![CDATA[
-var psi = new ProcessStartInfo("/bin/sh") { UseShellExecute = false };
+// Report the command's output through the build log: a build that runs out of process does not
+// share its console with the caller.
+var psi = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
 var script = Path.GetTempFileName(); File.WriteAllText(script, Command);
 psi.Arguments = "\"" + script + "\"";
 if (!string.IsNullOrEmpty(SessionId)) psi.WorkingDirectory = Environment.GetEnvironmentVariable("TEST_REMOTE_ROOT");
-try { using (var p = Process.Start(psi)) { p.WaitForExit(); if (p.ExitCode != 0) { Log.LogError("Fixture Exec failed: " + p.ExitCode); return false; } } }
+try { using (var p = Process.Start(psi)) { var errors = p.StandardError.ReadToEndAsync(); var output = p.StandardOutput.ReadToEnd(); p.WaitForExit();
+  Log.LogMessage(Microsoft.Build.Framework.MessageImportance.High, output + errors.Result); if (p.ExitCode != 0) { Log.LogError("Fixture Exec failed: " + p.ExitCode); return false; } } }
 finally { File.Delete(script); }
 return true;
 ]]></Code></Task></UsingTask>
@@ -50,7 +70,7 @@ class UploadIntegrityTests(unittest.TestCase):
         self.assertIn('NuGet global packages folder', log)
         self.assertIn('restore again', log)
 
-    def exercise(self, remote=False, content=TOOL, enabled=True, tamper=False, continue_on_error=False, recover=False, output_type="Exe", app_extension=False):
+    def exercise(self, remote=False, content=TOOL, enabled=True, tamper=False, continue_on_error=False, recover=False, output_type="Exe", app_extension=False, properties=(), dsym=None, project_targets='', extension_exit=0, directory_targets=''):
         with tempfile.TemporaryDirectory(prefix='crashlytics-integrity-') as tmp:
             root = Path(tmp).resolve()
             (root / 'global.json').write_bytes((ROOT / 'global.json').read_bytes())
@@ -61,18 +81,27 @@ class UploadIntegrityTests(unittest.TestCase):
             script = cache / targets_property('_FirebaseScriptName')
             if content is not None: script.write_bytes(content)
             marker = root / 'executed'
+            self.tool_arguments = None
+            if dsym:
+                (root / dsym).mkdir(parents=True)
             project = root / 'fixture.proj'
-            project.write_text('<Project>' + SHIMS + '<Import Project="' + str(shipped) + '"/></Project>')
-            env = dict(os.environ, TEST_UPLOAD_MARKER=str(marker), TEST_REMOTE_ROOT=str(root / 'remote'), TEST_TAMPER_REMOTE=str(tamper).lower(),
-                       # The fixture tool's output is asserted on, so it must not go to a shared build server.
-                       DOTNET_CLI_USE_MSBUILD_SERVER='0', MSBUILDDISABLENODEREUSE='1')
+            # Local uploads use the real Exec task. Only remote builds need a session shim.
+            tasks = REMOTE_TASKS if remote else ''
+            (root / 'Directory.Build.targets').write_text('<Project>' + directory_targets + '</Project>')
+            project.write_text(
+                '<Project><Import Project="' + str(TARGETS.with_suffix('.props')) + '"/>' +
+                APP_SYMBOL_ITEMS + tasks + project_targets + '<Import Project="' + str(shipped) +
+                '"/><Import Project="Directory.Build.targets"/></Project>')
+            env = dict(os.environ, TEST_EXTENSION_EXIT=str(extension_exit), TEST_UPLOAD_MARKER=str(marker), TEST_REMOTE_ROOT=str(root / 'remote'), TEST_TAMPER_REMOTE=str(tamper).lower())
             name = '_FirebaseCrashlyticsUploadDSymToFirebaseOn' + ('Windows' if remote else 'Mac')
             command = ['dotnet', 'msbuild', str(project), '-nologo', '-t:' + name,
                        '-p:_FirebaseCrashlyticsScriptSha256=' + hashlib.sha256(TOOL).hexdigest(),
                        '-p:FirebaseCrashlyticsUploadSymbolsEnabled=' + str(enabled),
-                       '-p:FirebaseCrashlyticsUploadSymbolsContinueOnError=' + str(continue_on_error),
                        '-p:IsMacEnabled=true', '-p:BuildSessionId=fixture',
                        '-p:OutputType=' + output_type, '-p:IsAppExtension=' + str(app_extension)]
+            if continue_on_error is not None:
+                command.append('-p:FirebaseCrashlyticsUploadSymbolsContinueOnError=' + str(continue_on_error))
+            command += ['-p:' + item for item in properties]
             result = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
             if recover:
                 self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
@@ -82,6 +111,9 @@ class UploadIntegrityTests(unittest.TestCase):
                 cache.mkdir()
                 script.write_bytes(TOOL)
                 result = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
+            arguments = Path(str(marker) + '.args')
+            if arguments.exists():
+                self.tool_arguments = [a.replace(str(root), '<root>').replace('\\', '/') for a in arguments.read_text().splitlines()]
             return result.returncode, marker.exists(), result.stdout + result.stderr
 
     def test_library_consumers_skip_verification_and_execution(self):
@@ -128,6 +160,185 @@ class UploadIntegrityTests(unittest.TestCase):
         self.assertNotEqual(0, code, log)
         self.assertFalse(executed)
         self.assertIn('FAILED', log)
+
+    APP = ('AssemblyName=App', 'DeviceSpecificOutputPath=bin/')
+
+    def test_upload_arguments_follow_the_app_platform(self):
+        expected = {
+            'net10.0-ios': ['-gsp', '<root>/bin/App.app/GoogleService-Info.plist', '-p', 'ios', '<root>/bin/App.app.dSYM'],
+            'net10.0-macos': ['-gsp', '<root>/bin/App.app/Contents/Resources/GoogleService-Info.plist', '-p', 'mac', '<root>/bin/App.app.dSYM'],
+            # A Mac Catalyst bundle is laid out like a macOS one, but the app is an iOS app.
+            'net10.0-maccatalyst': ['-gsp', '<root>/bin/App.app/Contents/Resources/GoogleService-Info.plist', '-p', 'ios', '<root>/bin/App.app.dSYM'],
+        }
+        for framework, arguments in expected.items():
+            with self.subTest(framework=framework):
+                code, executed, log = self.exercise(properties=self.APP + ('TargetFramework=' + framework,), dsym='bin/App.app.dSYM')
+                self.assertEqual(0, code, log)
+                self.assertTrue(executed, log)
+                self.assertEqual(arguments, self.tool_arguments)
+
+    def test_macos_upload_follows_the_bundle_path_the_sdk_computed(self):
+        # The macOS SDK names the bundle after ApplicationTitle when one is set and reports it as AppBundleDir.
+        macos = self.APP + ("TargetFramework=net10.0-macos", "AppBundleDir=bin/Reader's Notes.app")
+        code, executed, log = self.exercise(properties=macos, dsym="bin/Reader's Notes.app.dSYM")
+        self.assertEqual(0, code, log)
+        self.assertEqual(["-gsp", "<root>/bin/Reader's Notes.app/Contents/Resources/GoogleService-Info.plist", "-p", "mac",
+                          "<root>/bin/Reader's Notes.app.dSYM"], self.tool_arguments)
+        # A dSYM under the assembly name is not this app's.
+        code, executed, log = self.exercise(properties=macos, dsym='bin/App.app.dSYM', continue_on_error=True)
+        self.assertFalse(executed, log)
+        self.assertIn("Reader's Notes.app.dSYM", log)
+
+    def test_macos_extension_upload_waits_for_containing_app(self):
+        macos = self.APP + ('TargetFramework=net10.0-macos',)
+        code, executed, log = self.exercise(properties=macos, content=None,
+                                            output_type="Library", app_extension=True)
+        self.assertEqual(0, code, log)
+        self.assertFalse(executed)
+        # Feed the extension's marked SDK item to the containing app, as postprocessing.items does.
+        fixture = """
+<Target Name="_CollectItemsForPostProcessing">
+  <ItemGroup><_PostProcessingItem Include="Reader.appex/Contents/MacOS/Reader">
+    <DSymDir>bin/Reader.appex.dSYM</DSymDir><IsAppExtension>true</IsAppExtension><SourceProjectPath>$(MSBuildProjectDirectory)</SourceProjectPath>
+  </_PostProcessingItem></ItemGroup>
+</Target>
+<Target Name="ExtensionItems" DependsOnTargets="_CollectItemsForPostProcessing" Returns="@(_PostProcessingItem)" />
+<Target Name="GenerateExtensionSymbols" BeforeTargets="_FirebaseCrashlyticsLocateDSym">
+  <PropertyGroup Condition="'$(ExtensionContinueOnError)'!=''">
+    <ExtensionPolicyOverride>FirebaseCrashlyticsUploadSymbolsContinueOnError=$(ExtensionContinueOnError)</ExtensionPolicyOverride>
+  </PropertyGroup>
+  <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="ExtensionItems"
+           Properties="IsAppExtension=true;AppBundleDir=bin/Reader.appex;$(ExtensionPolicyOverride)">
+    <Output TaskParameter="TargetOutputs" ItemName="_PostProcessingItem" />
+  </MSBuild>
+  <ItemGroup><_GenerateDSymItems Include="@(_PostProcessingItem)" Condition="'$(SkipExtensionSymbols)'!='true'" /></ItemGroup>
+  <MakeDir Directories="bin/Reader.appex.dSYM" />
+</Target>"""
+        code, executed, log = self.exercise(properties=macos, project_targets=fixture, dsym="bin/App.app.dSYM")
+        self.assertEqual(0, code, log)
+        self.assertTrue(executed, log)
+        self.assertEqual(['-gsp', '<root>/bin/App.app/Contents/Resources/GoogleService-Info.plist',
+                          '-p', 'mac', '<root>/bin/App.app.dSYM',
+                          '-gsp', '<root>/bin/Reader.appex/Contents/Resources/GoogleService-Info.plist',
+                          '-p', 'mac', '<root>/bin/Reader.appex.dSYM'], self.tool_arguments)
+
+        for strict_extension in (True, False):
+            policy = 'ExtensionContinueOnError=' + str(not strict_extension)
+            for missing in (True, False):
+                with self.subTest(strict_extension=strict_extension, missing=missing):
+                    code, executed, log = self.exercise(
+                        properties=macos + (policy, 'SkipExtensionSymbols=' + str(missing)),
+                        continue_on_error=strict_extension, project_targets=fixture,
+                        dsym='bin/App.app.dSYM', extension_exit=3)
+                    self.assertEqual(code != 0, strict_extension, log)
+                    if missing:
+                        severity = 'error' if strict_extension else 'warning'
+                        self.assertIn(severity + ' FIRCLS001', log)
+                        self.assertIn('Reader.appex.dSYM', log)
+                        self.assertNotIn('<root>/bin/Reader.appex.dSYM', self.tool_arguments or [])
+                    else:
+                        self.assertIn('<root>/bin/Reader.appex.dSYM', self.tool_arguments)
+                        self.assertIn('code 3', log)
+
+        # Apply strict mode to the extension only, after NuGet imports the package targets.
+        code, _, log = self.exercise(
+            properties=macos, continue_on_error=None, project_targets=fixture,
+            dsym='bin/App.app.dSYM', extension_exit=3,
+            directory_targets="""<PropertyGroup Condition="'$(IsAppExtension)'=='true'">
+                <FirebaseCrashlyticsUploadSymbolsContinueOnError>false</FirebaseCrashlyticsUploadSymbolsContinueOnError>
+              </PropertyGroup>""")
+        self.assertNotEqual(0, code, log)
+        self.assertIn('code 3', log)
+
+    def test_directory_targets_can_require_app_symbols(self):
+        code, executed, log = self.exercise(
+            properties=self.APP + ('TargetFramework=net10.0-macos',), continue_on_error=None,
+            directory_targets="""<PropertyGroup>
+                <FirebaseCrashlyticsUploadSymbolsContinueOnError>false</FirebaseCrashlyticsUploadSymbolsContinueOnError>
+              </PropertyGroup>""")
+        self.assertNotEqual(0, code, log)
+        self.assertIn('error FIRCLS001', log)
+        self.assertFalse(executed)
+
+    def test_stale_macos_dsym_skips_verification_and_uses_app_failure_policy(self):
+        for tolerate in (True, False):
+            with self.subTest(tolerate=tolerate):
+                code, executed, log = self.exercise(
+                    properties=self.APP + ('TargetFramework=net10.0-macos', 'NoDSymUtil=true'),
+                    dsym='bin/App.app.dSYM', content=None, continue_on_error=tolerate)
+                self.assertEqual(code == 0, tolerate, log)
+                self.assertFalse(executed)
+                self.assertIn(('warning' if tolerate else 'error') + ' FIRCLS001', log)
+                self.assertNotIn('upload tool is missing', log)
+
+    def test_universal_macos_inner_builds_neither_upload_nor_complain(self):
+        # Each per-architecture inner build runs Build before the outer build has produced a dSYM.
+        inner = self.APP + ('TargetFramework=net10.0-macos', '_IsMultiRidBuild=true')
+        for continue_on_error in (True, False):
+            with self.subTest(continue_on_error=continue_on_error):
+                code, executed, log = self.exercise(properties=inner, continue_on_error=continue_on_error)
+                self.assertEqual(0, code, log)
+                self.assertFalse(executed, log)
+                self.assertNotIn('NoDSymUtil', log)
+        # The same property on an iOS build changes nothing.
+        code, executed, log = self.exercise(properties=self.APP + ('TargetFramework=net10.0-ios', '_IsMultiRidBuild=true'))
+        self.assertTrue(executed, log)
+
+    def test_mac_catalyst_follows_the_macos_dsym_rules(self):
+        catalyst = self.APP + ('TargetFramework=net10.0-maccatalyst',)
+        # A universal build's per-architecture inner builds have nothing to upload yet.
+        code, executed, log = self.exercise(properties=catalyst + ('_IsMultiRidBuild=true',), continue_on_error=False)
+        self.assertEqual(0, code, log)
+        self.assertFalse(executed, log)
+        self.assertNotIn('NoDSymUtil', log)
+        # An ordinary build produces no dSYM, so the upload is skipped with the documented diagnostic
+        # instead of running the tool against paths that do not exist.
+        code, executed, log = self.exercise(properties=catalyst, content=None, continue_on_error=True)
+        self.assertEqual(0, code, log)
+        self.assertFalse(executed, log)
+        self.assertIn('warning FIRCLS001', log)
+        self.assertNotIn('upload tool is missing', log)
+        code, executed, log = self.exercise(properties=catalyst, continue_on_error=False)
+        self.assertNotEqual(0, code, log)
+        self.assertFalse(executed, log)
+        self.assertIn('error FIRCLS001', log)
+
+    def test_macos_build_without_dsym_skips_the_upload_and_says_why(self):
+        macos = self.APP + ('TargetFramework=net10.0-macos',)
+        # The default tolerates upload failures, so a missing dSYM is a warning that names the fix.
+        code, executed, log = self.exercise(properties=macos, continue_on_error=True)
+        self.assertEqual(0, code, log)
+        self.assertFalse(executed, log)
+        self.assertIn('NoDSymUtil', log)
+        # The message carries a stable code, so it can be suppressed or kept out of warnings-as-errors.
+        self.assertIn('warning FIRCLS001', log)
+        # SDK projects feed NoWarn into this property; the bare fixture project sets it directly.
+        code, executed, log = self.exercise(properties=macos + ('MSBuildWarningsAsMessages=FIRCLS001',), continue_on_error=True)
+        self.assertEqual(0, code, log)
+        self.assertNotIn('warning FIRCLS001', log)
+        code, executed, log = self.exercise(properties=macos + ('MSBuildTreatWarningsAsErrors=true',), continue_on_error=True)
+        self.assertNotEqual(0, code, log)
+        code, executed, log = self.exercise(
+            properties=macos + ('MSBuildTreatWarningsAsErrors=true', 'MSBuildWarningsNotAsErrors=FIRCLS001'), continue_on_error=True)
+        self.assertEqual(0, code, log)
+        self.assertIn('warning FIRCLS001', log)
+        # A consumer who asked for upload failures to break the build still gets a failed build.
+        code, executed, log = self.exercise(properties=macos, continue_on_error=False)
+        self.assertNotEqual(0, code, log)
+        self.assertFalse(executed, log)
+        self.assertIn('error FIRCLS001', log)
+        # With nothing to upload the tool is not verified, so a package without it cannot fail the build.
+        code, executed, log = self.exercise(properties=macos, content=None, continue_on_error=True)
+        self.assertEqual(0, code, log)
+        self.assertFalse(executed, log)
+        self.assertIn('warning FIRCLS001', log)
+        self.assertNotIn('upload tool is missing', log)
+        # Once there is a dSYM the tool is verified before it can run.
+        with_dsym = dict(properties=macos, dsym='bin/App.app.dSYM', continue_on_error=True)
+        for content in (b'substituted tool', None):
+            code, executed, log = self.exercise(content=content, **with_dsym)
+            self.assertNotEqual(0, code, log)
+            self.assertFalse(executed)
 
     def test_upload_disabled_does_not_require_or_execute_tool(self):
         for remote in (False, True):

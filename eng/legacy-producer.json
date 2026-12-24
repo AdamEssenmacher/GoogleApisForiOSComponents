@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "commit": "8cee0d065459f1d98c0ac9ff27d15484c92d5afd",
-  "tree": "478647f3633b32b60bf1470e09a3271d77182b6b",
+  "commit": "3b992ce15ba0786ccd9d242bfda2a4cf809eb7ee",
+  "tree": "90233e23af38deb833c74cf3ea04780b5cb64983",
   "artifacts": [
     {
       "key": "Firebase.ABTesting",
       "id": "AdamE.Firebase.iOS.ABTesting",
-      "version": "12.19.3",
+      "version": "12.19.3.2",
       "project": "source/Firebase/ABTesting/ABTesting.csproj",
       "dependencies": [
         "Firebase.Core"
@@ -16,7 +16,7 @@
     {
       "key": "Firebase.Analytics",
       "id": "AdamE.Firebase.iOS.Analytics",
-      "version": "12.19.3",
+      "version": "12.19.3.2",
       "project": "source/Firebase/Analytics/Analytics.csproj",
       "dependencies": [
         "Firebase.Core",
@@ -28,7 +28,7 @@
     {
       "key": "Firebase.Auth",
       "id": "AdamE.Firebase.iOS.Auth",
-      "version": "12.19.3",
+      "version": "12.19.3.2",
       "project": "source/Firebase/Auth/Auth.csproj",
       "dependencies": [
         "Firebase.Core",
@@ -39,7 +39,7 @@
     {
       "key": "Firebase.CloudFirestore",
       "id": "AdamE.Firebase.iOS.CloudFirestore",
-      "version": "12.19.3",
+      "version": "12.19.3.2",
       "project": "source/Firebase/CloudFirestore/CloudFirestore.csproj",
       "dependencies": [
         "Firebase.Core",
@@ -50,7 +50,7 @@
     {
       "key": "Firebase.CloudFunctions",
       "id": "AdamE.Firebase.iOS.CloudFunctions",
-      "version": "12.19.3",
+      "version": "12.19.3.2",
       "project": "source/Firebase/CloudFunctions/CloudFunctions.csproj",
       "dependencies": [
         "Firebase.Core",
@@ -61,7 +61,7 @@
     {
       "key": "Firebase.CloudMessaging",
       "id": "AdamE.Firebase.iOS.CloudMessaging",
-      "version": "12.19.3",
+      "version": "12.19.3.2",
       "project": "source/Firebase/CloudMessaging/CloudMessaging.csproj",
       "dependencies": [
         "Firebase.Core",
@@ -72,7 +72,7 @@
     {
       "key": "Firebase.Core",
       "id": "AdamE.Firebase.iOS.Core",
-      "version": "12.19.3",
+      "version": "12.19.3.2",
       "project": "source/Firebase/Core/Core.csproj",
       "dependencies": [
         "Google.GoogleDataTransport",
@@ -86,7 +86,7 @@
     {
       "key": "Firebase.Crashlytics",
       "id": "AdamE.Firebase.iOS.Crashlytics",
-      "version": "12.19.3",
+      "version": "12.19.3.2",
       "project": "source/Firebase/Crashlytics/Crashlytics.csproj",
       "dependencies": [
         "Firebase.Core",
@@ -97,7 +97,7 @@
     {
       "key": "Firebase.Database",
       "id": "AdamE.Firebase.iOS.Database",
-      "version": "12.19.3",
+      "version": "12.19.3.2",
       "project": "source/Firebase/Database/Database.csproj",
       "dependencies": [
         "Firebase.Core"
@@ -107,7 +107,7 @@
     {
       "key": "Firebase.InAppMessaging",
       "id": "AdamE.Firebase.iOS.InAppMessaging",
-      "version": "12.19.3",
+      "version": "12.19.3.2",
       "project": "source/Firebase/InAppMessaging/InAppMessaging.csproj",
       "dependencies": [
         "Firebase.Core",
@@ -119,7 +119,7 @@
     {
       "key": "Firebase.Installations",
       "id": "AdamE.Firebase.iOS.Installations",
-      "version": "12.19.3",
+      "version": "12.19.3.2",
       "project": "source/Firebase/Installations/Installations.csproj",
       "dependencies": [
         "Firebase.Core"
@@ -129,7 +129,7 @@
     {
       "key": "Firebase.PerformanceMonitoring",
       "id": "AdamE.Firebase.iOS.PerformanceMonitoring",
-      "version": "12.19.3",
+      "version": "12.19.3.2",
       "project": "source/Firebase/PerformanceMonitoring/PerformanceMonitoring.csproj",
       "dependencies": [
         "Firebase.Core",
@@ -142,7 +142,7 @@
     {
       "key": "Firebase.RemoteConfig",
       "id": "AdamE.Firebase.iOS.RemoteConfig",
-      "version": "12.19.3",
+      "version": "12.19.3.2",
       "project": "source/Firebase/RemoteConfig/RemoteConfig.csproj",
       "dependencies": [
         "Firebase.Core",
@@ -154,7 +154,7 @@
     {
       "key": "Firebase.Storage",
       "id": "AdamE.Firebase.iOS.Storage",
-      "version": "12.19.3",
+      "version": "12.19.3.2",
       "project": "source/Firebase/Storage/Storage.csproj",
       "dependencies": [
         "Firebase.Core",
@@ -166,7 +166,7 @@
     {
       "key": "Firebase.AppDistribution",
       "id": "AdamE.Firebase.iOS.AppDistribution",
-      "version": "12.19.3",
+      "version": "12.19.3.2",
       "project": "source/Firebase/AppDistribution/AppDistribution.csproj",
       "dependencies": [
         "Firebase.Core",
@@ -177,7 +177,7 @@
     {
       "key": "Firebase.AppCheck",
       "id": "AdamE.Firebase.iOS.AppCheck",
-      "version": "12.19.3",
+      "version": "12.19.3.2",
       "project": "source/Firebase/AppCheck/AppCheck.csproj",
       "dependencies": [
         "Firebase.Core",
@@ -189,7 +189,7 @@
     {
       "key": "Google.GoogleAppMeasurement",
       "id": "AdamE.Google.iOS.GoogleAppMeasurement",
-      "version": "12.19.3",
+      "version": "12.19.3.2",
       "project": "source/Google/GoogleAppMeasurement/GoogleAppMeasurement.csproj",
       "dependencies": [],
       "artifactId": "Google.AppMeasurement"
@@ -239,7 +239,7 @@
     {
       "key": "Google.SignIn",
       "id": "AdamE.Google.iOS.SignIn",
-      "version": "10.1.0.0",
+      "version": "10.1.0.2",
       "project": "source/Google/SignIn/SignIn.csproj",
       "dependencies": [
         "Google.GTMSessionFetcher",
@@ -252,7 +252,7 @@
     {
       "key": "Google.AppCheckCore",
       "id": "AdamE.Google.iOS.AppCheckCore",
-      "version": "11.3.2",
+      "version": "11.3.2.2",
       "project": "source/Google/AppCheckCore/AppCheckCore.csproj",
       "dependencies": [
         "Google.PromisesObjC",
@@ -275,7 +275,7 @@
     {
       "key": "Google.GTMSessionFetcher",
       "id": "AdamE.Google.iOS.GTMSessionFetcher",
-      "version": "3.5.0.8",
+      "version": "3.5.0.10",
       "project": "source/Google/GTMSessionFetcher/GTMSessionFetcher.csproj",
       "dependencies": [],
       "artifactId": "Google.GTMSessionFetcher"
@@ -283,7 +283,7 @@
     {
       "key": "Google.PromisesObjC",
       "id": "AdamE.Google.iOS.PromisesObjC",
-      "version": "2.4.0.8",
+      "version": "2.4.0.10",
       "project": "source/Google/PromisesObjC/PromisesObjC.csproj",
       "dependencies": [],
       "artifactId": "Google.PromisesObjC"
@@ -291,7 +291,7 @@
     {
       "key": "Google.Nanopb",
       "id": "AdamE.Google.iOS.Nanopb",
-      "version": "3.30910.0.6",
+      "version": "3.30910.0.8",
       "project": "source/Google/Nanopb/Nanopb.csproj",
       "dependencies": [],
       "artifactId": "Google.Nanopb"
@@ -299,7 +299,7 @@
     {
       "key": "Google.GoogleUtilities",
       "id": "AdamE.Google.iOS.GoogleUtilities",
-      "version": "8.1.5",
+      "version": "8.1.5.2",
       "project": "source/Google/GoogleUtilities/GoogleUtilities.csproj",
       "dependencies": [],
       "artifactId": "Google.GoogleUtilities"
@@ -307,7 +307,7 @@
     {
       "key": "Google.GoogleDataTransport",
       "id": "AdamE.Google.iOS.GoogleDataTransport",
-      "version": "10.1.0.6",
+      "version": "10.1.0.8",
       "project": "source/Google/GoogleDataTransport/GoogleDataTransport.csproj",
       "dependencies": [
         "Google.Nanopb",

@@ -29,6 +29,19 @@ public class ReleaseBuildFingerprintTests
     }
 
     [Fact]
+    public void FoundationScopeIgnoresNestedPinsAndLocalsOnlyUnselectedComponentsUse()
+    {
+        var old = BuildInputs.NormalizeComponents(Components, ["FIREBASE"]);
+        var nested = Components.Replace("SharedSetup(\"shared\");",
+            "const string minimum = \"14.0\"; FIREBASE.MacOSMinimum = minimum; FIREBASE.PodSpecs.Single (p => p.Name == \"FirebaseCore\").SupportsMacOS = false; SharedSetup(\"shared\");");
+        Assert.Equal(old, BuildInputs.NormalizeComponents(nested, ["FIREBASE"]));
+        // The same statements are inputs once they concern a selected component.
+        Assert.NotEqual(old, BuildInputs.NormalizeComponents(nested.Replace("FIREBASE.MacOSMinimum", "MAPS.MacOSMinimum"), ["FIREBASE"]));
+        Assert.NotEqual(old, BuildInputs.NormalizeComponents(nested.Replace("FIREBASE.PodSpecs.Single", "MAPS.PodSpecs.Single"), ["FIREBASE"]));
+        Assert.NotEqual(BuildInputs.NormalizeComponents(Components, []), BuildInputs.NormalizeComponents(nested, []));
+    }
+
+    [Fact]
     public void FoundationScopeIncludesSelectedTransitiveDependencyPins()
     {
         Assert.NotEqual(BuildInputs.NormalizeComponents(Components, []),

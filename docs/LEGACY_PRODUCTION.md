@@ -3,7 +3,7 @@
 The Firebase 13 experiment and the existing non-Firebase products require different
 shared native dependencies. The compatibility producer keeps the pre-migration
 source baseline pinned by commit and tree in `eng/legacy-producer.json`. Sign-In
-stays at native 10.1.0 and package 10.1.0.0, with its existing dependency bounds,
+stays at native 10.1.0 and package 10.1.0.2, with its existing dependency bounds,
 managed APIs, target frameworks, native ownership and packed-framework delivery.
 Maps/Places and deferred products retain their original delivery behavior too.
 
@@ -55,13 +55,13 @@ for inspection and are removed by the existing `clean` target. Current non-Fireb
 source, package readmes/icons, shared compiler inputs and Cake declarations are
 checked against the locked inputs. A later edit fails with guidance instead of
 silently building stale source. Advancing a legacy baseline requires a reviewed
-compatible source commit and package/version validation; the published 10.1.0
-fingerprint fixture is retained as regression evidence.
+compatible source commit and package/version validation; the fingerprints of the
+published 10.1.0.2 release are kept as a fixture and serve as regression evidence.
 
 Release fingerprints and native-reference inspection use the same locked source
 that actually builds these packages. The producer commit is recorded separately in
 validation manifests. The frozen legacy metadata and source fingerprints match the
-published Sign-In 10.1.0 release, allowing reuse without a binding revision. No
+published Sign-In 10.1.0.2 release, allowing reuse without a binding revision. No
 existing package ID/version may be overwritten with a different payload.
 
 ## Validation

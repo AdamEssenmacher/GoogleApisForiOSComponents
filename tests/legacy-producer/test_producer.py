@@ -26,7 +26,7 @@ class LegacyProducerTests(unittest.TestCase):
         self.assertEqual(plan['legacy'],['Google.SignIn'])
         records={p['key']:p for p in plan['legacyPackages']}
         self.assertEqual(len(records),5)
-        self.assertEqual(records['Google.SignIn']['version'],'10.1.0.0')
+        self.assertEqual(records['Google.SignIn']['version'],'10.1.0.2')
         self.assertTrue(records['Google.AppCheckCore']['version'].startswith('11.'))
         self.assertTrue(records['Google.GTMSessionFetcher']['version'].startswith('3.'))
 
@@ -119,15 +119,15 @@ class LegacyProducerTests(unittest.TestCase):
             file=stage/'output/fixture.nupkg'
             def package(id,version):
                 with zipfile.ZipFile(file,'w') as z:z.writestr('fixture.nuspec',f'<package><metadata><id>{id}</id><version>{version}</version></metadata></package>')
-            package(item['id'],'10.1.0.1')
+            package(item['id'],'10.1.0.1')  # An earlier revision is not the locked one.
             with self.assertRaisesRegex(ValueError,'version changed'):producer.copy_outputs(root,stage,[item],True)
             package('AdamE.Unrelated','10.1.0')
             with self.assertRaisesRegex(ValueError,'Unexpected legacy output'):producer.copy_outputs(root,stage,[item],True)
-            package(item['id'],'10.1.0');producer.copy_outputs(root,stage,[item],True)
+            package(item['id'],item['version']);producer.copy_outputs(root,stage,[item],True)
             self.assertEqual((root/'output/fixture.nupkg').read_bytes(),file.read_bytes())
 
-    def test_effective_inputs_match_the_published_1010_fingerprints(self):
-        fixture=json.loads((ROOT/'tests/fixtures/legacy-producer/signin-10.1.0.json').read_text())
+    def test_effective_inputs_match_the_published_fingerprints(self):
+        fixture=json.loads((ROOT/'tests/fixtures/legacy-producer/signin-10.1.0.2.json').read_text())
         release.configure_channel('signin')
         try:
             actual=release.snapshot(fixture['metadata'])

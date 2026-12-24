@@ -11,6 +11,17 @@ public static class BuildInputs
     public static string NormalizeComponents(string text, HashSet<string> excludedArtifacts)
     {
         var root = new ComponentScopeRewriter(excludedArtifacts).Visit(Parse(text))!;
+        // A local that only excluded statements used declares nothing about the selected components.
+        while (true)
+        {
+            var used = References(root).ToHashSet();
+            var unused = root.DescendantNodes().OfType<LocalDeclarationStatementSyntax>()
+                .Where(d => d.Parent is BlockSyntax && d.Declaration.Variables.All(v => !used.Contains(v.Identifier.ValueText)))
+                .ToArray();
+            if (unused.Length == 0)
+                break;
+            root = root.RemoveNodes(unused, SyntaxRemoveOptions.KeepNoTrivia)!;
+        }
         root = root.ReplaceTrivia(root.DescendantTrivia(descendIntoTrivia: true)
             .Where(t => t.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia)
                 || t.IsKind(SyntaxKind.MultiLineDocumentationCommentTrivia)), (_, _) => default);
@@ -40,12 +51,20 @@ public static class BuildInputs
 
         public override SyntaxNode? VisitExpressionStatement(ExpressionStatementSyntax node)
         {
-            if (node.Expression is AssignmentExpressionSyntax {
-                    Left: MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax artifact } }
+            // An assignment into an artifact, however deep: X.PodSpecs = ..., X.PodSpecs.Single (...).Flag = ...
+            if (node.Expression is AssignmentExpressionSyntax { Left: MemberAccessExpressionSyntax target }
+                && Receiver(target) is IdentifierNameSyntax artifact
                 && excluded.Contains(artifact.Identifier.ValueText))
                 return null;
             return base.VisitExpressionStatement(node);
         }
+
+        static ExpressionSyntax Receiver(ExpressionSyntax expression) => expression switch
+        {
+            MemberAccessExpressionSyntax member => Receiver(member.Expression),
+            InvocationExpressionSyntax call => Receiver(call.Expression),
+            _ => expression,
+        };
 
         public override SyntaxNode? VisitInitializerExpression(InitializerExpressionSyntax node)
         {
