@@ -59,6 +59,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      # The runner's default Xcode may differ from the pinned one; select it for this job only.
+      - name: Select pinned Xcode
+        run: tools/ci/select-xcode.sh "$(python3 -c "import json; print(json.load(open('eng/firebase-release.json'))['nativeBuild']['xcode'])")"
+
       - name: Toolchain versions
         run: |
           xcodebuild -version

@@ -41,8 +41,10 @@ outside collaborators**, and only approve fork runs after reading their workflow
 ## Machine requirements
 
 - Apple Silicon Mac, logged in to a GUI session. Simulator tests need one.
-- The pinned Xcode installed anywhere under `/Applications` (any app name; for example
-  `Xcode-27.3.0.app` from Xcodes). Jobs select it with `tools/ci/select-xcode.sh`, which sets
+- The pinned Xcode installed directly in `/Applications`, in a bundle whose name starts with
+  `Xcode` and ends in `.app` (for example `Xcode.app`, or `Xcode-27.3.0.app` from Xcodes). A
+  bundle with another name, or in a subfolder, is not found. Jobs select it with
+  `tools/ci/select-xcode.sh`, which sets
   `DEVELOPER_DIR` for that job only. It does not run `sudo` and does not change the machine's
   `xcode-select` setting.
 - An iOS simulator runtime for that Xcode, and a simulator named `GoogleApisCI-iPhone` that only

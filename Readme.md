@@ -132,7 +132,7 @@ Mac Catalyst apps, including .NET MAUI apps running on Mac, use the `net10.0-mac
 - **Minimum macOS version:** 14.0.
 - **Firebase packages with a macOS target:** ABTesting, Analytics, AppCheck, Auth, CloudFirestore, CloudFunctions, CloudMessaging, Core, Crashlytics, Database, Installations, RemoteConfig and Storage, together with the Google support packages they depend on.
 - **No macOS target:** AppDistribution, InAppMessaging and PerformanceMonitoring. The native SDKs do not support macOS. Google Sign-In, Maps, Places and the ML Kit packages are also iOS-only or iOS and Mac Catalyst only.
-- **Keychain access:** the native SDK stores the Firebase installation ID in the data-protection keychain. A macOS app needs a keychain access group (the Keychain Sharing capability) and a signing identity that can carry it. Without one, installation ID requests fail with a keychain entitlement error (`-34018`), which affects every product that depends on Installations. Two products that do not depend on Installations also write to that keychain and need the access group: Auth saves the signed-in user there, so sign-in fails with a keychain error, and AppCheck stores each token there, so token requests fail with a keychain error.
+- **Keychain access:** the native SDK stores the Firebase installation ID in the data-protection keychain. A macOS app needs a keychain access group (the Keychain Sharing capability) and a signing identity that can carry it. Without one, installation ID requests fail with a keychain entitlement error (`-34018`), which affects every product that depends on Installations. Two products that do not depend on Installations also write to that keychain and need the access group: Auth saves the signed-in user there, so sign-in fails with a keychain error, and AppCheck stores each standard token there, so standard token requests fail with a keychain error. Limited-use tokens are not stored; see the AppCheck package README.
 - **APIs that do not exist on macOS** are left out of the macOS assemblies, so code that uses them does not compile for `net10.0-macos`. This mainly affects Auth (phone sign-in, the UIKit-based UI delegate flows, APNs token handling) and AppCheck (the reCAPTCHA provider). Each package README lists its own.
 - **Crashlytics symbol upload** needs a dSYM, which a macOS app build only produces when `NoDSymUtil` is `false` or the build archives. See the Crashlytics package README.
 - The native Firebase SDK describes its macOS support as beta, and feature coverage varies by product.
@@ -145,7 +145,7 @@ Some package combinations still work more reliably when `AdamE.Firebase.iOS.Inst
 
 The underlying Crashlytics SDK does not understand managed .NET exceptions the same way it understands native crashes. Treat it as native crash reporting support, not a complete .NET error-reporting solution.
 
-On .NET 8 iOS projects, set this property to avoid missing symbol/export issues:
+If Crashlytics reports no crashes from an iOS app, set this property. Since .NET 8 the iOS SDK exports only a fixed list of symbols from the app binary by default, which has stopped Crashlytics from detecting crashes; the default is unchanged in .NET 10. Turning it off increases the app's size.
 
 ```xml
 <PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">

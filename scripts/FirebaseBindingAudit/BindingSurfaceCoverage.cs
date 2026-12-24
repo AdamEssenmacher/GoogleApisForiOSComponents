@@ -997,7 +997,7 @@ internal sealed class BindingSurfaceCoverageBuilder
             _ => "type"
         };
 
-    private static IEnumerable<BindingSurfaceNativeSelector> BuildNativeSelectors(BoundTypeSurface boundType, BindingMemberSurface member)
+    internal static IEnumerable<BindingSurfaceNativeSelector> BuildNativeSelectors(BoundTypeSurface boundType, BindingMemberSurface member)
     {
         if (!string.Equals(member.BindingAttribute, "Export", StringComparison.Ordinal) ||
             string.IsNullOrWhiteSpace(member.BindingValue))
@@ -1029,6 +1029,12 @@ internal sealed class BindingSurfaceCoverageBuilder
         yield return new BindingSurfaceNativeSelector(member.BindingValue, member.IsStatic, boundType.IsProtocol);
     }
 
+    internal static IReadOnlyList<BindingSurfaceNativeSelector> BuildManualNativeSelectors(ManualSurfaceItem manualItem)
+    {
+        var (bindingAttribute, bindingValue) = ParseManualMemberKey(manualItem.MatchMemberKey);
+        return BuildManualNativeSelectors(manualItem, bindingAttribute, bindingValue);
+    }
+
     private static IReadOnlyList<BindingSurfaceNativeSelector> BuildManualNativeSelectors(
         ManualSurfaceItem manualItem,
         string? bindingAttribute,
@@ -1050,12 +1056,12 @@ internal sealed class BindingSurfaceCoverageBuilder
             var selectors = new List<BindingSurfaceNativeSelector>();
             if (manualItem.HasGetter)
             {
-                selectors.Add(new BindingSurfaceNativeSelector(bindingValue!, manualItem.IsStatic, IsProtocol: false));
+                selectors.Add(new BindingSurfaceNativeSelector(manualItem.GetterBind ?? bindingValue!, manualItem.IsStatic, IsProtocol: false));
             }
 
             if (manualItem.HasSetter)
             {
-                selectors.Add(new BindingSurfaceNativeSelector(CreateSetterSelector(bindingValue!), manualItem.IsStatic, IsProtocol: false));
+                selectors.Add(new BindingSurfaceNativeSelector(manualItem.SetterBind ?? CreateSetterSelector(bindingValue!), manualItem.IsStatic, IsProtocol: false));
             }
 
             return selectors;
