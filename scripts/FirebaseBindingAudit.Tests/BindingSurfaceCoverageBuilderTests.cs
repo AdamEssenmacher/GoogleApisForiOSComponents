@@ -674,7 +674,7 @@ public sealed class BindingSurfaceCoverageBuilderTests
             Directory.CreateDirectory(sourceDirectory);
             File.WriteAllText(
                 Path.Combine(sourceDirectory, "Auth.csproj"),
-                "<Project><PropertyGroup><TargetFrameworks>net10.0-ios;net10.0-macos</TargetFrameworks></PropertyGroup></Project>");
+                "<Project><PropertyGroup><TargetFrameworks>net10.0-ios;net10.0-maccatalyst;net10.0-macos</TargetFrameworks></PropertyGroup></Project>");
             File.WriteAllText(
                 Path.Combine(sourceDirectory, "ApiDefinition.cs"),
                 """
@@ -710,6 +710,20 @@ public sealed class BindingSurfaceCoverageBuilderTests
 
                     [Export("token")]
                     string Token { get; [NoMac] set; }
+
+                #if __IOS__
+                    [Export("touchOnly")]
+                    void TouchOnly();
+                #endif
+
+                    [NoiOS]
+                    [Export("notOnIos")]
+                    void NotOnIos();
+
+                    [NoiOS]
+                    [MacCatalyst (13, 1)]
+                    [Export("catalystNotIos")]
+                    void CatalystNotIos();
                 }
 
                 [NoMac]
@@ -737,13 +751,18 @@ public sealed class BindingSurfaceCoverageBuilderTests
                     .Single(static surface => surface.MemberName == "Token").HasSetter;
 
             // The default view reads the source as written, exactly as before.
-            Assert.Equal(["DesktopOnly", "Legacy", "PhoneOnly", "Present", "SignOut", "Token", "Verify"], Members(null));
+            Assert.Equal(["CatalystNotIos", "DesktopOnly", "Legacy", "NotOnIos", "PhoneOnly", "Present", "SignOut", "Token", "Verify"], Members(null));
             Assert.True(TokenHasSetter(null));
             // Both unavailability spellings drop a member, and one on an accessor drops only that accessor.
-            Assert.Equal(["DesktopOnly", "SignOut", "Token"], Members(BindingSourcePlatform.MacOS));
+            Assert.Equal(["CatalystNotIos", "DesktopOnly", "NotOnIos", "SignOut", "Token"], Members(BindingSourcePlatform.MacOS));
             Assert.False(TokenHasSetter(BindingSourcePlatform.MacOS));
             // The iOS view sees what an iOS build compiles, including code guarded by its symbols.
-            Assert.Equal(["IosOnly", "Legacy", "PhoneOnly", "Present", "SignOut", "Token", "Verify"], Members(BindingSourcePlatform.IOS));
+            Assert.Equal(["IosOnly", "Legacy", "PhoneOnly", "Present", "SignOut", "Token", "TouchOnly", "Verify"], Members(BindingSourcePlatform.IOS));
+            // Mac Catalyst defines __IOS__ but not IOS, and takes iOS unavailability unless the member
+            // states Mac Catalyst availability of its own.
+            Assert.Equal(
+                ["CatalystNotIos", "Legacy", "PhoneOnly", "Present", "SignOut", "Token", "TouchOnly", "Verify"],
+                Members(BindingSourcePlatform.MacCatalyst));
             Assert.True(TokenHasSetter(BindingSourcePlatform.IOS));
         }
         finally

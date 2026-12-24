@@ -106,7 +106,8 @@ internal sealed record ManualSurfaceItem(
 /// preprocessor symbols. A platform view defines that platform's symbols and drops every declaration
 /// marked unavailable there, which is what the binding generator does for that platform. A declaration
 /// is marked either with the platform's own attribute (<c>[NoMac]</c>) or with
-/// <c>[Unavailable (PlatformName.MacOSX)]</c>.
+/// <c>[Unavailable (PlatformName.MacOSX)]</c>. Mac Catalyst also takes its availability from iOS when a
+/// declaration says nothing about Mac Catalyst itself.
 /// </summary>
 internal sealed record BindingSourcePlatform(
     string Id,
@@ -120,8 +121,16 @@ internal sealed record BindingSourcePlatform(
     // Every binding project builds for iOS, so this view has no target platform to check.
     public static readonly BindingSourcePlatform IOS = new("ios", ["__IOS__", "IOS"], "NoiOS", "iOS", null);
 
+    // A Mac Catalyst build also defines __IOS__ (but not IOS), and the generator applies a
+    // declaration's iOS availability to Mac Catalyst unless it has Mac Catalyst availability of its own.
     public static readonly BindingSourcePlatform MacCatalyst =
-        new("maccatalyst", ["__MACCATALYST__", "MACCATALYST"], "NoMacCatalyst", "MacCatalyst", "maccatalyst");
+        new("maccatalyst", ["__MACCATALYST__", "MACCATALYST", "__IOS__"], "NoMacCatalyst", "MacCatalyst", "maccatalyst")
+        {
+            InheritsAvailabilityFrom = IOS
+        };
+
+    /// <summary>The platform whose availability applies when a declaration names none for this one.</summary>
+    public BindingSourcePlatform? InheritsAvailabilityFrom { get; init; }
 
     public static readonly BindingSourcePlatform MacOS = new("macos", ["__MACOS__", "MACOS"], "NoMac", "MacOSX", "macos");
 
@@ -202,10 +211,26 @@ internal sealed record BindingSourcePlatform(
                 }
 
                 // [Unavailable (PlatformName.MacOSX)], with or without a message or a qualified enum name.
-                return name is "Unavailable" or "UnavailableAttribute"
-                    && attribute.ArgumentList?.Arguments.FirstOrDefault()?.Expression is MemberAccessExpressionSyntax platformName
-                    && platformName.Name.Identifier.Text == UnavailablePlatformName;
+                return name is "Unavailable" or "UnavailableAttribute" && NamesPlatform(attribute);
+            })
+        || (InheritsAvailabilityFrom is not null
+            && !StatesOwnAvailability(attributeLists)
+            && InheritsAvailabilityFrom.IsUnavailable(attributeLists));
+
+    // [MacCatalyst (13, 1)], or any availability attribute that names the platform, such as
+    // [Introduced (PlatformName.MacCatalyst, 13, 1)].
+    private bool StatesOwnAvailability(SyntaxList<AttributeListSyntax> attributeLists) =>
+        attributeLists
+            .SelectMany(static list => list.Attributes)
+            .Any(attribute =>
+            {
+                var name = attribute.Name is QualifiedNameSyntax qualified ? qualified.Right.Identifier.Text : attribute.Name.ToString();
+                return name == UnavailablePlatformName || name == UnavailablePlatformName + "Attribute" || NamesPlatform(attribute);
             });
+
+    private bool NamesPlatform(AttributeSyntax attribute) =>
+        attribute.ArgumentList?.Arguments.FirstOrDefault()?.Expression is MemberAccessExpressionSyntax platformName
+        && platformName.Name.Identifier.Text == UnavailablePlatformName;
 }
 
 internal sealed class BindingSyntaxParser
