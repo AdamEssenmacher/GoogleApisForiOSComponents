@@ -23,7 +23,7 @@ The docs in this repository should cover only the binding layer: package IDs, ma
 
 Firebase package READMEs are in [Firebase/NuGet](Firebase/NuGet). These files are packed as `NUGET_README.md` for the Firebase packages and should stay short.
 
-Shared package README text for Google/support packages is in [NUGET_README.md](NUGET_README.md). Package-specific Google and ML Kit docs should be added only when they document binding-specific details that the native docs cannot cover.
+Shared package README text for Google/support packages is in [NUGET_README.md](NUGET_README.md). The four support packages that exist only for Firebase (AppCheckCore, GoogleAppMeasurement, GoogleDataTransport and Nanopb) pack [FIREBASE_SUPPORT_NUGET_README.md](FIREBASE_SUPPORT_NUGET_README.md). Package-specific Google and ML Kit docs should be added only when they document binding-specific details that the native docs cannot cover.
 
 ## Build and release docs
 

@@ -48,7 +48,7 @@
     <None Include="../../../source/Firebase/native/UPSTREAM-NOTICES.txt" Pack="True" PackagePath="UPSTREAM-NOTICES.txt" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="../../../docs/FIREBASE_13_NATIVE_DELIVERY.md" Pack="True" PackagePath="NUGET_README.md" />
+    <None Include="../../../docs/FIREBASE_SUPPORT_NUGET_README.md" Pack="True" PackagePath="NUGET_README.md" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="$(Firebase13BuildInfoPath)" Condition="'$(Firebase13BuildInfoPath)' != ''" />
