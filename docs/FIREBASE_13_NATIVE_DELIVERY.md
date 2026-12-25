@@ -260,7 +260,7 @@ a different position from downloading them on the consumer's machine, and it has
 to be settled before publication.
 
 Until it is settled, no workflow uploads the packages as an artifact: an artifact on a
-public repository can be downloaded by anyone signed in. The pull-request validation job
+public repository can be downloaded by anyone signed in. The manually run validation job
 keeps its results and audit output. The release workflow's validation keeps the candidate's
 manifest and checksums, and uploads the packages themselves only for a release the plan
 found eligible, which cannot happen while `publicationEnabled` is `false`. The manual pack

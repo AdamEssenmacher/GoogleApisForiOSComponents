@@ -68,12 +68,9 @@ jobs:
         run: python3 -m unittest discover -s tests/crashlytics -v
 
   native:
-    # Trusted same-repository PRs validate the full experiment, including follow-up branches.
-    # Fork pull requests cannot schedule code on the self-hosted runner.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' &&
-       github.event.pull_request.head.repo.full_name == github.repository)
+    # Manual runs only: a pull request never queues the self-hosted Mac
+    # (docs/SELF_HOSTED_MACOS_RUNNER.md). Run this workflow on the branch to validate it there.
+    if: github.event_name == 'workflow_dispatch'
     needs: schema
     runs-on: [self-hosted, macOS, ARM64, xcode-27.3]
     timeout-minutes: 180
@@ -130,10 +127,8 @@ jobs:
 
   legacy-signin:
     # This validates package production/consumption only; it cannot publish or approve deployment.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' &&
-       github.event.pull_request.head.repo.full_name == github.repository)
+    # Manual runs only, like the native job.
+    if: github.event_name == 'workflow_dispatch'
     needs: schema
     runs-on: [self-hosted, macOS, ARM64, xcode-27.3]
     timeout-minutes: 180
