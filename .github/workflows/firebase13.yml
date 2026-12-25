@@ -56,6 +56,8 @@ jobs:
           global-json-file: global.json
       - run: python3 -m unittest discover -s tests/firebase13 -v
       - run: python3 tools/firebase13/native.py native-assets-validate
+      # The entry-point regressions run the Cake scripts, and skip without the tool.
+      - run: dotnet tool restore
       - name: Locked legacy producer and published-fingerprint regressions
         run: python3 -m unittest discover -s tests/legacy-producer -v
       - name: Binding audit and fingerprint regression tests

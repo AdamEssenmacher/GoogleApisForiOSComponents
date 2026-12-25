@@ -38,7 +38,8 @@ Task ("google-signin-publish-metadata").Does (() => {
     EnsureDirectoryExists (System.IO.Path.GetDirectoryName (destination));
     System.IO.File.WriteAllText (destination, JsonSerializer.Serialize (records, new JsonSerializerOptions { WriteIndented = true }));
 });
-if (FileExists("eng/legacy-producer.json"))
+// A task action, so that --dryrun, --tree and --description do not start the producer.
+Task ("producer-google-signin-publish-metadata").Does (() => {
     RunLegacyProductionCommand("metadata", "", "", "legacy", "signin", Argument("metadata-output", "output/signin-metadata.json"));
-else
-    RunTarget ("google-signin-publish-metadata");
+});
+RunTarget (FileExists("eng/legacy-producer.json") ? "producer-google-signin-publish-metadata" : "google-signin-publish-metadata");

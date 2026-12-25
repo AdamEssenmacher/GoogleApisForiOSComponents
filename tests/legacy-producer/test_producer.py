@@ -1,6 +1,7 @@
 import copy
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -205,5 +206,44 @@ class LegacyProducerTests(unittest.TestCase):
             self.assertEqual([{k:p[k] for k in ('id','version','fingerprint')} for p in actual],fixture['expected'])
         finally:release.configure_channel('firebase')
 
+
+
+CAKE=['dotnet','tool','run','dotnet-cake','--']
+def cake_available():
+    try:return subprocess.run(CAKE+['--version'],cwd=ROOT,capture_output=True,timeout=300).returncode==0
+    except (OSError,subprocess.SubprocessError):return False
+
+
+class CakeEntryPointTests(unittest.TestCase):
+    """Cake evaluates a script before it applies --dryrun, --tree or --description."""
+
+    @unittest.skipUnless(cake_available(),'the Cake tool is not restored')
+    def test_listing_modes_never_start_the_producer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp=Path(tmp).resolve();record=tmp/'calls';stub=tmp/'bin/python3';stub.parent.mkdir()
+            # Stands in for the interpreter the scripts start the producer with, and only records the call.
+            stub.write_text('#!/bin/sh\necho "$@" >> "$PRODUCER_CALLS"\n');stub.chmod(0o755)
+            env=dict(os.environ,PATH=str(stub.parent)+os.pathsep+os.environ['PATH'],PRODUCER_CALLS=str(record))
+            def run(*args):
+                return subprocess.run(CAKE+list(args),cwd=ROOT,env=env,capture_output=True,text=True)
+            metadata='--metadata-output='+str(tmp/'metadata.json')
+            for args in (('--dryrun','--target=nuget','--names=Firebase.Core','--archive=missing.zip'),('--tree',),('--description',),
+                         ('--dryrun','--target=firebase-publish-metadata','--producer=legacy',metadata),
+                         ('legacy.cake','--dryrun'),('legacy.cake','--tree'),
+                         ('signin_publish.cake','--dryrun',metadata),('signin_publish.cake','--tree',metadata)):
+                with self.subTest(args=args):
+                    record.unlink(missing_ok=True)
+                    result=run(*args)
+                    self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+                    self.assertFalse(record.exists(),record.read_text() if record.exists() else '')
+                    self.assertFalse((tmp/'metadata.json').exists())
+            # The same commands without a listing mode do reach the producer.
+            for args,expected in ((('--target=NuGet','--names=Firebase.Core'),'build --target nuget --names Firebase.Core'),
+                                  (('legacy.cake','--target=plan'),'plan --target nuget'),
+                                  (('signin_publish.cake',metadata),'metadata --mode legacy --channel signin')):
+                with self.subTest(args=args):
+                    record.unlink(missing_ok=True)
+                    self.assertEqual(run(*args).returncode,0)
+                    self.assertIn(expected,record.read_text())
 
 if __name__=='__main__':unittest.main()
