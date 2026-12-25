@@ -26,9 +26,10 @@ def package(url=URL, commit='abc', dependency='<dependency id="Xamarin.Build.Dow
     with zipfile.ZipFile(buffer, 'w') as archive:
         archive.writestr('AdamE.Google.iOS.Maps.nuspec',
                          '<package><metadata><id>AdamE.Google.iOS.Maps</id><version>9.2.0.10</version>'
-                         f'<repository type="git" commit="{commit}" /><dependencies>{dependency}</dependencies>'
+                         f'<icon>googleiosmaps_128x128.png</icon><repository type="git" commit="{commit}" /><dependencies>{dependency}</dependencies>'
                          '</metadata></package>')
-        archive.writestr(assembly, b'managed')
+        if assembly:
+            archive.writestr(assembly, b'managed')
         for name in ('_rels/.rels', '[Content_Types].xml', 'License.md', 'googleiosmaps_128x128.png',
                      'package/services/metadata/core-properties/nuget.psmdcp'):
             archive.writestr(name, b'metadata')
@@ -76,6 +77,7 @@ class DownloadChannelTests(unittest.TestCase):
                      'runtimes/ios/native/libGoogleMaps.a',
                      'runtimes/ios/native/GoogleMaps',  # A framework's executable has no extension.
                      'lib/net10.0-ios26.0/GoogleMaps',
+                     'bubble_left.png',  # An SDK image beside the package icon.
                      'build/Other.targets'):
             with self.assertRaisesRegex(ValueError, 'Unexpected files in a download-only package'):
                 release.inspect_package(package(extra=[name]), MAPS, {MAPS['id']: MAPS})
@@ -86,7 +88,7 @@ class DownloadChannelTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Unexpected files|Missing net10.0-ios assembly'):
                 release.inspect_package(package(assembly=assembly), MAPS, {MAPS['id']: MAPS})
         with self.assertRaisesRegex(ValueError, 'Missing net10.0-ios assembly Google.Maps.dll'):
-            release.inspect_package(package(assembly='License.md'), MAPS, {MAPS['id']: MAPS})
+            release.inspect_package(package(assembly=None), MAPS, {MAPS['id']: MAPS})
 
     def test_the_url_has_to_sit_on_a_download_item(self):
         with self.assertRaisesRegex(ValueError, 'exactly one XamarinBuildDownload item'):

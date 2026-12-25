@@ -469,7 +469,7 @@ def package_info(data):
             element.tag = element.tag.split('}')[-1]
         meta = root.find('metadata')
         repository = meta.find('repository')
-        return {'id': meta.findtext('id'), 'version': meta.findtext('version'),
+        return {'id': meta.findtext('id'), 'version': meta.findtext('version'), 'icon': meta.findtext('icon'),
                 'commit': repository.get('commit') if repository is not None else None,
                 'dependencies': [dict(d.attrib) for d in meta.findall('.//dependency')],
                 'files': archive.namelist()}
@@ -605,12 +605,12 @@ def read_following_links(archive, name):
     raise ValueError(f'Too many symbolic links: {name}')
 
 
-def download_package_files(package_id):
+def download_package_files(package_id, icon):
     """Every file a download-only package may hold: the binding, its hook, and NuGet's own metadata."""
     assembly = re.escape(package_id.replace('AdamE.Google.iOS.', 'Google.'))
     name = re.escape(package_id)
     return re.compile(
-        rf'{name}\.nuspec|_rels/\.rels|\[Content_Types\]\.xml|\.signature\.p7s|License\.md|[^/]+\.png|'
+        rf'{name}\.nuspec|_rels/\.rels|\[Content_Types\]\.xml|\.signature\.p7s|License\.md|{re.escape(icon)}|'
         rf'package/services/metadata/core-properties/[^/]+\.psmdcp|(build|buildTransitive)/{name}\.targets|'
         rf'lib/net10\.0-ios[0-9.]*/{assembly}\.(dll|xml|pdb)')
 
@@ -630,7 +630,9 @@ def inspect_download_package(data, package, new_commit=None):
             f"Missing Xamarin.Build.Download dependency: {info['id']}")
     names = info['files']
     # An allow-list, because an SDK binary can be packed under any name or folder.
-    allowed = download_package_files(info['id'])
+    icon = info['icon'] or ''
+    require(bool(re.fullmatch(r'[^/]+\.png', icon)), f"Expected a root PNG package icon: {info['id']}")
+    allowed = download_package_files(info['id'], icon)
     unexpected = sorted(n for n in names if not n.endswith('/') and not allowed.fullmatch(n))
     require(not unexpected, f"Unexpected files in a download-only package: {info['id']} ({', '.join(unexpected[:5])})")
     assembly = info['id'].replace('AdamE.Google.iOS.', 'Google.') + '.dll'
