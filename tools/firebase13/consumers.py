@@ -5,6 +5,7 @@ Restore is the only step allowed online. Every build then has to find its framew
 bundles and tools inside the restored packages.
 """
 import argparse
+import atexit
 import json
 import os
 import re
@@ -62,6 +63,19 @@ def snapshot(path):
     return {str(p.relative_to(path)): digest(p) for p in path.rglob('*') if p.is_file() and not p.name.endswith('.locked')}
 
 
+def open_workspace(resume, runner_temp, at_exit=atexit.register):
+    """The folder a run restores and builds in: tens of gigabytes for the larger scopes.
+
+    A runner empties RUNNER_TEMP only when the job ends, and one job runs several scopes, so there
+    each run removes its own workspace as it exits, pass or fail; its logs and results are in
+    output/firebase13-results. Elsewhere the workspace is kept to inspect, or to resume.
+    """
+    if resume:return resume.resolve()
+    work=Path(tempfile.mkdtemp(prefix='firebase13-consumer-',dir=runner_temp or None)).resolve()
+    if runner_temp:at_exit(shutil.rmtree,work,ignore_errors=True)
+    return work
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--resume',type=Path)
@@ -73,8 +87,7 @@ def main():
     m=json.loads(MANIFEST.read_text());feed=ROOT/'output/firebase13'
     label=args.scope+('-without-ad-id' if args.without_ad_id else '')
     roots={'core':['Core'],'combined':['Analytics','Auth','CloudFirestore'],'all':[p['id'].split('.',1)[1] for p in m['packages'] if p['id'].startswith('Firebase.')]}[args.scope]
-    # Each run restores and builds a few gigabytes. A runner empties RUNNER_TEMP after every job; elsewhere the workspace is kept to inspect.
-    work=(args.resume or Path(tempfile.mkdtemp(prefix='firebase13-consumer-',dir=os.environ.get('RUNNER_TEMP') or None))).resolve();print('WORKSPACE',work,flush=True)
+    work=open_workspace(args.resume,os.environ.get('RUNNER_TEMP'));print('WORKSPACE',work,flush=True)
     results=ROOT/'output/firebase13-results';results.mkdir(parents=True,exist_ok=True)
     (results/(label+'-workspace.txt')).write_text(str(work))
     shutil.copy2(ROOT/'global.json',work/'global.json')

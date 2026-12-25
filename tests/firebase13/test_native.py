@@ -98,6 +98,25 @@ class NativeTests(unittest.TestCase):
         self.assertIn('frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/GoogleAppMeasurementIdentitySupport.xcframework.zip',
                       generate(self.manifest)['AdamE.Google.iOS.GoogleAppMeasurement.targets'])
 
+    def test_a_consumer_run_on_a_runner_removes_its_own_workspace(self):
+        import consumers
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp=Path(tmp).resolve();registered=[]
+            record=lambda function,*args,**kwargs:registered.append((function,args,kwargs))
+            # One job runs several scopes, and the runner empties its temp folder only when the job ends.
+            work=consumers.open_workspace(None,str(tmp),record)
+            self.assertEqual(work.parent,tmp);(work/'obj').mkdir();(work/'obj/large').write_text('x')
+            self.assertEqual(len(registered),1)
+            function,args,kwargs=registered.pop();function(*args,**kwargs)
+            self.assertFalse(work.exists())
+            # A resumed workspace is the caller's, and off a runner one is kept to inspect.
+            kept=tmp/'kept';kept.mkdir()
+            self.assertEqual(consumers.open_workspace(kept,str(tmp),record),kept)
+            local=consumers.open_workspace(None,None,record)
+            try:self.assertTrue(local.is_dir())
+            finally:shutil.rmtree(local)
+            self.assertFalse(registered);self.assertTrue(kept.is_dir())
+
     def test_symbols_a_binding_looks_up_by_name_reach_the_application_build(self):
         targets=generate(self.manifest)
         for package,symbol in (('AdamE.Firebase.iOS.Auth','FirebaseAuthVersionString'),('AdamE.Firebase.iOS.CloudFunctions','FirebaseFunctionsVersionString')):
