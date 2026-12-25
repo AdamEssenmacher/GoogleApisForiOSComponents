@@ -1,0 +1,11 @@
+{
+  "packages": [
+    {
+      "fingerprint": "2b5d67dea7c4eb20879f28975c2e9081bf5d625b17acd6189fff1e39ab6a484b",
+      "id": "AdamE.Google.iOS.Places",
+      "version": "7.4.0.4"
+    }
+  ],
+  "published": false,
+  "schemaVersion": 1
+}
