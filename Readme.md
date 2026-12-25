@@ -181,34 +181,40 @@ Archiving can still be more reliable on macOS or from the command line.
 
 ## Package status
 
-The lists below distinguish the required published baseline on [nuget.org](https://www.nuget.org/profiles/adamessenmacher) under the `adamessenmacher` owner profile from the versions prepared in [`components.cake`](components.cake). Prepared versions are not publication confirmation.
+The lists below distinguish the required published baseline on [nuget.org](https://www.nuget.org/profiles/adamessenmacher) under the `adamessenmacher` owner profile from the versions this checkout prepares. Prepared versions are not publication confirmation.
 
 Firebase and GoogleAppMeasurement `12.19.3.1` are the required published baseline for this update, as the tables below list. They use the `12.19.3` native SDKs. See the [12.19.3 native review and validation notes](docs/firebase-12.19.3-update.md), the [12.19 notes](docs/firebase-12.19-update.md), and the earlier [12.18 notes](docs/firebase-12.18-update.md).
 
-The binding-only revision `12.19.3.1`, on the same native SDKs, added a native macOS (`net10.0-macos`) target to the Firebase packages whose native SDK supports it. This checkout prepares the binding-only revision `12.19.3.2`. It rebuilds every package in the Firebase release set with the .NET 11 SDK (target frameworks stay on `net10.0`), fixes Crashlytics symbol uploads for Mac Catalyst apps, and lets `User.Link` and `User.Reauthenticate` in Auth accept any federated provider. Those two methods now take `IFederatedAuthProvider` and `IAuthUIDelegate`. Existing source compiles unchanged, but a library already compiled against the old signatures must be rebuilt against `12.19.3.2`; otherwise the call fails with `MissingMethodException` once the app upgrades Auth. Publication remains pending and follows the [approved CI publishing workflow](docs/FIREBASE_RELEASES.md).
+The binding-only revision `12.19.3.1`, on the same native SDKs, added a native macOS (`net10.0-macos`) target to the Firebase packages whose native SDK supports it.
+
+This checkout prepares Firebase `13.1.1` for the Firebase packages and the support packages they depend on, at the versions in [`components.cake`](components.cake). These packages carry Google's prebuilt frameworks inside the NuGet package; see [Firebase 13 native delivery](docs/FIREBASE_13_NATIVE_DELIVERY.md). Publication is disabled and follows the [approved CI publishing workflow](docs/FIREBASE_RELEASES.md).
+
+The Firebase 13 packages also carry what the binding-only revision `12.19.3.2` prepared and never published. They are built with the .NET 11 SDK (target frameworks stay on `net10.0`), fix Crashlytics symbol uploads for Mac Catalyst apps, and let `User.Link` and `User.Reauthenticate` in Auth accept any federated provider. Those two methods now take `IFederatedAuthProvider` and `IAuthUIDelegate`. Existing source compiles unchanged, but a library already compiled against the old signatures must be rebuilt against the new Auth package; otherwise the call fails with `MissingMethodException` once the app upgrades Auth.
+
+The `12.19.3.2` set is still built, from the source commit pinned in `eng/legacy-producer.json`, for the products that have not moved to Firebase 13: Sign-In and its integration checks depend on it. It is listed below as the locked Firebase 12 build and is not a release candidate for the Firebase packages; see [legacy production](docs/LEGACY_PRODUCTION.md).
 
 ### Published and prepared versions
 
 #### Firebase packages (`AdamE.Firebase.iOS.*`)
 
-| Package | Required published baseline | Prepared version |
-| --- | --- | --- |
-| `ABTesting` | `12.19.3.1` | `12.19.3.2` |
-| `Analytics` | `12.19.3.1` | `12.19.3.2` |
-| `AppCheck` | `12.19.3.1` | `12.19.3.2` |
-| `AppDistribution` | `12.19.3.1` | `12.19.3.2` |
-| `Auth` | `12.19.3.1` | `12.19.3.2` |
-| `CloudFirestore` | `12.19.3.1` | `12.19.3.2` |
-| `CloudFunctions` | `12.19.3.1` | `12.19.3.2` |
-| `CloudMessaging` | `12.19.3.1` | `12.19.3.2` |
-| `Core` | `12.19.3.1` | `12.19.3.2` |
-| `Crashlytics` | `12.19.3.1` | `12.19.3.2` |
-| `Database` | `12.19.3.1` | `12.19.3.2` |
-| `InAppMessaging` | `12.19.3.1` | `12.19.3.2` |
-| `Installations` | `12.19.3.1` | `12.19.3.2` |
-| `PerformanceMonitoring` | `12.19.3.1` | `12.19.3.2` |
-| `RemoteConfig` | `12.19.3.1` | `12.19.3.2` |
-| `Storage` | `12.19.3.1` | `12.19.3.2` |
+| Package | Required published baseline | Locked Firebase 12 build | Prepared for Firebase 13 |
+| --- | --- | --- | --- |
+| `ABTesting` | `12.19.3.1` | `12.19.3.2` | `13.1.1` |
+| `Analytics` | `12.19.3.1` | `12.19.3.2` | `13.1.1` |
+| `AppCheck` | `12.19.3.1` | `12.19.3.2` | `13.1.1` |
+| `AppDistribution` | `12.19.3.1` | `12.19.3.2` | `13.1.1` |
+| `Auth` | `12.19.3.1` | `12.19.3.2` | `13.1.1` |
+| `CloudFirestore` | `12.19.3.1` | `12.19.3.2` | `13.1.1` |
+| `CloudFunctions` | `12.19.3.1` | `12.19.3.2` | `13.1.1` |
+| `CloudMessaging` | `12.19.3.1` | `12.19.3.2` | `13.1.1` |
+| `Core` | `12.19.3.1` | `12.19.3.2` | `13.1.1` |
+| `Crashlytics` | `12.19.3.1` | `12.19.3.2` | `13.1.1` |
+| `Database` | `12.19.3.1` | `12.19.3.2` | `13.1.1` |
+| `InAppMessaging` | `12.19.3.1` | `12.19.3.2` | `13.1.1` |
+| `Installations` | `12.19.3.1` | `12.19.3.2` | `13.1.1` |
+| `PerformanceMonitoring` | `12.19.3.1` | `12.19.3.2` | `13.1.1` |
+| `RemoteConfig` | `12.19.3.1` | `12.19.3.2` | `13.1.1` |
+| `Storage` | `12.19.3.1` | `12.19.3.2` | `13.1.1` |
 
 #### Google packages (`AdamE.Google.iOS.*`)
 
@@ -222,15 +228,15 @@ The binding-only revision `12.19.3.1`, on the same native SDKs, added a native m
 
 These packages are usually consumed transitively rather than referenced directly.
 
-| Package | Required published baseline | Prepared version |
-| --- | --- | --- |
-| `AppCheckCore` | `11.3.2.1` | `11.3.2.2` |
-| `GoogleAppMeasurement` | `12.19.3.1` | `12.19.3.2` |
-| `GoogleDataTransport` | `10.1.0.7` | `10.1.0.8` |
-| `GoogleUtilities` | `8.1.5.1` | `8.1.5.2` |
-| `GTMSessionFetcher` | `3.5.0.9` | `3.5.0.10` |
-| `Nanopb` | `3.30910.0.7` | `3.30910.0.8` |
-| `PromisesObjC` | `2.4.0.9` | `2.4.0.10` |
+| Package | Required published baseline | Locked Firebase 12 build | Prepared for Firebase 13 |
+| --- | --- | --- | --- |
+| `AppCheckCore` | `11.3.2.1` | `11.3.2.2` | `12.0.0` |
+| `GoogleAppMeasurement` | `12.19.3.1` | `12.19.3.2` | `13.1.1` |
+| `GoogleDataTransport` | `10.1.0.7` | `10.1.0.8` | `10.1.1` |
+| `GoogleUtilities` | `8.1.5.1` | `8.1.5.2` | `8.1.5.3` |
+| `GTMSessionFetcher` | `3.5.0.9` | `3.5.0.10` | `5.3.1` |
+| `Nanopb` | `3.30910.0.7` | `3.30910.0.8` | `3.30910.0.9` |
+| `PromisesObjC` | `2.4.0.9` | `2.4.0.10` | `2.4.1` |
 
 #### ML Kit packages (`AdamE.MLKit.iOS.*`)
 
