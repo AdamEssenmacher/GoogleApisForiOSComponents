@@ -2,6 +2,8 @@
 
 This repository publishes Firebase `.nupkg` files and their repository-owned dependencies
 to GitHub Packages and NuGet.org through the approved [Firebase release workflow](FIREBASE_RELEASES.md).
+The same workflow has separate channels for [Google Sign-In](SIGNIN_RELEASES.md) and for
+[Google Maps and Google Places](MAPS_PLACES_RELEASES.md).
 
 ## How Publishing Works
 
@@ -15,9 +17,9 @@ GitHub publishing uses the built-in `GITHUB_TOKEN`; NuGet.org uses Trusted Publi
 No app-specific publishing secret is required. Tag pushes and arbitrary component names
 no longer trigger publication. See the Firebase release guide for scope and recovery details.
 
-## Components outside the Firebase closure
+## Components outside the release channels
 
-SignIn, Maps, Places, Cast, and other unrelated components have no automatic publisher.
+Cast and other components without a release channel have no automatic publisher.
 Tag pushes do not publish them. Build and validate their explicitly versioned packages
 with the existing Cake entry point, for example:
 
