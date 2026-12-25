@@ -41,7 +41,7 @@ If the Firebase test app registration ever changes, update that file so it conti
 
 ## Local package restore
 
-[`NuGet.config`](./NuGet.config) forces all `AdamE.*` packages to restore from the local `output/` feed, which means this app validates the packages produced by the repository rather than project references.
+[`NuGet.config`](./NuGet.config) forces all `AdamE.*` packages to restore from the local `output/firebase13/` feed, where the Firebase packages are packed, which means this app validates the packages produced by the repository rather than project references.
 
 ## Local workflow
 
@@ -55,7 +55,7 @@ dotnet tool run dotnet-cake -- --target=nuget --names=Firebase.Analytics
 2. Run the simulator smoke test:
 
 ```sh
-tools/e2e/run-firebase-foundation.sh --package-dir output --configuration Debug
+tools/e2e/run-firebase-foundation.sh --package-dir output/firebase13 --configuration Debug
 ```
 
 The runner writes logs and JSON results under:
@@ -98,7 +98,7 @@ dotnet tool run dotnet-cake -- --target=nuget --names="Firebase.Analytics,Fireba
 2. Run the simulator validation lane:
 
 ```sh
-tools/e2e/run-firebase-foundation.sh --package-dir output --configuration Debug --enable-nullability-validation
+tools/e2e/run-firebase-foundation.sh --package-dir output/firebase13 --configuration Debug --enable-nullability-validation
 ```
 
 ## Runtime drift mode
@@ -112,8 +112,8 @@ The checked-in case manifest lives at [`runtime-drift-cases.json`](./runtime-dri
 Run a specific drift case with:
 
 ```sh
-tools/e2e/run-firebase-foundation.sh --package-dir output --configuration Debug --runtime-drift-case cloudfirestore-getquerynamed
-tools/e2e/run-firebase-foundation.sh --package-dir output --configuration Debug --runtime-drift-case all
+tools/e2e/run-firebase-foundation.sh --package-dir output/firebase13 --configuration Debug --runtime-drift-case cloudfirestore-getquerynamed
+tools/e2e/run-firebase-foundation.sh --package-dir output/firebase13 --configuration Debug --runtime-drift-case all
 ```
 
 ### Local Firestore emulator
@@ -121,8 +121,8 @@ tools/e2e/run-firebase-foundation.sh --package-dir output --configuration Debug 
 The aggregate-query and query-filter cases write seed documents and assert successful server query results. Run these cases against a disposable local Firestore emulator to avoid depending on hosted test-project permissions:
 
 ```sh
-tools/e2e/run-firebase-foundation.sh --package-dir output --configuration Debug --runtime-drift-case cloudfirestore-aggregate-query --firestore-emulator
-tools/e2e/run-firebase-foundation.sh --package-dir output --configuration Debug --runtime-drift-case cloudfirestore-query-filters --firestore-emulator
+tools/e2e/run-firebase-foundation.sh --package-dir output/firebase13 --configuration Debug --runtime-drift-case cloudfirestore-aggregate-query --firestore-emulator
+tools/e2e/run-firebase-foundation.sh --package-dir output/firebase13 --configuration Debug --runtime-drift-case cloudfirestore-query-filters --firestore-emulator
 ```
 
 Install the Firebase CLI (`firebase-tools`) and Java 21 or newer first. The CLI downloads the emulator on its first run. Each invocation starts a fresh Standard-edition Firestore emulator on `127.0.0.1` using the demo project `demo-firebase-bindings`, runs the consumer, and shuts the emulator down. The runner copies the checked-in `emulator/firebase.json` into the artifacts folder and replaces its Firestore, websocket, hub, and logging ports with free loopback ports, so other emulators on the same machine do not collide with it. The CLI supplies the actual Firestore endpoint to the app, which requires `127.0.0.1` and a valid port. Run harness invocations sequentially because they share build outputs, package caches, result files, and the test app installation. The flag supports only the two cases above; extending the allow-list requires auditing plist-derived options and every service a new case uses.
@@ -147,7 +147,7 @@ dotnet tool run dotnet-cake -- --target=nuget --names="Firebase.ABTesting,Fireba
 Run a representative target or the full active set with:
 
 ```sh
-tools/e2e/run-firebase-foundation.sh --package-dir output --configuration Debug --binding-surface-target Core
-tools/e2e/run-firebase-foundation.sh --package-dir output --configuration Debug --binding-surface-target CloudFirestore
-tools/e2e/run-firebase-foundation.sh --package-dir output --configuration Debug --binding-surface-target all
+tools/e2e/run-firebase-foundation.sh --package-dir output/firebase13 --configuration Debug --binding-surface-target Core
+tools/e2e/run-firebase-foundation.sh --package-dir output/firebase13 --configuration Debug --binding-surface-target CloudFirestore
+tools/e2e/run-firebase-foundation.sh --package-dir output/firebase13 --configuration Debug --binding-surface-target all
 ```

@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: tools/e2e/run-firebase-foundation.sh [--platform ios|macos] [--allow-xcode-mismatch] [--package-dir output] [--configuration Release] [--enable-nullability-validation] [--runtime-drift-case <id|all>] [--binding-surface-target <target|all>] [--firestore-emulator]
+Usage: tools/e2e/run-firebase-foundation.sh [--platform ios|macos] [--allow-xcode-mismatch] [--package-dir output/firebase13] [--configuration Release] [--enable-nullability-validation] [--runtime-drift-case <id|all>] [--binding-surface-target <target|all>] [--firestore-emulator]
 
 --platform macos builds the native macOS host and runs it directly on this Mac, with no
 simulator. It supports the default smoke lane and --binding-surface-target, which then covers
@@ -29,7 +29,7 @@ firestore_emulator="false"
 enable_nullability_validation="false"
 runtime_drift_case=""
 binding_surface_target=""
-package_dir="$repo_root/output"
+package_dir="$repo_root/output/firebase13"
 artifacts_dir="$repo_root/tests/E2E/Firebase.Foundation/artifacts"
 log_file="$artifacts_dir/firebase-foundation-sim.log"
 result_file="$artifacts_dir/firebase-foundation-result.json"
@@ -403,7 +403,7 @@ for package_name in "${required_packages[@]}"; do
   fi
 done
 
-if [[ "$package_dir" == "$repo_root/output" ]]; then
+if [[ "$package_dir" == "$repo_root/output/firebase13" ]]; then
   restore_config="$repo_restore_config"
 else
   cat > "$restore_config" <<EOF
