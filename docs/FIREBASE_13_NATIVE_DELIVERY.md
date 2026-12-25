@@ -226,10 +226,12 @@ managed APIs or waive the required fallback comparison.
 ## Validation and publication limits
 
 The `Firebase 13 packed delivery` workflow runs schema/hostile-archive/unit checks
-on PRs. Same-repository PR branches also run the Mac producer and consumer matrix;
-fork PRs cannot schedule the self-hosted runner. Manual dispatch is available once
-the workflow exists on the default branch. The workflow has read-only repository
-permissions and no publication job. A failing `pod` is placed first on PATH.
+on PRs, in its hosted `schema` job. A green check on a pull request therefore says
+nothing about the native packages or the consumers. The Mac producer and consumer
+matrix (`native`) and the locked Sign-In production (`legacy-signin`) run only when
+a maintainer runs the workflow manually on the branch, so no pull request queues
+the self-hosted runner. Manual dispatch is available once the workflow exists on the
+default branch. The workflow has read-only repository permissions and no publication job. A failing `pod` is placed first on PATH.
 Consumer tests isolate NuGet caches, restore online, then block HTTP(S) for every
 build. They test direct and transitive references and the supported platforms,
 check that no framework is embedded, that every bundle of every restored package

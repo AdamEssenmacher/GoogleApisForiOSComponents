@@ -155,7 +155,8 @@ jobs:
         shell: bash
         run: |
           names=$(python3 -c 'import json; print(",".join(p["key"] for p in json.load(open("output/firebase-metadata.json")) if p["firebase"]))')
-          dotnet tool run dotnet-cake -- --target=nuget --names="$names"
+          # The 1 GB archive is kept outside the checkout, which each run wipes; its digest is checked every time.
+          dotnet tool run dotnet-cake -- --target=nuget --names="$names" --cache="$HOME/Library/Caches/firebase13-archive"
       - name: Inspect and stage the effective package set
         id: package-inspection
         env:
