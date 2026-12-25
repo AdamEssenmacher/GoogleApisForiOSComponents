@@ -218,8 +218,8 @@ The published `12.19.3.2` set is also still built here, from the source commit p
 
 | Package | Published version | Prepared version |
 | --- | --- | --- |
-| `Maps` | `9.2.0.8` | `9.2.0.11` |
-| `Places` | `7.4.0.2` | `7.4.0.5` |
+| `Maps` | `9.2.0.10` | `9.2.0.11` |
+| `Places` | `7.4.0.4` | `7.4.0.5` |
 | `SignIn` | `10.1.0.2` | `10.1.0.2` |
 
 #### Google support packages (`AdamE.Google.iOS.*`)
