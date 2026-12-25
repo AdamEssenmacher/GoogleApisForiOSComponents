@@ -214,8 +214,8 @@ The binding-only revision `12.19.3.1`, on the same native SDKs, added a native m
 
 | Package | Published version | Prepared version |
 | --- | --- | --- |
-| `Maps` | `9.2.0.8` | `9.2.0.10` |
-| `Places` | `7.4.0.2` | `7.4.0.4` |
+| `Maps` | `9.2.0.8` | `9.2.0.11` |
+| `Places` | `7.4.0.2` | `7.4.0.5` |
 | `SignIn` | `10.1.0.1` | `10.1.0.2` |
 
 #### Google support packages (`AdamE.Google.iOS.*`)

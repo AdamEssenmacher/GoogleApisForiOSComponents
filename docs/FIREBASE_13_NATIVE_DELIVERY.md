@@ -12,7 +12,9 @@ carry Google's official prebuilt frameworks inside the NuGets. Package IDs,
 namespaces, managed type names and .NET 10 targets remain stable: iOS and Mac
 Catalyst for every package, and native macOS for the 20 that have it today.
 No AI Logic binding product is introduced. No Sign-In, Maps, Places, Tag Manager,
-Cast, UMP, or ML Kit product is migrated here.
+Cast, UMP, or ML Kit product is migrated here. Maps and Places take a new package
+revision only because `build.cake`, which is one of their release inputs, now
+sends each build to its producer; their bindings and SDK pins are unchanged.
 
 Firebase 13 was not published to CocoaPods, so the frameworks come from the
 `Firebase.zip` asset of the official GitHub release rather than from a pod build.

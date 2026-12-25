@@ -10,8 +10,8 @@ binding-layer failures such as `EntryPointNotFoundException`, `DllNotFoundExcept
 
 ## Current scope and baseline
 
-Runtime adapters currently cover `AdamE.Google.iOS.Places` 7.4.0.4 and
-`AdamE.Google.iOS.Maps` 9.2.0.10.
+Runtime adapters currently cover `AdamE.Google.iOS.Places` 7.4.0.5 and
+`AdamE.Google.iOS.Maps` 9.2.0.11.
 
 Both packages use `Xamarin.Build.Download` to fetch Google's SDK during the consumer build. That is
 deliberate: the Maps and Places SDKs are proprietary, so these packages ship the binding and a
@@ -75,7 +75,7 @@ When the directory contains multiple versions, select one explicitly:
 tools/e2e/run-google-foundation.sh \
   --target Places \
   --package-dir output \
-  --package-version 7.4.0.4
+  --package-version 7.4.0.5
 ```
 
 `NuGet.config` maps `AdamE.*` packages to the repository's local `output/` feed. For another package
