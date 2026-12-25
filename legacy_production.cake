@@ -1,4 +1,5 @@
-// Compatibility dispatcher. Actual CocoaPods production uses the isolated locked source tree.
+// Compatibility dispatcher. The producer builds a product from the isolated locked source tree, the
+// verified Firebase 13 archive, or this checkout, according to what the product depends on.
 void RunLegacyProductionCommand(string command, string target, string names, string mode, string channel = "signin", string output = "")
 {
     var args = new ProcessArgumentBuilder();

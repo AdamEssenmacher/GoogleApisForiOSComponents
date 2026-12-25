@@ -19,7 +19,7 @@ COVERAGE = ('.github/workflows/google-foundation-validation.yml', 'scripts/ci/',
             'scripts/FirebaseReleaseFingerprint/', 'scripts/check-maps-resource-manifest.py',
             'tests/E2E/Google.Foundation/', 'tools/e2e/check-consumer-shapes.sh',
             'tools/e2e/run-google-foundation.sh', 'tools/e2e/select-simulator.sh',
-            # Both products are built from the locked source by the legacy producer.
+            # The legacy producer and its lock decide where both products are built.
             'eng/legacy-producer.json', 'tools/legacy/')
 
 

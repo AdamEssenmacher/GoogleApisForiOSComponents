@@ -194,9 +194,10 @@ outputs. The audit and symbol checks read the staged frameworks, so run them aft
 `externals` or `nuget`.
 
 Firebase 13 production uses `firebase13.cake` or a Firebase selection through
-`build.cake`. Existing non-Firebase commands use the isolated, locked legacy
-producer. Default/mixed requests are partitioned so a Firebase 13 failure never
-falls back to CocoaPods. Scoped projects reject unverified packing. See
+`build.cake`. A non-Firebase product that depends on a migrated package uses the
+isolated, locked legacy producer; the others build from the checkout as before.
+Default/mixed requests are partitioned so a Firebase 13 failure never falls back
+to CocoaPods. Scoped projects reject unverified packing. See
 [LEGACY_PRODUCTION.md](LEGACY_PRODUCTION.md) for commands, source isolation and the
 unchanged Sign-In 10.1.0 production/validation baseline.
 

@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -31,22 +32,50 @@ class LegacyProducerTests(unittest.TestCase):
         self.assertTrue(records['Google.GTMSessionFetcher']['version'].startswith('3.'))
 
     def test_deferred_products_keep_their_historical_closures(self):
-        for key in ('Google.Cast','Google.TagManager','Google.UserMessagingPlatform','MLKit.Core','MLKit.BarcodeScanning','Google.Maps','Google.Places'):
+        for key in ('Google.Cast','Google.TagManager','MLKit.Core','MLKit.BarcodeScanning'):
             with self.subTest(key=key):
                 plan=producer.plan(self.data,self.manifest,key)
-                self.assertFalse(plan['firebase13'])
+                self.assertFalse(plan['firebase13']);self.assertFalse(plan['direct'])
                 self.assertIn(key,[p['key'] for p in plan['legacyPackages']])
                 for p in plan['legacyPackages']:
                     if p['id'].startswith('AdamE.Firebase.'):
                         self.assertTrue(p['version'].startswith('12.'))
 
+    def test_a_product_with_no_migrated_dependency_builds_from_the_checkout(self):
+        # Nothing in the lock describes how these build, so an edit to one never waits on a new baseline.
+        for mode in ('auto','legacy'):
+            for key in ('Google.Maps','Google.Places','Google.UserMessagingPlatform','Google.Analytics'):
+                with self.subTest(key=key,mode=mode):
+                    plan=producer.plan(self.data,self.manifest,key,mode)
+                    self.assertEqual((plan['direct'],plan['legacy'],plan['firebase13'],plan['legacyPackages']),([key],[],[],[]))
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);data=self.git_fixture(root)
+            with producer.source_tree(root) as stage:
+                (root/'source/Google/Maps/Maps.csproj').write_text('changed binding')
+                (root/'source/Google/Maps/New.cs').write_text('class New {}')
+                # The fixture has no declaration normalizer to run; only its input list matters here.
+                with mock.patch.object(producer,'run',lambda *a,**k:(root/'output/legacy-components.json').write_text('same')):
+                    producer.verify_nonfirebase_inputs(root,stage,data,self.MIGRATED)
+                self.assertEqual(json.loads((root/'output/legacy-selected.json').read_text()),['Google.SignIn'])
+        build=(ROOT/'build.cake').read_text()
+        self.assertIn('Argument("producer", "auto") != "direct"',build)
+
+    def test_a_baseline_from_after_the_migration_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);data=self.git_fixture(root)
+            (root/producer.MANIFEST).parent.mkdir(parents=True);(root/producer.MANIFEST).write_text('{"packages":[]}')
+            data.update(self.commit(root,'migrate'));(root/producer.LOCK).write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError,'must predate the Firebase 13 migration'):
+                with producer.source_tree(root):pass
+
     def test_default_and_mixed_selections_partition_without_mutating_the_manifest(self):
         default=producer.plan(self.data,self.manifest,'')
         self.assertEqual(len(default['firebase13']),23)
-        self.assertEqual(set(default['legacy'])|set(default['firebase13']),{p['key'] for p in self.data['artifacts']})
-        self.assertFalse(set(default['legacy'])&set(default['firebase13']))
-        mixed=producer.plan(self.data,self.manifest,'Google.SignIn,Firebase.Auth')
-        self.assertEqual(mixed['legacy'],['Google.SignIn']);self.assertEqual(mixed['firebase13'],['Firebase.Auth'])
+        self.assertEqual(set(default['legacy'])|set(default['firebase13'])|set(default['direct']),{p['key'] for p in self.data['artifacts']})
+        self.assertEqual(len(default['legacy'])+len(default['firebase13'])+len(default['direct']),len(self.data['artifacts']))
+        self.assertEqual(default['legacy'],['Google.Cast','Google.SignIn','Google.TagManager','MLKit.Core','MLKit.BarcodeScanning'])
+        mixed=producer.plan(self.data,self.manifest,'Google.SignIn,Firebase.Auth,Google.Maps')
+        self.assertEqual(mixed['legacy'],['Google.SignIn']);self.assertEqual(mixed['firebase13'],['Firebase.Auth']);self.assertEqual(mixed['direct'],['Google.Maps'])
         modern=producer.plan(self.data,self.manifest,'Google.GoogleAppMeasurement')
         self.assertEqual(modern['firebase13'],['Google.GoogleAppMeasurement'])
         self.assertEqual(self.manifest,json.loads((ROOT/'source/Firebase/native-assets.json').read_text()))
@@ -76,20 +105,29 @@ class LegacyProducerTests(unittest.TestCase):
             self.assertFalse(location.exists())
             self.assertEqual((root/'tracked.txt').read_text(),'current checkout')
 
+    MIGRATED={'packages':[{'id':'Google.GoogleUtilities'}]}
+
+    def commit(self,root,message):
+        subprocess.run(['git','add','.'],cwd=root,check=True)
+        subprocess.run(['git','-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','--quiet','-m',message],cwd=root,check=True)
+        return {'commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip(),
+                'tree':subprocess.check_output(['git','rev-parse','HEAD^{tree}'],cwd=root,text=True).strip()}
+
     def git_fixture(self,root):
+        """A repository whose lock holds Sign-In, which depends on a migrated package, and Maps, which does not."""
         subprocess.run(['git','init','--quiet',str(root)],check=True)
         (root/'tracked.txt').write_text('baseline')
         (root/'.gitignore').write_text('secret\noutput\n')
         path=root/'source/Google/SignIn/SignIn.csproj';path.parent.mkdir(parents=True)
         path.write_text('<Project><ItemGroup><None Include="../../../README.md" Pack="true" /></ItemGroup></Project>')
+        for name in ('GoogleUtilities','Maps'):
+            (root/'source/Google'/name).mkdir();(root/'source/Google'/name/(name+'.csproj')).write_text('<Project />')
         (root/'README.md').write_text('baseline notice')
         for name in ('Directory.Build.props','global.json','.config/dotnet-tools.json','source/AssemblyInfo.cs','common.cake','poco.cake','custom_externals_download.cake'):
             target=root/name;target.parent.mkdir(parents=True,exist_ok=True);target.write_text('fixture input')
-        subprocess.run(['git','add','.'],cwd=root,check=True)
-        subprocess.run(['git','-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','--quiet','-m','fixture'],cwd=root,check=True)
-        commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
-        tree=subprocess.check_output(['git','rev-parse','HEAD^{tree}'],cwd=root,text=True).strip()
-        data={'schema':1,'commit':commit,'tree':tree,'artifacts':[dict(key='Google.SignIn',artifactId='Google.SignIn',id='AdamE.Google.iOS.SignIn',version='10.1.0.0',project=str(path.relative_to(root)),dependencies=[])]}
+        def artifact(name,dependencies):
+            return dict(key='Google.'+name,artifactId='Google.'+name,id='AdamE.Google.iOS.'+name,version='10.1.0.0',project='source/Google/'+name+'/'+name+'.csproj',dependencies=dependencies)
+        data={'schema':1,**self.commit(root,'fixture'),'artifacts':[artifact('SignIn',['Google.GoogleUtilities']),artifact('GoogleUtilities',[]),artifact('Maps',[])]}
         (root/'eng').mkdir();(root/producer.LOCK).write_text(json.dumps(data));return data
 
     def test_future_product_edits_fail_instead_of_silently_using_stale_source(self):
@@ -98,7 +136,7 @@ class LegacyProducerTests(unittest.TestCase):
             with producer.source_tree(root) as stage:
                 (root/data['artifacts'][0]['project']).write_text('changed binding')
                 with self.assertRaisesRegex(ValueError,'Non-Firebase product changed'):
-                    producer.verify_nonfirebase_inputs(root,stage,data,{'packages':[]})
+                    producer.verify_nonfirebase_inputs(root,stage,data,self.MIGRATED)
             data['tree']='0'*40;(root/producer.LOCK).write_text(json.dumps(data))
             with self.assertRaisesRegex(ValueError,'tree differs'):
                 with producer.source_tree(root):pass
@@ -107,16 +145,12 @@ class LegacyProducerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);data=self.git_fixture(root)
             loader=root/'source/Google/SignIn/Loader.cs';loader.write_text('class Loader {}')
-            subprocess.run(['git','add','.'],cwd=root,check=True)
-            subprocess.run(['git','-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','--quiet','-m','add'],cwd=root,check=True)
-            data['commit']=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
-            data['tree']=subprocess.check_output(['git','rev-parse','HEAD^{tree}'],cwd=root,text=True).strip()
-            (root/producer.LOCK).write_text(json.dumps(data))
+            data.update(self.commit(root,'add'));(root/producer.LOCK).write_text(json.dumps(data))
             with producer.source_tree(root) as stage:
                 subprocess.run(['git','rm','--quiet','source/Google/SignIn/Loader.cs'],cwd=root,check=True)
                 subprocess.run(['git','-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','--quiet','-m','delete'],cwd=root,check=True)
                 with self.assertRaisesRegex(ValueError,'Loader.cs was removed'):
-                    producer.verify_nonfirebase_inputs(root,stage,data,{'packages':[]})
+                    producer.verify_nonfirebase_inputs(root,stage,data,self.MIGRATED)
 
     def test_a_product_gets_its_dependencies_frameworks_back_too(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -137,7 +171,7 @@ class LegacyProducerTests(unittest.TestCase):
             with producer.source_tree(root) as stage:
                 (root/'README.md').write_text('changed package documentation')
                 with self.assertRaisesRegex(ValueError,'Legacy producer input changed.*README.md'):
-                    producer.verify_nonfirebase_inputs(root,stage,data,{'packages':[]})
+                    producer.verify_nonfirebase_inputs(root,stage,data,self.MIGRATED)
 
     def test_wrong_missing_or_extra_package_outputs_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:

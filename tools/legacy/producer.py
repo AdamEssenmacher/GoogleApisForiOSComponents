@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Produce non-Firebase packages with the pinned, isolated pre-migration inputs.
+"""Send each selected product to the producer its source needs.
 
-This obtains this repository's historical source, not native SDK binaries. Existing
-CocoaPods production runs only in the legacy workspace; Firebase 13 never falls back.
+A product that depends on a package Firebase 13 migrated needs the shared native
+packages as they were before the migration, so it builds from the pinned source
+commit in an isolated workspace. A product with no such dependency builds from this
+checkout with the original Cake tasks. Firebase 13 never falls back to either.
 """
 import argparse
 from contextlib import contextmanager
@@ -18,6 +20,7 @@ import xml.etree.ElementTree as ET
 
 ROOT=Path(__file__).resolve().parents[2]
 LOCK='eng/legacy-producer.json'
+MANIFEST='source/Firebase/native-assets.json'
 PRODUCTION={'externals','libs','nuget','build','ci'}
 
 
@@ -44,6 +47,9 @@ def ensure_commit(root, data):
         run(['git','fetch','--no-tags','origin',data['commit']],root)
     tree=subprocess.check_output(['git','rev-parse',data['commit']+'^{tree}'],cwd=root,text=True).strip()
     if tree!=data['tree']:raise ValueError('Legacy baseline tree differs from its lock')
+    # From the migration on, a commit holds the Firebase 13 shared packages, which these products cannot build against.
+    if subprocess.run(['git','cat-file','-e',data['commit']+':'+MANIFEST],cwd=root,capture_output=True).returncode==0:
+        raise ValueError('Legacy baseline must predate the Firebase 13 migration; change a locked product on a branch from the current baseline commit')
 
 
 def closure(data, names):
@@ -59,15 +65,25 @@ def closure(data, names):
     return result
 
 
+def partition(data, manifest):
+    """The keys of the migrated packages, and of the products that still build against their old versions."""
+    migrated_ids={p['id'] for p in manifest['packages']}
+    migrated={p['key'] for p in data['artifacts'] if p['artifactId'] in migrated_ids}
+    locked={p['key'] for p in data['artifacts'] if p['key'] not in migrated and any(d['key'] in migrated for d in closure(data,[p['key']]))}
+    return migrated,locked
+
+
 def plan(data, manifest, names, mode='auto'):
     registered={p['key'] for p in data['artifacts']}
     selected=names.split(',') if names else [p['key'] for p in data['artifacts']]
     if not set(selected)<=registered:raise ValueError('Unknown component selection')
-    migrated_ids={p['id'] for p in manifest['packages']}
-    migrated={p['key'] for p in data['artifacts'] if p['artifactId'] in migrated_ids}
-    legacy=selected if mode=='legacy' else [n for n in selected if n not in migrated]
+    migrated,locked=partition(data,manifest)
+    # The explicit legacy mode asks for the migrated packages as they were, for fixtures.
+    legacy=[n for n in selected if n in locked or (mode=='legacy' and n in migrated)]
     modern=[] if mode=='legacy' else [n for n in selected if n in migrated]
-    return {'legacy':legacy,'firebase13':modern,'legacyPackages':closure(data,legacy)}
+    # Nothing these products build against changed in the migration, so they have no baseline to keep.
+    direct=[n for n in selected if n not in locked and n not in migrated]
+    return {'legacy':legacy,'firebase13':modern,'direct':direct,'legacyPackages':closure(data,legacy)}
 
 
 @contextmanager
@@ -102,13 +118,12 @@ def matches_metadata(metadata, root=ROOT):
 
 
 def verify_nonfirebase_inputs(root, stage, data, manifest):
-    """Never silently ignore a later product edit while using a frozen baseline."""
+    """Never silently ignore a later edit to a product that builds from the frozen baseline."""
     root=root.resolve();stage=stage.resolve()
-    migrated_ids={p['id'] for p in manifest['packages']}
-    migrated={p['key'] for p in data['artifacts'] if p['artifactId'] in migrated_ids}
+    locked=partition(data,manifest)[1]
     tracked=set(subprocess.check_output(['git','ls-files'],cwd=root,text=True).splitlines())
     for p in data['artifacts']:
-        if p['key'] in migrated:continue
+        if p['key'] not in locked:continue
         prefix=str(Path(p['project']).parent)+'/'
         for name in tracked:
             if name.startswith(prefix):
@@ -122,7 +137,7 @@ def verify_nonfirebase_inputs(root, stage, data, manifest):
     # Include packed readmes/icons and global build inputs, not just files beside the project.
     shared=['Directory.Build.props','global.json','.config/dotnet-tools.json','source/AssemblyInfo.cs','common.cake','poco.cake','custom_externals_download.cake']
     for artifact in data['artifacts']:
-        if artifact['key'] in migrated:continue
+        if artifact['key'] not in locked:continue
         project=stage/artifact['project']
         for node in ET.parse(project).iter():
             include=(node.get('Include') or '').replace('\\','/')
@@ -132,13 +147,13 @@ def verify_nonfirebase_inputs(root, stage, data, manifest):
     for name in set(shared):
         if not (root/name).is_file() or (root/name).read_bytes()!=(stage/name).read_bytes():
             raise ValueError('Legacy producer input changed; review/update its baseline: '+name)
-    prefixes=[str(Path(p['project']).parent)+'/' for p in data['artifacts'] if p['key'] not in migrated]
+    prefixes=[str(Path(p['project']).parent)+'/' for p in data['artifacts'] if p['key'] in locked]
     untracked=subprocess.check_output(['git','ls-files','--others','--exclude-standard'],cwd=root,text=True).splitlines()
     if any(any(name.startswith(prefix) for prefix in prefixes) for name in untracked):
         raise ValueError('Untracked non-Firebase source would be ignored by the legacy baseline; review it before production')
     # Metadata-only identities, pins and graph are also compared by the existing AST normalizer.
     selected=root/'output/legacy-selected.json';output=root/'output/legacy-components.json'
-    selected.write_text(json.dumps([p['artifactId'] for p in data['artifacts'] if p['key'] not in migrated]))
+    selected.write_text(json.dumps([p['artifactId'] for p in data['artifacts'] if p['key'] in locked]))
     results=[]
     for source in (root,stage):
         run(['dotnet','run','--project',str(root/'scripts/FirebaseReleaseFingerprint'),'--',str(source),str(selected),str(output),'--components-only'],root,
@@ -217,7 +232,7 @@ def main():
     parser.add_argument('--channel',choices=['signin','firebase'],default='signin')
     parser.add_argument('--output',type=Path)
     parser.add_argument('--archive');parser.add_argument('--cache')
-    args=parser.parse_args();data=lock();manifest=json.loads((ROOT/'source/Firebase/native-assets.json').read_text())
+    args=parser.parse_args();data=lock();manifest=json.loads((ROOT/MANIFEST).read_text())
     selection=plan(data,manifest,args.names,args.mode)
     if args.command=='plan':print(json.dumps(selection,indent=2));return
     if args.command=='metadata' or selection['legacy']:
@@ -243,6 +258,10 @@ def main():
         for key in ('archive','cache'):
             if getattr(args,key):cmd+=['--'+key,getattr(args,key)]
         run(cmd)
+    if selection['direct']:
+        # Last, because these tasks write project versions and externals/ in this checkout, as they always have.
+        run(['dotnet','tool','run','dotnet-cake','--','--target='+('nuget' if args.target=='build' else args.target),
+             '--names='+','.join(selection['direct']),'--producer=direct'])
 
 
 if __name__=='__main__':main()

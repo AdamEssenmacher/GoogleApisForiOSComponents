@@ -282,7 +282,9 @@ Teardown (context =>
 		Information ("{0}", a);
 });
 
-if (new [] { "externals", "libs", "nuget", "build", "ci" }.Contains(TARGET))
+// The producer decides where each selected product builds. It passes "direct" back for the ones
+// that build from this checkout, which run the tasks above.
+if (new [] { "externals", "libs", "nuget", "build", "ci" }.Contains(TARGET) && Argument("producer", "auto") != "direct")
     RunLegacyProductionCommand("build", TARGET, NAMES, Argument("producer", "auto"));
 else if (TARGET == "firebase-publish-metadata" && Argument("producer", "auto") == "legacy")
     RunLegacyProductionCommand("metadata", "", "", "legacy", "firebase", Argument("metadata-output", "output/firebase-metadata.json"));

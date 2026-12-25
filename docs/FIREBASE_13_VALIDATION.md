@@ -89,15 +89,19 @@ been published by this work.
   GoogleAppMeasurement failed to link before the package declared its
   dependencies on GoogleUtilities and Nanopb, and builds with them declared.
 - **Unit tests.** 17 manifest/delivery/archive tests, 15 Crashlytics upload
-  tests, 77 release-tool tests, 6 CI-plan tests, 12 legacy-producer tests and 149
+  tests, 77 release-tool tests, 6 CI-plan tests, 14 legacy-producer tests and 149
   binding-audit tests pass. The delivery tests stage a fixture archive with the
   real producer and confirm that inspection accepts the result and rejects an
   altered binary, link, resource, slice list or XCFramework metadata, stray files
   in the sidecar, under `build/`, or elsewhere in the package, and an assembly for
   a platform the package does not target.
-- **Legacy baseline.** The locked non-Firebase source is the default branch's
-  head at the time of the rebase. Fingerprints computed from it equal those in the
-  manifest of the published Sign-In 10.1.0.2 release.
+- **Legacy baseline.** The locked source is a default-branch commit from before
+  the migration. Fingerprints computed from it equal those in the manifest of the
+  published Sign-In 10.1.0.2 release.
+- **A product built from the checkout.** The standard command built and packed
+  Maps from this tree, which holds the Firebase 13 packages. With the lock pointed
+  at a commit older than a later Maps change, the Sign-In metadata step, which
+  that change had stopped, passed.
 
 ## Not run, and limits
 
@@ -105,6 +109,10 @@ been published by this work.
   the self-hosted Mac have not run.
 - **Legacy Sign-In job.** The lock, its unit tests and the fingerprint comparison
   pass locally. The job's native production and consumer builds were not run.
+- **Other non-Firebase products.** Places, User Messaging Platform and Analytics
+  take the same path as Maps but were not built. No product built from the lock
+  has been changed through the branch route in
+  [LEGACY_PRODUCTION.md](LEGACY_PRODUCTION.md).
 - **Release builds.** Consumers were Debug builds with managed linking disabled.
   Linked or Release builds, and a real dSYM upload on any platform, were not
   exercised.
