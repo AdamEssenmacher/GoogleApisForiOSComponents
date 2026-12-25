@@ -73,10 +73,23 @@ def partition(data, manifest):
     return migrated,locked
 
 
-def plan(data, manifest, names, mode='auto'):
-    registered={p['key'] for p in data['artifacts']}
-    selected=names.split(',') if names else [p['key'] for p in data['artifacts']]
-    if not set(selected)<=registered:raise ValueError('Unknown component selection')
+def checkout_components(root=ROOT):
+    """The component names this checkout registers in components.cake, in its order."""
+    block=re.search(r'var ARTIFACTS = new Dictionary<string, Artifact> \{(.*?)\n\};',(root/'components.cake').read_text(),re.S)
+    if not block:raise ValueError('Cannot read the component registry in components.cake')
+    return re.findall(r'^\s*\{\s*"([^"]+)"\s*,',block.group(1),re.M)
+
+
+def plan(data, manifest, names, mode='auto', checkout=()):
+    """Where each selected component builds.
+
+    The lock lists the components as they were before the migration. One the checkout registered
+    since then is in `checkout` alone: it has no earlier form, and builds from the checkout.
+    """
+    known=[p['key'] for p in data['artifacts']]
+    added=[n for n in checkout if n not in set(known)]
+    selected=names.split(',') if names else known+added
+    if not set(selected)<=set(known)|set(added):raise ValueError('Unknown component selection')
     migrated,locked=partition(data,manifest)
     # The explicit legacy mode asks for the migrated packages as they were, for fixtures.
     legacy=[n for n in selected if n in locked or (mode=='legacy' and n in migrated)]
@@ -237,7 +250,7 @@ def main():
     parser.add_argument('--output',type=Path)
     parser.add_argument('--archive');parser.add_argument('--cache')
     args=parser.parse_args();data=lock();manifest=json.loads((ROOT/MANIFEST).read_text())
-    selection=plan(data,manifest,args.names,args.mode)
+    selection=plan(data,manifest,args.names,args.mode,checkout_components())
     if args.command=='plan':print(json.dumps(selection,indent=2));return
     if args.command=='metadata' or selection['legacy']:
         with source_tree() as source:

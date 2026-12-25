@@ -90,6 +90,22 @@ class LegacyProducerTests(unittest.TestCase):
         self.assertEqual(modern['firebase13'],['Google.GoogleAppMeasurement'])
         self.assertEqual(self.manifest,json.loads((ROOT/'source/Firebase/native-assets.json').read_text()))
 
+    def test_a_component_registered_after_the_lock_builds_from_the_checkout(self):
+        locked=[p['key'] for p in self.data['artifacts']]
+        # The checkout's registry is read from the build script, and today names what the lock does.
+        self.assertEqual(sorted(producer.checkout_components()),sorted(locked))
+        checkout=producer.checkout_components()+['MLKit.FaceDetection']
+        named=producer.plan(self.data,self.manifest,'MLKit.FaceDetection,Google.SignIn',checkout=checkout)
+        self.assertEqual(named['direct'],['MLKit.FaceDetection']);self.assertEqual(named['legacy'],['Google.SignIn'])
+        self.assertNotIn('MLKit.FaceDetection',[p['key'] for p in named['legacyPackages']])
+        default=producer.plan(self.data,self.manifest,'',checkout=checkout)
+        self.assertIn('MLKit.FaceDetection',default['direct'])
+        self.assertEqual(len(default['legacy'])+len(default['firebase13'])+len(default['direct']),len(locked)+1)
+        with self.assertRaisesRegex(ValueError,'Unknown component'):producer.plan(self.data,self.manifest,'MLKit.NotRegistered',checkout=checkout)
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp)/'components.cake').write_text('var ARTIFACTS = new Dictionary<string, Artifact> {\n\t{ "A.One", ONE },\n\t// { "A.Off", OFF },\n    { "A.Two",  TWO },\n};\n')
+            self.assertEqual(producer.checkout_components(Path(tmp)),['A.One','A.Two'])
+
     def test_explicit_legacy_fixture_selection_remains_firebase12(self):
         plan=producer.plan(self.data,self.manifest,'Firebase.Auth,Firebase.Analytics,Firebase.CloudFirestore','legacy')
         self.assertFalse(plan['firebase13'])
