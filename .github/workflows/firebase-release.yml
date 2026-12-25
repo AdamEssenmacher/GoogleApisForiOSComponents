@@ -532,3 +532,433 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
         run: python3 scripts/firebase-release/release.py --channel signin publish
+
+  # Google Maps publishes through its own channel (docs/MAPS_PLACES_RELEASES.md). The package holds the
+  # binding and a download hook only, so it shares nothing with the Firebase or Sign-In channels.
+  maps-plan:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    outputs:
+      relevant: ${{ steps.plan.outputs.relevant }}
+      eligible: ${{ steps.plan.outputs.eligible }}
+      runner: ${{ steps.plan.outputs.runner }}
+      xcode: ${{ steps.plan.outputs.xcode }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+          global-json-file: global.json
+      - run: dotnet tool restore
+      - name: Export Google Maps package metadata
+        run: dotnet tool run dotnet-cake -- component_publish.cake --component=Google.Maps --metadata-output=output/maps-metadata.json
+      - name: Release tooling tests
+        run: python3 -m unittest discover -s tests/firebase-release -v
+      - name: Plan Google Maps validation and release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+        shell: bash
+        run: |
+          args=(--online)
+          if [[ "$EVENT_NAME" == push ]]; then
+            # Compare with the last commit that passed validation, so a failed run stays in range.
+            BASE_SHA=$(python3 scripts/firebase-release/release.py --channel maps last-validated)
+          fi
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            args+=(--manual)
+          elif [[ -n "$BASE_SHA" && "$BASE_SHA" != 0000000000000000000000000000000000000000 ]]; then
+            args+=(--base "$BASE_SHA")
+          fi
+          python3 scripts/firebase-release/release.py --channel maps plan "${args[@]}"
+      - name: Preflight Google Maps feeds
+        if: steps.plan.outputs.eligible == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/firebase-release/release.py --channel maps check-feeds
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: maps-plan
+          path: |
+            output/maps-plan.json
+            output/maps-metadata.json
+            output/maps-feed-check.json
+          if-no-files-found: error
+          retention-days: 90
+
+  maps-validate:
+    needs: maps-plan
+    if: needs.maps-plan.outputs.relevant == 'true' && github.event_name != 'pull_request'
+    # Native builds run only on the maintainers' self-hosted Mac (docs/SELF_HOSTED_MACOS_RUNNER.md).
+    runs-on: [self-hosted, macOS, ARM64, '${{ needs.maps-plan.outputs.runner }}']
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+    env:
+      BUILD_COMMIT: ${{ github.sha }}
+      BUILD_NUMBER: ${{ github.run_number }}
+      XCODE_VERSION: ${{ needs.maps-plan.outputs.xcode }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          name: maps-plan
+          path: output
+      - name: Select configured Xcode
+        run: tools/ci/select-xcode.sh "$XCODE_VERSION"
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+          global-json-file: global.json
+      - name: Install build tools
+        run: |
+          dotnet tool restore
+          dotnet workload install ios
+          if ! command -v pod >/dev/null 2>&1; then
+            sudo gem install cocoapods
+          fi
+      - name: Unit tests
+        id: unit-tests
+        run: python3 -m unittest discover -s tests/firebase-release -v
+      - name: Build and pack Google Maps
+        run: dotnet tool run dotnet-cake -- --target=nuget --names=Google.Maps
+      - name: Inspect and stage Google Maps candidate
+        id: package-inspection
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/firebase-release/release.py --channel maps prepare --online
+      - name: Maps resource manifest check
+        run: python3 scripts/check-maps-resource-manifest.py
+      # The remaining checks restore the staged candidate, which is the exact file that would publish.
+      - name: Direct and transitive consumer checks
+        id: consumers
+        run: >-
+          tools/e2e/check-consumer-shapes.sh
+          --target Maps
+          --package-dir output/maps-candidate
+      - name: Simulator E2E
+        run: |
+          tools/e2e/run-google-foundation.sh --target Maps --package-dir output/maps-candidate --configuration Debug
+          mkdir -p output/maps-results
+          cp tests/E2E/Google.Foundation/artifacts/result.json output/maps-results/simulator.json
+      - name: Seal Google Maps validation evidence and approval summary
+        env:
+          UNIT_TEST_OUTCOME: ${{ steps.unit-tests.outcome }}
+          PACKAGE_INSPECTION_OUTCOME: ${{ steps.package-inspection.outcome }}
+          CONSUMER_SHAPES_OUTCOME: ${{ steps.consumers.outcome }}
+        run: |
+          python3 scripts/firebase-release/release.py --channel maps collect_validation --results-dir output/maps-results
+          python3 scripts/firebase-release/release.py --channel maps finalize --results output/maps-results/validation.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: maps-candidate
+          path: output/maps-candidate
+          if-no-files-found: error
+          retention-days: 90
+      # Upload text diagnostics (results, logs, diffs) rather than the whole artifacts/ tree.
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: maps-validation-results
+          path: |
+            output/maps-results
+            tests/E2E/Google.Foundation/artifacts/**/*.json
+            tests/E2E/Google.Foundation/artifacts/**/*.log
+            tests/E2E/Google.Foundation/artifacts/**/*.txt
+            tests/E2E/Google.Foundation/artifacts/**/*.diff
+          if-no-files-found: ignore
+          retention-days: 90
+
+  maps-validation:
+    name: Google Maps validation
+    if: always()
+    needs: [maps-plan, maps-validate]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          PLAN_RESULT: ${{ needs.maps-plan.result }}
+          RELEVANT: ${{ needs.maps-plan.outputs.relevant }}
+          VALIDATE_RESULT: ${{ needs.maps-validate.result }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          test "$PLAN_RESULT" = success
+          if [ "$RELEVANT" = true ] && [ "$EVENT_NAME" != pull_request ]; then
+            test "$VALIDATE_RESULT" = success
+          elif [ "$RELEVANT" = true ]; then
+            test "$VALIDATE_RESULT" = skipped
+            echo '::notice::Google Maps native validation is required and runs after merge on main. To run it before merging, manually run this workflow on the branch.'
+          else
+            test "$VALIDATE_RESULT" = skipped
+            echo 'No Google Maps package or validation inputs changed.'
+          fi
+
+  maps-publish:
+    needs: [maps-plan, maps-validation]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.maps-plan.outputs.eligible == 'true' && needs.maps-validation.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: firebase-release
+    concurrency:
+      group: firebase-release-publication
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+          global-json-file: global.json
+      - uses: actions/download-artifact@v7
+        with:
+          name: maps-candidate
+          path: output/maps-candidate
+      - name: Re-export allowed Google Maps scope
+        run: |
+          dotnet tool restore
+          dotnet tool run dotnet-cake -- component_publish.cake --component=Google.Maps --metadata-output=output/maps-metadata.json
+      - name: Configure authenticated GitHub Packages source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dotnet nuget add source "https://nuget.pkg.github.com/$GITHUB_REPOSITORY_OWNER/index.json" \
+            --name maps-github --username "$GITHUB_ACTOR" --password "$GH_TOKEN" \
+            --store-password-in-clear-text
+      - name: NuGet trusted publishing login
+        uses: NuGet/login@v1
+        id: nuget
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Publish approved Google Maps artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+        run: python3 scripts/firebase-release/release.py --channel maps publish
+
+  # Google Places publishes through its own channel (docs/MAPS_PLACES_RELEASES.md). The package holds the
+  # binding and a download hook only, so it shares nothing with the Firebase or Sign-In channels.
+  places-plan:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    outputs:
+      relevant: ${{ steps.plan.outputs.relevant }}
+      eligible: ${{ steps.plan.outputs.eligible }}
+      runner: ${{ steps.plan.outputs.runner }}
+      xcode: ${{ steps.plan.outputs.xcode }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+          global-json-file: global.json
+      - run: dotnet tool restore
+      - name: Export Google Places package metadata
+        run: dotnet tool run dotnet-cake -- component_publish.cake --component=Google.Places --metadata-output=output/places-metadata.json
+      - name: Release tooling tests
+        run: python3 -m unittest discover -s tests/firebase-release -v
+      - name: Plan Google Places validation and release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+        shell: bash
+        run: |
+          args=(--online)
+          if [[ "$EVENT_NAME" == push ]]; then
+            # Compare with the last commit that passed validation, so a failed run stays in range.
+            BASE_SHA=$(python3 scripts/firebase-release/release.py --channel places last-validated)
+          fi
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            args+=(--manual)
+          elif [[ -n "$BASE_SHA" && "$BASE_SHA" != 0000000000000000000000000000000000000000 ]]; then
+            args+=(--base "$BASE_SHA")
+          fi
+          python3 scripts/firebase-release/release.py --channel places plan "${args[@]}"
+      - name: Preflight Google Places feeds
+        if: steps.plan.outputs.eligible == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/firebase-release/release.py --channel places check-feeds
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: places-plan
+          path: |
+            output/places-plan.json
+            output/places-metadata.json
+            output/places-feed-check.json
+          if-no-files-found: error
+          retention-days: 90
+
+  places-validate:
+    needs: places-plan
+    if: needs.places-plan.outputs.relevant == 'true' && github.event_name != 'pull_request'
+    # Native builds run only on the maintainers' self-hosted Mac (docs/SELF_HOSTED_MACOS_RUNNER.md).
+    runs-on: [self-hosted, macOS, ARM64, '${{ needs.places-plan.outputs.runner }}']
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+    env:
+      BUILD_COMMIT: ${{ github.sha }}
+      BUILD_NUMBER: ${{ github.run_number }}
+      XCODE_VERSION: ${{ needs.places-plan.outputs.xcode }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          name: places-plan
+          path: output
+      - name: Select configured Xcode
+        run: tools/ci/select-xcode.sh "$XCODE_VERSION"
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+          global-json-file: global.json
+      - name: Install build tools
+        run: |
+          dotnet tool restore
+          dotnet workload install ios
+          if ! command -v pod >/dev/null 2>&1; then
+            sudo gem install cocoapods
+          fi
+      - name: Unit tests
+        id: unit-tests
+        run: python3 -m unittest discover -s tests/firebase-release -v
+      - name: Build and pack Google Places
+        run: dotnet tool run dotnet-cake -- --target=nuget --names=Google.Places
+      - name: Inspect and stage Google Places candidate
+        id: package-inspection
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/firebase-release/release.py --channel places prepare --online
+      # The remaining checks restore the staged candidate, which is the exact file that would publish.
+      - name: Direct and transitive consumer checks
+        id: consumers
+        run: >-
+          tools/e2e/check-consumer-shapes.sh
+          --target Places
+          --package-dir output/places-candidate
+      - name: Simulator E2E
+        run: |
+          tools/e2e/run-google-foundation.sh --target Places --package-dir output/places-candidate --configuration Debug
+          mkdir -p output/places-results
+          cp tests/E2E/Google.Foundation/artifacts/result.json output/places-results/simulator.json
+      - name: Seal Google Places validation evidence and approval summary
+        env:
+          UNIT_TEST_OUTCOME: ${{ steps.unit-tests.outcome }}
+          PACKAGE_INSPECTION_OUTCOME: ${{ steps.package-inspection.outcome }}
+          CONSUMER_SHAPES_OUTCOME: ${{ steps.consumers.outcome }}
+        run: |
+          python3 scripts/firebase-release/release.py --channel places collect_validation --results-dir output/places-results
+          python3 scripts/firebase-release/release.py --channel places finalize --results output/places-results/validation.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: places-candidate
+          path: output/places-candidate
+          if-no-files-found: error
+          retention-days: 90
+      # Upload text diagnostics (results, logs, diffs) rather than the whole artifacts/ tree.
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: places-validation-results
+          path: |
+            output/places-results
+            tests/E2E/Google.Foundation/artifacts/**/*.json
+            tests/E2E/Google.Foundation/artifacts/**/*.log
+            tests/E2E/Google.Foundation/artifacts/**/*.txt
+            tests/E2E/Google.Foundation/artifacts/**/*.diff
+          if-no-files-found: ignore
+          retention-days: 90
+
+  places-validation:
+    name: Google Places validation
+    if: always()
+    needs: [places-plan, places-validate]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          PLAN_RESULT: ${{ needs.places-plan.result }}
+          RELEVANT: ${{ needs.places-plan.outputs.relevant }}
+          VALIDATE_RESULT: ${{ needs.places-validate.result }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          test "$PLAN_RESULT" = success
+          if [ "$RELEVANT" = true ] && [ "$EVENT_NAME" != pull_request ]; then
+            test "$VALIDATE_RESULT" = success
+          elif [ "$RELEVANT" = true ]; then
+            test "$VALIDATE_RESULT" = skipped
+            echo '::notice::Google Places native validation is required and runs after merge on main. To run it before merging, manually run this workflow on the branch.'
+          else
+            test "$VALIDATE_RESULT" = skipped
+            echo 'No Google Places package or validation inputs changed.'
+          fi
+
+  places-publish:
+    needs: [places-plan, places-validation]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.places-plan.outputs.eligible == 'true' && needs.places-validation.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: firebase-release
+    concurrency:
+      group: firebase-release-publication
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+          global-json-file: global.json
+      - uses: actions/download-artifact@v7
+        with:
+          name: places-candidate
+          path: output/places-candidate
+      - name: Re-export allowed Google Places scope
+        run: |
+          dotnet tool restore
+          dotnet tool run dotnet-cake -- component_publish.cake --component=Google.Places --metadata-output=output/places-metadata.json
+      - name: Configure authenticated GitHub Packages source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dotnet nuget add source "https://nuget.pkg.github.com/$GITHUB_REPOSITORY_OWNER/index.json" \
+            --name places-github --username "$GITHUB_ACTOR" --password "$GH_TOKEN" \
+            --store-password-in-clear-text
+      - name: NuGet trusted publishing login
+        uses: NuGet/login@v1
+        id: nuget
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Publish approved Google Places artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+        run: python3 scripts/firebase-release/release.py --channel places publish
