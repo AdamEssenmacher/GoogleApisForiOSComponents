@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "releaseVersion": "13.1.1",
-  "publicationEnabled": false,
+  "publicationEnabled": true,
   "source": {
     "id": "FirebaseiOSSDK-13.1.1",
     "version": "13.1.1",

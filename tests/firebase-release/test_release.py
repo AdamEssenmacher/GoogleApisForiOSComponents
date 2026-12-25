@@ -374,7 +374,15 @@ class ReleaseTests(unittest.TestCase):
 
     def test_packed_packages_cannot_become_eligible_while_their_publication_is_off(self):
         manifest = json.loads((ROOT / 'source/Firebase/native-assets.json').read_text())
-        self.assertIs(manifest['publicationEnabled'], False)
+        # The checkout may have the switch on; this test is about a tree where it is off.
+        check = release.packed_publication_disabled
+        with tempfile.TemporaryDirectory() as off:
+            (Path(off) / 'source/Firebase').mkdir(parents=True)
+            (Path(off) / 'source/Firebase/native-assets.json').write_text(json.dumps({**manifest, 'publicationEnabled': False}))
+            with patch.object(release, 'packed_publication_disabled', lambda packages, root=None: check(packages, root or Path(off))):
+                self.packed_packages_stay_ineligible(manifest)
+
+    def packed_packages_stay_ineligible(self, manifest):
         record = next(p for p in manifest['packages'] if p['package'] == 'AdamE.Firebase.iOS.Core')
         p = {**self.p, 'version': record['version'], 'project': 'source/Firebase/Core/Core.csproj', 'firebase': True}
         baseline = {'packages': [{**p, 'version': '12.19.3', 'fingerprint': 'old'}]}

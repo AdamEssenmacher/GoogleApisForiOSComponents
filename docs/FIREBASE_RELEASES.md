@@ -64,13 +64,14 @@ and checksums, in place of `firebase-candidate`.
 2. Set `releaseVersion` in `eng/firebase-release.json` to a new stable release version.
    The first supported release is `12.12.0`. The initial null value disables publication.
    A binding-only release can use a revision such as `12.12.0.1`; individual package
-   versions may differ from the release version. While `publicationEnabled` in
-   `source/Firebase/native-assets.json` is `false`, the plan fails if a release version
-   is set for the packages packed from that manifest, and the publish step refuses
-   them. The producer packs only while it is `false`, so turning publication on is a
-   change to the producer as well as to the manifest.
+   versions may differ from the release version. `publicationEnabled` in
+   `source/Firebase/native-assets.json` has been `true` since 13.1.1. If it is set back to
+   `false`, the plan fails when a release version is set for the packages packed from
+   that manifest, and the publish step refuses them.
 3. Optionally, manually run `firebase-release.yml` on the PR branch to validate it before
-   merging. The PR's **Firebase validation** check only plans.
+   merging. The PR's **Firebase validation** check only plans. On any branch whose
+   `releaseVersion` has not been published yet, a manual run is an eligible release and
+   uploads the packages as `firebase-candidate` once validation passes.
 4. After merge, CI validates the exact main commit. Relevant changes run full build/pack,
    unit tests, package inspection, simulator smoke/surface/nullability checks, native macOS smoke and binding surface checks, the Firestore
    pipeline constructor regression, and two local Firestore emulator checks.
@@ -80,7 +81,11 @@ and checksums, in place of `firebase-candidate`.
 6. After both feeds are verified, automation publishes `firebase-v<releaseVersion>` and
    a GitHub Release with package assets, manifest, checksums, and generated notes.
 
-Merging alone does not authorize a deployment. PRs cannot publish. A main-branch run
+Merging alone does not authorize a deployment. PRs cannot publish. Merging a release change does make the
+packages public: an eligible run uploads `firebase-candidate` when validation passes, before
+the approval, and anyone signed in to GitHub can download it for 90 days. From Firebase 13
+those packages carry Google's frameworks (see the Licensing section of
+[FIREBASE_13_NATIVE_DELIVERY.md](FIREBASE_13_NATIVE_DELIVERY.md)). A main-branch run
 compares against the last `main` commit whose validation check passed, and is
 release-eligible when the release version changed since then; unrelated merges do not recreate
 a rejected or expired deployment candidate. A merge that lands while an earlier candidate is still
