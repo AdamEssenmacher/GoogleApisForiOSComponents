@@ -245,9 +245,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: firebase-release
+    # Four publishers share this group. By default only one may wait, and a later one would cancel
+    # it; queue: max keeps every approved publication waiting its turn.
     concurrency:
       group: firebase-release-publication
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
       packages: write
@@ -494,9 +497,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: firebase-release
+    # Four publishers share this group. By default only one may wait, and a later one would cancel
+    # it; queue: max keeps every approved publication waiting its turn.
     concurrency:
       group: firebase-release-publication
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
       packages: write
@@ -710,9 +716,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: firebase-release
+    # Four publishers share this group. By default only one may wait, and a later one would cancel
+    # it; queue: max keeps every approved publication waiting its turn.
     concurrency:
       group: firebase-release-publication
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
       packages: write
@@ -924,9 +933,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: firebase-release
+    # Four publishers share this group. By default only one may wait, and a later one would cancel
+    # it; queue: max keeps every approved publication waiting its turn.
     concurrency:
       group: firebase-release-publication
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
       packages: write

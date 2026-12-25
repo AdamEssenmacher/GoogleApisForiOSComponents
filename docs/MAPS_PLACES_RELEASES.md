@@ -5,7 +5,8 @@
 Google Sign-In channels: neither package depends on another package in this repository.
 
 Both use the protected `firebase-release` deployment environment, NuGet Trusted Publishing, and the
-shared publication concurrency group. Pull requests only plan. A maintainer merges the release PR
+shared publication concurrency group, which runs one publication at a time and keeps the others
+waiting. Pull requests only plan. A maintainer merges the release PR
 and separately approves its deployment; merging alone does not publish.
 
 ## What the packages contain
