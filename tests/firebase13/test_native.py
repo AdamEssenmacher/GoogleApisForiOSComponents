@@ -90,6 +90,14 @@ class NativeTests(unittest.TestCase):
         self.assertNotIn('macos',recaptcha.get('Condition'))
         self.assertEqual(sum('macos' in native.package_platforms(p) for p in self.manifest['packages']),20)
 
+    def test_consumer_paths_do_not_depend_on_the_target_frameworks_casing(self):
+        # "net10.0-iOS" makes the identifier "iOS"; the packed folders are lower case.
+        for name,content in generate(self.manifest).items():
+            if name.endswith('.targets'):
+                self.assertNotIn('/$(TargetPlatformIdentifier)/',content,name)
+        self.assertIn('frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/GoogleAppMeasurementIdentitySupport.xcframework.zip',
+                      generate(self.manifest)['AdamE.Google.iOS.GoogleAppMeasurement.targets'])
+
     def test_symbols_a_binding_looks_up_by_name_reach_the_application_build(self):
         targets=generate(self.manifest)
         for package,symbol in (('AdamE.Firebase.iOS.Auth','FirebaseAuthVersionString'),('AdamE.Firebase.iOS.CloudFunctions','FirebaseFunctionsVersionString')):

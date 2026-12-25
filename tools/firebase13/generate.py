@@ -155,8 +155,10 @@ def consumer_targets(package):
             if platforms(asset) != package_platforms(package):
                 condition = '(' + platform_condition(platforms(asset), '$(TargetPlatformIdentifier)') + ') And ' + condition
             group = ET.SubElement(target, 'ItemGroup', Condition=condition)
+            # The identifier keeps the casing of the consumer's target framework ("net10.0-iOS" gives
+            # "iOS"), and the folder is lower case: on a case-sensitive volume only that spelling exists.
             item = ET.SubElement(group, 'NativeReference',
-                                 Include='$(MSBuildThisFileDirectory)' + switchable_file(asset, '$(TargetPlatformIdentifier)'))
+                                 Include='$(MSBuildThisFileDirectory)' + switchable_file(asset, '$(TargetPlatformIdentifier.ToLowerInvariant())'))
             add_metadata(item, asset, '$(TargetPlatformIdentifier)')
         elif asset['kind'] == 'Bundle':
             item_name = '_FirebaseBundle_' + ''.join(c if c.isalnum() else '_' for c in asset['id'])

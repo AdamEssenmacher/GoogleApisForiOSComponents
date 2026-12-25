@@ -1,7 +1,7 @@
 <Project>
   <Target Name="_FirebaseNative_AdamE_Google_iOS_GoogleAppMeasurement" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
     <ItemGroup Condition="'$(FirebaseWithoutAdIdSupport)' != 'True'">
-      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier)/GoogleAppMeasurementIdentitySupport.xcframework.zip">
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/GoogleAppMeasurementIdentitySupport.xcframework.zip">
         <Kind>Framework</Kind>
         <SmartLink>True</SmartLink>
         <ForceLoad>True</ForceLoad>
@@ -12,7 +12,7 @@
       </NativeReference>
     </ItemGroup>
     <ItemGroup Condition="('$(TargetPlatformIdentifier)' == 'ios') And '$(FirebaseWithoutAdIdSupport)' != 'True'">
-      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier)/GoogleAdsOnDeviceConversion.xcframework.zip">
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/GoogleAdsOnDeviceConversion.xcframework.zip">
         <Kind>Framework</Kind>
         <SmartLink>True</SmartLink>
         <ForceLoad>True</ForceLoad>
