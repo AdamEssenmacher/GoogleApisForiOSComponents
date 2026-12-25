@@ -119,8 +119,9 @@ jobs:
         if: always()
         with:
           name: firebase13-experimental-validation
+          # Results only. The packages carry Google's frameworks, and an artifact here is public;
+          # see the licensing section of docs/FIREBASE_13_NATIVE_DELIVERY.md.
           path: |
-            output/firebase13/*.nupkg
             output/firebase13-results/*
             output/firebase13-api-audit/**
           retention-days: 14

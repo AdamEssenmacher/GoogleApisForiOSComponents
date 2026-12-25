@@ -259,6 +259,10 @@ Packing the frameworks means these NuGets redistribute Google's binaries. That i
 a different position from downloading them on the consumer's machine, and it has
 to be settled before publication.
 
+Until it is settled, the pull-request validation job keeps its results and audit
+output as a workflow artifact, and not the packages: an artifact on a public
+repository can be downloaded by anyone signed in.
+
 The archive's `NOTICES` file is retained verbatim as `UPSTREAM-NOTICES.txt` in every
 package. Confirm before publishing that redistribution in binary form is permitted
 for every framework a package carries, with particular attention to the prebuilt,
