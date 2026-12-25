@@ -296,16 +296,27 @@ def snapshot(metadata):
             manifest=read(ROOT/'source/Firebase/native-assets.json')
             legacy.verify_nonfirebase_inputs(ROOT,source,legacy.lock(ROOT),manifest)
             tracked=set(subprocess.check_output(['git','ls-tree','-r','--name-only',legacy.lock(ROOT)['commit']],cwd=ROOT,text=True).splitlines())
-            return snapshot_at(metadata,source,tracked)
+            return snapshot_at(metadata,source,tracked,ROOT)
     return snapshot_at(metadata,ROOT,set(run('git','ls-files').splitlines()))
 
 
-def snapshot_at(metadata, input_root, tracked):
-    """Fingerprint tracked inputs, not generated outputs or archive timestamps."""
+# What the packed producer runs: it stages from the archive and chooses the pack command.
+PACKED_PRODUCER = ('tools/firebase13/native.py', 'tools/firebase13/generate.py')
+
+
+def snapshot_at(metadata, input_root, tracked, config_root=None):
+    """Fingerprint tracked inputs, not generated outputs or archive timestamps.
+
+    The runner and Xcode come from config_root, the checkout whose workflow runs the build, even
+    when the sources are a locked earlier commit.
+    """
     shared = ['Directory.Build.props', 'global.json', '.config/dotnet-tools.json', 'source/AssemblyInfo.cs']
     shared_data = {p: digest((input_root / p).read_bytes()) for p in shared}
     shared_data['cakeBuild'] = build_fingerprint(metadata, input_root)
-    shared_data['nativeBuild'] = native_build(read(input_root / CONFIG))
+    shared_data['nativeBuild'] = native_build(read((config_root or input_root) / CONFIG))
+    ownership = input_root / 'source/Firebase/native-assets.json'
+    ownership = read(ownership) if ownership.exists() else None
+    packed = {p['package']: p for p in ownership['packages']} if ownership else {}
     ids = {p['id']: p for p in metadata}
     require(len(ids) == len(metadata), 'Duplicate package IDs')
     records = []
@@ -348,6 +359,11 @@ def snapshot_at(metadata, input_root, tracked):
             fingerprint_metadata.pop('macOSMinimumSupportedVersion', None)
         inputs = {'metadata': fingerprint_metadata, 'shared': shared_data, 'projectReferences': references,
                   'files': {p: digest((input_root / p).read_bytes()) for p in sorted(files)}}
+        record = packed.get(package['id'])
+        if record and version(record['version']) == version(package['version']):
+            # Only for a package packed from the archive, so every other fingerprint stays as it was.
+            inputs['producer'] = {'source': ownership['source'], 'record': record,
+                                  'files': {p: digest((input_root / p).read_bytes()) for p in PACKED_PRODUCER}}
         records.append({**package, 'fingerprint': digest(json.dumps(inputs, sort_keys=True).encode())})
     return records
 

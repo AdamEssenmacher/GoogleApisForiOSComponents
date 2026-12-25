@@ -114,8 +114,17 @@ Shared packaging changes that remain in this effective script require bumps acro
 components' fingerprints. Project-reference version changes affect consumers' fingerprints.
 Development-only documentation and test edits do not require package version bumps.
 
+A package packed from the official archive has three more inputs: its record in
+`source/Firebase/native-assets.json`, the archive pin in that manifest, and the producer
+scripts `tools/firebase13/native.py` and `tools/firebase13/generate.py`, which stage the
+frameworks and choose the pack command. Those two scripts are compared byte for byte, so
+any edit to either, including to the inspection code in the same file, requires version
+bumps for every packed package. Packages built another way are unaffected.
+
 The native runner label and Xcode pins live in `nativeBuild` in `eng/firebase-release.json`;
-the workflow reads those pins, and they are part of every package's fingerprint.
+the workflow reads those pins, and they are part of every package's fingerprint. They are
+read from the checkout, also for a package whose sources come from the commit pinned in
+`eng/legacy-producer.json`: the checkout's workflow is what runs that build.
 The .NET SDK and tool pins remain in the existing repository configuration. Advancing
 a shared build/toolchain pin requires explicit package-version bumps across the closure.
 

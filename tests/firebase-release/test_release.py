@@ -578,6 +578,56 @@ class ReleaseTests(unittest.TestCase):
                         release.check_versions(release.snapshot(metadata), {'packages': before})
                     path.write_text(original)
 
+    def test_packed_producer_and_checkout_build_pins_are_package_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(release, 'build_fingerprint', return_value='normalized-cake'):
+            root = Path(tmp) / 'checkout'
+            def tree(at, xcode='27.3'):
+                for name in ('Directory.Build.props', 'global.json', '.config/dotnet-tools.json', 'source/AssemblyInfo.cs',
+                             *release.PACKED_PRODUCER):
+                    (at / name).parent.mkdir(parents=True, exist_ok=True)
+                    (at / name).write_text('shared input')
+                for name in ('Core', 'SignIn'):
+                    project = at / 'source' / name / (name + '.csproj')
+                    project.parent.mkdir(parents=True, exist_ok=True)
+                    project.write_text(f'<Project><PropertyGroup><PackageId>AdamE.Firebase.iOS.{name}</PackageId>'
+                                       '<PackageVersion>13.1.1</PackageVersion></PropertyGroup></Project>')
+                release.write(at / release.CONFIG, {'releaseVersion': None, 'nativeBuild': {'runner': 'xcode-' + xcode, 'xcode': xcode}})
+            tree(root)
+            metadata = [{'id': 'AdamE.Firebase.iOS.' + name, 'version': '13.1.1', 'dependencies': [],
+                         'project': f'source/{name}/{name}.csproj'} for name in ('Core', 'SignIn')]
+            def prints(config_root=None):
+                return [p['fingerprint'] for p in release.snapshot_at(metadata, root, set(), config_root)]
+
+            # Without an ownership manifest nothing is packed from the archive.
+            unpacked = prints()
+            manifest = {'source': {'sha256': 'archive'}, 'packages': [{'package': 'AdamE.Firebase.iOS.Core', 'version': '13.1.1.0', 'assets': []}]}
+            release.write(root / 'source/Firebase/native-assets.json', manifest)
+            packed = prints()
+            self.assertNotEqual(packed[0], unpacked[0])
+            # A package the manifest does not pack keeps the fingerprint it always had.
+            self.assertEqual(packed[1], unpacked[1])
+
+            # The producer decides how a packed package is built, so an edit to it is a changed input.
+            (root / 'tools/firebase13/native.py').write_text("command=['dotnet','pack','-c','Debug']")
+            edited = prints()
+            self.assertNotEqual(edited[0], packed[0])
+            self.assertEqual(edited[1], unpacked[1])
+            (root / 'tools/firebase13/native.py').write_text('shared input')
+            for change in ({**manifest, 'source': {'sha256': 'another archive'}},
+                           {**manifest, 'packages': [{**manifest['packages'][0], 'assets': [{'path': 'Extra.xcframework'}]}]}):
+                release.write(root / 'source/Firebase/native-assets.json', change)
+                self.assertNotEqual(prints()[0], packed[0])
+            # A record for another version of the package describes a build this one did not come from.
+            release.write(root / 'source/Firebase/native-assets.json', {**manifest, 'packages': [{**manifest['packages'][0], 'version': '14.0.0'}]})
+            self.assertEqual(prints(), unpacked)
+            (root / 'source/Firebase/native-assets.json').unlink()
+
+            # Sources locked at an earlier commit are still built by the checkout's runner and Xcode.
+            self.assertEqual(prints(root), unpacked)
+            checkout = Path(tmp) / 'later'
+            tree(checkout, xcode='27.4')
+            self.assertNotEqual(prints(checkout)[1], unpacked[1])
+
     def test_publish_retry_only_writes_missing_feed(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
