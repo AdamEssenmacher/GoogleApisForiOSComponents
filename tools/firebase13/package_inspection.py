@@ -76,6 +76,11 @@ def inspect_dependencies(nuspec, p, m, frameworks):
         require(len(declared)==len(set(declared)) and set(declared)==set(p['dependencies']), 'Missing/duplicate dependency in target framework group')
 
 
+# Files a package may hold at its root besides its nuspec and icon, and the entries NuGet adds when packing.
+PACKAGE_DOCUMENTS = {'[Content_Types].xml', 'License.md', 'NUGET_README.md', 'THIRD-PARTY-NOTICES.txt', 'UPSTREAM-NOTICES.txt', 'readme.txt'}
+NUGET_METADATA = re.compile(r'_rels/\.rels|package/services/metadata/core-properties/[^/]+\.psmdcp')
+
+
 def own_build_files(p):
     """Build files a project writes by hand and packs itself, by package path: Crashlytics' symbol upload."""
     project = ROOT/p['project']; files = {}
@@ -101,11 +106,19 @@ def inspect_package(path, p, m, archive):
         frameworks = {n.split('/')[1] for n in names if n.startswith('lib/') and n.endswith('/' + assembly + '.dll')}
         require(not any('Podfile' in n or '.podspec' in n or 'Xamarin.Build.Download' in n for n in names), 'CocoaPods or download remnant in NuGet: ' + p['package'])
         require(z.read('UPSTREAM-NOTICES.txt') == (ROOT/'source/Firebase/native/UPSTREAM-NOTICES.txt').read_bytes(), 'Missing/upstream notices differ')
-        # Besides build/, a package holds its assemblies with their sidecars, and NuGet's own top-level files.
+        # Besides build/, a package holds its assemblies with their sidecars, the documents named
+        # below, and the entries NuGet writes itself. Nothing else is compared with the archive, so
+        # nothing else may be there.
+        nuspecs = [n for n in names if '/' not in n and n.endswith('.nuspec')]
+        require(len(nuspecs) == 1, 'Expected one nuspec at the package root: ' + p['package'])
+        nuspec = ET.fromstring(z.read(nuspecs[0]))
+        icon = next((n.text for n in nuspec.iter() if n.tag.split('}')[-1] == 'icon'), None)
+        documents = PACKAGE_DOCUMENTS | {nuspecs[0]} | ({icon} if icon and icon.endswith('.png') else set())
         libraries = re.compile(r'lib/net10\.0-(?:' + '|'.join(package_platforms(p)) + r')[0-9.]*/' + re.escape(assembly) + r'\.(?:dll|xml|resources\.zip)')
-        stray = [n for n in names if '/' in n and not n.startswith(('build/', 'buildTransitive/', '_rels/', 'package/')) and not libraries.fullmatch(n)]
+        stray = [n for n in names if not n.startswith(('build/', 'buildTransitive/')) and n not in documents
+                 and not NUGET_METADATA.fullmatch(n) and not libraries.fullmatch(n)]
         require(not stray, 'Unexpected package entry: ' + ', '.join(stray[:5]))
-        inspect_dependencies(ET.fromstring(z.read(next(n for n in names if n.endswith('.nuspec')))), p, m, frameworks)
+        inspect_dependencies(nuspec, p, m, frameworks)
 
         def inspect_frameworks(container, expected, platform, where):
             """A zip of XCFrameworks holds exactly the expected ones, trimmed to one platform, unaltered."""

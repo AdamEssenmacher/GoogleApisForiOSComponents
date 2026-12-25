@@ -185,6 +185,8 @@ class NativeTests(unittest.TestCase):
                 z.writestr(name,'<Project/>' if fault=='emptied-build-file' else source.read_bytes())
             if fault=='loose':z.writestr('build/frameworks/ios/Extra.xcframework.zip','unowned')
             if fault=='stray':z.writestr('runtimes/ios-arm64/native/libextra.dylib','unowned')
+            if fault=='root':z.writestr('upload-symbols','unowned')
+            if fault=='metadata':z.writestr('package/libextra.a','unowned')
             if fault=='platform':z.writestr('lib/net10.0-tvos26.0/'+assembly+'.dll','managed fixture')
             if fault=='untargeted':z.writestr('lib/net10.0-macos26.0/'+assembly+'.dll','managed fixture')
             for platform in native.package_platforms(package):
@@ -218,7 +220,7 @@ class NativeTests(unittest.TestCase):
             for fault,message in ((None,None),('binary','Altered native file'),('link','Altered link'),('resource','Altered native file'),
                                   ('slice','Unexpected slices in sidecar'),('plist','XCFramework metadata differs'),
                                   ('loose','Native files differ from the manifest'),('sidecar','Unexpected entries in sidecar'),
-                                  ('stray','Unexpected package entry'),('platform','Unexpected package entry'),
+                                  ('stray','Unexpected package entry'),('root','Unexpected package entry'),('metadata','Unexpected package entry'),('platform','Unexpected package entry'),
                                   ('macos','Missing managed platform assembly: macos'),
                                   ('group-version','Dependency groups differ from the target frameworks'),
                                   ('moved-sidecar','Native sidecar is not beside its managed assembly for ios'),
