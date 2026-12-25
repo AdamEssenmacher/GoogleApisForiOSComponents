@@ -1,5 +1,5 @@
 {
-  "releaseVersion": null,
+  "releaseVersion": "13.1.1",
   "minimumFirebaseVersion": "12.12.0",
   "nativeBuild": {
     "runner": "xcode-27.3",

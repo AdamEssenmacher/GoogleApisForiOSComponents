@@ -1,9 +1,9 @@
 # Firebase 13.1.1 native delivery
 
-This is an unpublished Firebase-only delivery experiment. Firebase 13.1.1 is the
-first candidate; versions 13.1.0 and earlier do not contain the Firestore eMudhra
-certificate-trust-store security fix. The preserved earlier Firebase 13 migration
-is reference material, not the build provider for this experiment.
+This describes how the Firebase packages are delivered from Firebase 13. Firebase 13.1.1
+is the first release prepared this way; versions 13.1.0 and earlier do not contain the
+Firestore eMudhra certificate-trust-store security fix. The preserved earlier Firebase 13
+migration is reference material, not the build provider.
 
 ## Scope and delivery
 
@@ -242,10 +242,12 @@ build per scope executes a secret-free load probe, and every macOS app is starte
 and has to report the Firebase runtime version. Products without a macOS slice are
 left out of the macOS apps.
 
-The experiment keeps publication disabled in both its manifest and the existing
-Firebase release configuration. These local candidates are not sealed publication
-artifacts. Do not bypass existing release checks or represent the experiment as
-released. The current pinned .NET Catalyst SDK requires a 17.0 deployment floor for
+Publication is controlled in two places: `publicationEnabled` in the manifest and
+`releaseVersion` in the Firebase release configuration. Both are set for 13.1.1, and
+publishing still needs the protected deployment's approval; see
+[FIREBASE_RELEASES.md](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/blob/main/docs/FIREBASE_RELEASES.md).
+Locally packed candidates are not sealed publication artifacts. Do not bypass the
+release checks or represent a local candidate as released. The current pinned .NET Catalyst SDK requires a 17.0 deployment floor for
 test applications; binding TFMs and declared package minimums are preserved.
 Validation evidence is summarized in
 [FIREBASE_13_VALIDATION.md](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/blob/main/docs/FIREBASE_13_VALIDATION.md).
@@ -258,23 +260,27 @@ by the simulator load probe. Windows path/remote-task behavior still needs revie
 ## Licensing
 
 Packing the frameworks means these NuGets redistribute Google's binaries. That is
-a different position from downloading them on the consumer's machine, and it has
-to be settled before publication.
+a different position from downloading them on the consumer's machine. Approving a
+release's deployment is the maintainer's decision that redistribution is permitted.
 
-Until it is settled, no workflow uploads the packages as an artifact: an artifact on a
-public repository can be downloaded by anyone signed in. The manually run validation job
-keeps its results and audit output. The release workflow's validation keeps the candidate's
-manifest and checksums, and uploads the packages themselves only for a release the plan
-found eligible, which cannot happen while `publicationEnabled` is `false`. The manual pack
-job uploads the other products' packages and leaves these out.
+Only the release workflow uploads the packages as an artifact, and only for a release the
+plan found eligible: an artifact on a public repository can be downloaded by anyone signed
+in. The manually run validation job keeps its results and audit output. A release
+validation that is not eligible keeps the candidate's manifest and checksums. The manual
+pack job uploads the other products' packages and leaves these out.
 
 The archive's `NOTICES` file is retained verbatim as `UPSTREAM-NOTICES.txt` in every
-package. Confirm before publishing that redistribution in binary form is permitted
-for every framework a package carries, with particular attention to the prebuilt,
-closed-source Analytics frameworks: `FirebaseAnalytics`, `GoogleAppMeasurement`,
-`GoogleAppMeasurementIdentitySupport` and `GoogleAdsOnDeviceConversion`. The last of
-these has not shipped in an earlier package from this repository. This document
-does not establish legal clearance.
+package. In the 13.1.1 archive it places every framework these packages carry under the
+Apache License 2.0 or another open-source licence whose text it includes, and it names
+`FirebaseAnalytics`, `GoogleAppMeasurement` and `GoogleAdsOnDeviceConversion`, the prebuilt
+Analytics frameworks, under Apache 2.0. `GoogleAppMeasurementIdentitySupport` is not named
+separately; it ships in the `GoogleAppMeasurement` distribution. Some frameworks appear
+under their distribution's name: `FBLPromises` as `PromisesObjC`, `absl` as `abseil`,
+`grpc` and `grpcpp` as `gRPC-Core` and `gRPC-C++`, `openssl_grpc` as `BoringSSL-GRPC`.
+Repeat this comparison when the archive changes. `GoogleAdsOnDeviceConversion` had not
+shipped in an earlier package from this repository. Use of Analytics remains subject to
+Google's terms of service for it, which each Analytics package's `License.md` links. This
+document does not establish legal clearance.
 
 References:
 - [Firebase 13.1.1 release](https://github.com/firebase/firebase-ios-sdk/releases/tag/13.1.1)

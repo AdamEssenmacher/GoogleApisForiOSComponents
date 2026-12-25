@@ -70,7 +70,7 @@ def validate_cake_graph(m, text):
 
 
 def validate_schema(m):
-    require(m['schema'] == 1 and m['publicationEnabled'] is False, 'Experimental publication must remain disabled')
+    require(m['schema'] == 1 and isinstance(m['publicationEnabled'], bool), 'publicationEnabled must be true or false')
     s = m['source']
     require(re.fullmatch(r'13\.\d+\.\d+', s['version']) and m['releaseVersion']==s['version'], 'Only pinned Firebase13 release versions are accepted')
     require(s['url'] == f"https://github.com/firebase/firebase-ios-sdk/releases/download/{s['version']}/Firebase.zip", 'Unapproved/mutable source URL')
@@ -342,7 +342,7 @@ def main():
     if args.command in ('nuget','packages-validate'):
         official=Archive(archive)
         for p in selected:inspect_package(nupkg(p),p,m,official)
-    print('PASS',args.command,':',len(selected),'packages; publishing disabled')
+    print('PASS',args.command,':',len(selected),'packages; publication','enabled' if m['publicationEnabled'] else 'disabled')
 
 
 if __name__=='__main__':

@@ -133,9 +133,9 @@ been published by this work.
   packages with the new shared native baseline are not established. Current
   Sign-In dependency bounds are incompatible; see
   [FIREBASE_13_NATIVE_DELIVERY.md](FIREBASE_13_NATIVE_DELIVERY.md).
-- **Publication.** It remains disabled, by a null release version and by the
-  manifest's publication switch, which the release tool's plan and publish steps
-  now refuse to go past. The release tool's candidate inspection
+- **Publication.** The release version and the manifest's publication switch are set
+  for 13.1.1; nothing has been published from this delivery before. The release tool's
+  candidate inspection
   and staging accept these packages, and the release lanes pass against the staged
   candidate, as do evidence collection and sealing, as recorded above. All of it
   ran on a development Mac, not in the workflow, so the workflow's own run, the

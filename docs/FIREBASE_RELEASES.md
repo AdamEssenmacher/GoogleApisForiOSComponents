@@ -64,11 +64,10 @@ and checksums, in place of `firebase-candidate`.
 2. Set `releaseVersion` in `eng/firebase-release.json` to a new stable release version.
    The first supported release is `12.12.0`. The initial null value disables publication.
    A binding-only release can use a revision such as `12.12.0.1`; individual package
-   versions may differ from the release version. While `publicationEnabled` in
-   `source/Firebase/native-assets.json` is `false`, the plan fails if a release version
-   is set for the packages packed from that manifest, and the publish step refuses
-   them. The producer packs only while it is `false`, so turning publication on is a
-   change to the producer as well as to the manifest.
+   versions may differ from the release version. `publicationEnabled` in
+   `source/Firebase/native-assets.json` has been `true` since 13.1.1. If it is set back to
+   `false`, the plan fails when a release version is set for the packages packed from
+   that manifest, and the publish step refuses them.
 3. Optionally, manually run `firebase-release.yml` on the PR branch to validate it before
    merging. The PR's **Firebase validation** check only plans.
 4. After merge, CI validates the exact main commit. Relevant changes run full build/pack,
