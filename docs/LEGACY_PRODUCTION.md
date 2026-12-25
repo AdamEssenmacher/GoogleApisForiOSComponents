@@ -60,6 +60,17 @@ it is not a Firebase 13 fallback. Existing Sign-In NuGet bounds still constrain
 consumer combinations with Firebase 13. This producer isolation does not change
 those published declarations.
 
+## Components registered after the lock
+
+The lock lists the components as they were before the migration, and cannot gain entries.
+A component added to `components.cake` afterwards has no earlier form, so the producer
+builds it from this checkout, by name or in an unfiltered build. That works only when
+nothing it depends on is produced elsewhere: the checkout's own build would pack those
+dependencies itself, which their projects refuse. A new component that depends on a
+package packed from the Firebase 13 archive, or on a product built from the locked
+baseline, is rejected before any native build starts. Such a component needs its own
+production route first.
+
 ## Source isolation and reproducibility
 
 The producer materializes only the pinned Git tree into `output/legacy-sources/`.

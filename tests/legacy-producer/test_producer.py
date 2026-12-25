@@ -92,19 +92,27 @@ class LegacyProducerTests(unittest.TestCase):
 
     def test_a_component_registered_after_the_lock_builds_from_the_checkout(self):
         locked=[p['key'] for p in self.data['artifacts']]
-        # The checkout's registry is read from the build script, and today names what the lock does.
-        self.assertEqual(sorted(producer.checkout_components()),sorted(locked))
-        checkout=producer.checkout_components()+['MLKit.FaceDetection']
-        named=producer.plan(self.data,self.manifest,'MLKit.FaceDetection,Google.SignIn',checkout=checkout)
-        self.assertEqual(named['direct'],['MLKit.FaceDetection']);self.assertEqual(named['legacy'],['Google.SignIn'])
-        self.assertNotIn('MLKit.FaceDetection',[p['key'] for p in named['legacyPackages']])
+        # The checkout may register more than the lock lists, but never drops what it does.
+        self.assertLessEqual(set(locked),set(producer.checkout_components()))
+        self.assertIn('Google.GoogleUtilities',producer.checkout_registry()['Google.SignIn'])
+        checkout={**{key:[] for key in locked},'Google.Independent':[],'MLKit.FaceDetection':['Firebase.Core','Google.GoogleUtilities','MLKit.Core']}
+        named=producer.plan(self.data,self.manifest,'Google.Independent,Google.SignIn',checkout=checkout)
+        self.assertEqual(named['direct'],['Google.Independent']);self.assertEqual(named['legacy'],['Google.SignIn'])
+        self.assertNotIn('Google.Independent',[p['key'] for p in named['legacyPackages']])
+        # One that needs packages the producer packs elsewhere is refused by name, and in an unfiltered build.
+        for names in ('MLKit.FaceDetection',''):
+            with self.assertRaisesRegex(ValueError,'MLKit.FaceDetection cannot build from this checkout: it depends on Firebase.Core, Google.GoogleUtilities, MLKit.Core'):
+                producer.plan(self.data,self.manifest,names,checkout=checkout)
+        del checkout['MLKit.FaceDetection']
         default=producer.plan(self.data,self.manifest,'',checkout=checkout)
-        self.assertIn('MLKit.FaceDetection',default['direct'])
+        self.assertIn('Google.Independent',default['direct'])
         self.assertEqual(len(default['legacy'])+len(default['firebase13'])+len(default['direct']),len(locked)+1)
         with self.assertRaisesRegex(ValueError,'Unknown component'):producer.plan(self.data,self.manifest,'MLKit.NotRegistered',checkout=checkout)
         with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp)/'components.cake').write_text('var ARTIFACTS = new Dictionary<string, Artifact> {\n\t{ "A.One", ONE },\n\t// { "A.Off", OFF },\n    { "A.Two",  TWO },\n};\n')
-            self.assertEqual(producer.checkout_components(Path(tmp)),['A.One','A.Two'])
+            (Path(tmp)/'components.cake').write_text(
+                'var ARTIFACTS = new Dictionary<string, Artifact> {\n\t{ "A.One", ONE },\n\t// { "A.Off", OFF },\n    { "A.Two",  TWO },\n\t{ "A.Three", THREE },\n};\n'
+                'void Set () {\n\tTWO.Dependencies = new [] { ONE };\n\tOFF.Dependencies = new [] { TWO };\n\tTHREE.Dependencies   = new [] { OFF };\n\tONE.Dependencies = null;\n}\n')
+            self.assertEqual(producer.checkout_registry(Path(tmp)),{'A.One':[],'A.Two':['A.One'],'A.Three':['A.One','A.Two']})
 
     def test_explicit_legacy_fixture_selection_remains_firebase12(self):
         plan=producer.plan(self.data,self.manifest,'Firebase.Auth,Firebase.Analytics,Firebase.CloudFirestore','legacy')

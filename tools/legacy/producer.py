@@ -73,24 +73,43 @@ def partition(data, manifest):
     return migrated,locked
 
 
-def checkout_components(root=ROOT):
-    """The component names this checkout registers in components.cake, in its order."""
-    block=re.search(r'var ARTIFACTS = new Dictionary<string, Artifact> \{(.*?)\n\};',(root/'components.cake').read_text(),re.S)
+def checkout_registry(root=ROOT):
+    """The components this checkout registers in components.cake, in its order, each with the registered components it depends on."""
+    text=(root/'components.cake').read_text()
+    block=re.search(r'var ARTIFACTS = new Dictionary<string, Artifact> \{(.*?)\n\};',text,re.S)
     if not block:raise ValueError('Cannot read the component registry in components.cake')
-    return re.findall(r'^\s*\{\s*"([^"]+)"\s*,',block.group(1),re.M)
+    pairs=re.findall(r'^\s*\{\s*"([^"]+)"\s*,\s*(\w+)\s*\}',block.group(1),re.M)
+    direct={name:re.findall(r'\w+',body) for name,body in re.findall(r'^\s*(\w+)\.Dependencies\s*=\s*new\s*\[\]\s*\{([^}]*)\}',text,re.M)}
+    keys={name:key for key,name in pairs}
+    def reach(name,seen):
+        for dep in direct.get(name,[]):
+            if dep not in seen:seen.add(dep);reach(dep,seen)
+        return seen
+    return {key:sorted(keys[d] for d in reach(name,set()) if d in keys) for key,name in pairs}
 
 
-def plan(data, manifest, names, mode='auto', checkout=()):
+def checkout_components(root=ROOT):
+    return list(checkout_registry(root))
+
+
+def plan(data, manifest, names, mode='auto', checkout=None):
     """Where each selected component builds.
 
     The lock lists the components as they were before the migration. One the checkout registered
-    since then is in `checkout` alone: it has no earlier form, and builds from the checkout.
+    since then is in `checkout` alone, with its dependencies: it has no earlier form, and builds
+    from the checkout if nothing it depends on is produced elsewhere.
     """
+    checkout=checkout or {}
     known=[p['key'] for p in data['artifacts']]
     added=[n for n in checkout if n not in set(known)]
     selected=names.split(',') if names else known+added
     if not set(selected)<=set(known)|set(added):raise ValueError('Unknown component selection')
     migrated,locked=partition(data,manifest)
+    for name in selected:
+        # The checkout's build would pack these dependencies itself, which their projects refuse.
+        elsewhere=[d for d in checkout.get(name,[]) if name in added and (d in migrated or d in locked)]
+        if elsewhere:raise ValueError(name+' cannot build from this checkout: it depends on '+', '.join(elsewhere)+
+                                      ', which the producer packs from the Firebase 13 archive or the locked baseline; see docs/LEGACY_PRODUCTION.md')
     # The explicit legacy mode asks for the migrated packages as they were, for fixtures.
     legacy=[n for n in selected if n in locked or (mode=='legacy' and n in migrated)]
     modern=[] if mode=='legacy' else [n for n in selected if n in migrated]
@@ -250,7 +269,7 @@ def main():
     parser.add_argument('--output',type=Path)
     parser.add_argument('--archive');parser.add_argument('--cache')
     args=parser.parse_args();data=lock();manifest=json.loads((ROOT/MANIFEST).read_text())
-    selection=plan(data,manifest,args.names,args.mode,checkout_components())
+    selection=plan(data,manifest,args.names,args.mode,checkout_registry())
     if args.command=='plan':print(json.dumps(selection,indent=2));return
     if args.command=='metadata' or selection['legacy']:
         with source_tree() as source:
