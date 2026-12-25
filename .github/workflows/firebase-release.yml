@@ -155,12 +155,14 @@ jobs:
         shell: bash
         run: |
           names=$(python3 -c 'import json; print(",".join(p["key"] for p in json.load(open("output/firebase-metadata.json")) if p["firebase"]))')
-          dotnet tool run dotnet-cake -- --target=nuget --names="$names"
+          # The 1 GB archive is kept outside the checkout, which each run wipes; its digest is checked every time.
+          dotnet tool run dotnet-cake -- --target=nuget --names="$names" --cache="$HOME/Library/Caches/firebase13-archive"
       - name: Inspect and stage the effective package set
         id: package-inspection
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/firebase-release/release.py prepare --online
+        # The packed Firebase packages are written to their own folder, apart from the legacy producer's.
+        run: python3 scripts/firebase-release/release.py prepare --online --package-dir output/firebase13
       - name: Sequential consumer and emulator validation
         shell: bash
         run: |
@@ -193,11 +195,25 @@ jobs:
         run: python3 scripts/firebase-release/release.py collect_validation --results-dir output/firebase-results
       - name: Seal candidate and write approval summary
         run: python3 scripts/firebase-release/release.py finalize --results output/firebase-results/validation.json
+      # An artifact on a public repository can be downloaded by anyone signed in, so the packages
+      # are uploaded only for a release the plan found eligible, which the publish job then reads.
+      # A validation-only run keeps the record of what it validated, without the packages.
       - name: Upload validated candidate
+        if: needs.plan.outputs.eligible == 'true'
         uses: actions/upload-artifact@v6
         with:
           name: firebase-candidate
           path: output/firebase-candidate
+          if-no-files-found: error
+          retention-days: 90
+      - name: Upload validated candidate record
+        if: needs.plan.outputs.eligible != 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: firebase-candidate-record
+          path: |
+            output/firebase-candidate/manifest.json
+            output/firebase-candidate/SHA256SUMS
           if-no-files-found: error
           retention-days: 90
       - name: Upload diagnostics
@@ -310,7 +326,7 @@ jobs:
       - name: Export Sign-In and integration dependency closures
         run: |
           dotnet tool run dotnet-cake -- signin_publish.cake
-          dotnet tool run dotnet-cake -- --target=firebase-publish-metadata
+          dotnet tool run dotnet-cake -- --target=firebase-publish-metadata --producer=legacy
       - name: Release tooling tests
         run: python3 -m unittest discover -s tests/firebase-release -v
       - name: Plan Sign-In validation and release
@@ -404,11 +420,11 @@ jobs:
           # GitHub Packages reads need a repository token; fork pull requests use nuget.org alone.
           GH_TOKEN: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.token || '' }}
         run: |
-          dotnet tool run dotnet-cake -- --target=firebase-publish-metadata
+          dotnet tool run dotnet-cake -- --target=firebase-publish-metadata --producer=legacy
           python3 scripts/signin-release/integration_feed.py --fetch-published
       - name: Build Firebase 12 integration fixtures only
         if: steps.fixtures.outputs.source != 'published'
-        run: dotnet tool run dotnet-cake -- --target=nuget --names=Firebase.Auth,Firebase.Analytics,Firebase.CloudFirestore
+        run: dotnet tool run dotnet-cake -- --target=nuget --names=Firebase.Auth,Firebase.Analytics,Firebase.CloudFirestore --producer=legacy
       - name: Stage Firebase 12 integration feed
         run: python3 scripts/signin-release/integration_feed.py
       - name: Combined Sign-In and Firebase 12 consumers

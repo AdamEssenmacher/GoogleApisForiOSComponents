@@ -1,0 +1,100 @@
+<Project>
+  <Target Name="_FirebaseNative_AdamE_Firebase_iOS_Core" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/FirebaseCore_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_device)">
+        <LogicalName>FirebaseCore_Privacy.bundle/%(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_device.RecursiveDir)%(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_device.Filename)%(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_device.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_simulator Include="$(MSBuildThisFileDirectory)bundles/simulator/FirebaseCore_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_simulator)">
+        <LogicalName>FirebaseCore_Privacy.bundle/%(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_simulator.RecursiveDir)%(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_simulator.Filename)%(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_simulator.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'maccatalyst'">
+      <_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_catalyst Include="$(MSBuildThisFileDirectory)bundles/catalyst/FirebaseCore_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_catalyst)">
+        <LogicalName>FirebaseCore_Privacy.bundle/%(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_catalyst.RecursiveDir)%(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_catalyst.Filename)%(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_catalyst.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'macos'">
+      <_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_macos Include="$(MSBuildThisFileDirectory)bundles/macos/FirebaseCore_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_macos)">
+        <LogicalName>FirebaseCore_Privacy.bundle/%(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_macos.Filename)%(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_macos.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/FirebaseCoreInternal_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_device)">
+        <LogicalName>FirebaseCoreInternal_Privacy.bundle/%(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_device.RecursiveDir)%(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_device.Filename)%(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_device.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_simulator Include="$(MSBuildThisFileDirectory)bundles/simulator/FirebaseCoreInternal_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_simulator)">
+        <LogicalName>FirebaseCoreInternal_Privacy.bundle/%(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_simulator.RecursiveDir)%(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_simulator.Filename)%(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_simulator.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'maccatalyst'">
+      <_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_catalyst Include="$(MSBuildThisFileDirectory)bundles/catalyst/FirebaseCoreInternal_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_catalyst)">
+        <LogicalName>FirebaseCoreInternal_Privacy.bundle/%(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_catalyst.RecursiveDir)%(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_catalyst.Filename)%(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_catalyst.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'macos'">
+      <_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_macos Include="$(MSBuildThisFileDirectory)bundles/macos/FirebaseCoreInternal_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_macos)">
+        <LogicalName>FirebaseCoreInternal_Privacy.bundle/%(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_macos.Filename)%(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_macos.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/leveldb_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_device)">
+        <LogicalName>leveldb_Privacy.bundle/%(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_device.RecursiveDir)%(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_device.Filename)%(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_device.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_simulator Include="$(MSBuildThisFileDirectory)bundles/simulator/leveldb_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_simulator)">
+        <LogicalName>leveldb_Privacy.bundle/%(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_simulator.RecursiveDir)%(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_simulator.Filename)%(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_simulator.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'maccatalyst'">
+      <_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_catalyst Include="$(MSBuildThisFileDirectory)bundles/catalyst/leveldb_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_catalyst)">
+        <LogicalName>leveldb_Privacy.bundle/%(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_catalyst.RecursiveDir)%(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_catalyst.Filename)%(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_catalyst.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'macos'">
+      <_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_macos Include="$(MSBuildThisFileDirectory)bundles/macos/leveldb_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_macos)">
+        <LogicalName>leveldb_Privacy.bundle/%(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_macos.Filename)%(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_macos.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/FirebaseCoreExtension_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_device)">
+        <LogicalName>FirebaseCoreExtension_Privacy.bundle/%(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_device.RecursiveDir)%(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_device.Filename)%(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_device.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_simulator Include="$(MSBuildThisFileDirectory)bundles/simulator/FirebaseCoreExtension_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_simulator)">
+        <LogicalName>FirebaseCoreExtension_Privacy.bundle/%(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_simulator.RecursiveDir)%(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_simulator.Filename)%(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_simulator.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'maccatalyst'">
+      <_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_catalyst Include="$(MSBuildThisFileDirectory)bundles/catalyst/FirebaseCoreExtension_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_catalyst)">
+        <LogicalName>FirebaseCoreExtension_Privacy.bundle/%(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_catalyst.RecursiveDir)%(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_catalyst.Filename)%(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_catalyst.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'macos'">
+      <_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_macos Include="$(MSBuildThisFileDirectory)bundles/macos/FirebaseCoreExtension_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_macos)">
+        <LogicalName>FirebaseCoreExtension_Privacy.bundle/%(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_macos.Filename)%(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_macos.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+  </Target>
+</Project>

@@ -21,6 +21,8 @@ on:
       # planner's COVERAGE list (tests/ci/test_foundation_plan.py pins this).
       - "scripts/ci/**"
       - "scripts/FirebaseReleaseFingerprint/**"
+      - "eng/legacy-producer.json"
+      - "tools/legacy/**"
       - "source/AssemblyInfo.cs"
       - "source/Google/Maps/**"
       - "source/Google/Places/**"

@@ -171,10 +171,12 @@ Feed disagreements fail validation. Only sealed, hash-verified candidates can be
 publish job never rebuilds packages.
 
 Firebase Auth/Analytics/Firestore packages are built separately as integration-test fixtures and
-cannot enter the Sign-In publication candidate. No Firebase 13 packages, archive materialization,
-static-link migration, or producer-only SwiftPM recipe is introduced here. That work remains on
-its deferred feature branch. A later packaging/dependency transition needs a new binding revision
-if Sign-In 10.1 has already been published.
+cannot enter the Sign-In publication candidate. The fixtures stay on Firebase 12: the Firebase
+packages in this checkout are 13, so the fixture metadata and builds come from the legacy producer
+(`--producer=legacy`, see [LEGACY_PRODUCTION.md](LEGACY_PRODUCTION.md)), and fixture staging
+rejects any other major version. Sign-In itself has not moved to the Firebase 13 shared packages;
+that packaging/dependency transition is separate work and needs a new binding revision, because
+Sign-In 10.1 is already published.
 
 ## Validation and evidence
 
@@ -193,7 +195,7 @@ NuGet.org. Interrupted releases use the existing retry/conflict rules described 
 ```sh
 dotnet tool restore
 dotnet tool run dotnet-cake -- signin_publish.cake
-dotnet tool run dotnet-cake -- --target=firebase-publish-metadata
+dotnet tool run dotnet-cake -- --target=firebase-publish-metadata --producer=legacy
 python3 scripts/firebase-release/release.py --channel signin plan --online
 dotnet tool run dotnet-cake -- --target=nuget --names=Google.SignIn
 python3 scripts/firebase-release/release.py --channel signin prepare

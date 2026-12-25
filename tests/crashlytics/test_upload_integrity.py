@@ -35,12 +35,6 @@ def targets_property(name):
     if not value:
         raise AssertionError('Crashlytics.targets is missing ' + name)
     return value.strip()
-DOWNLOAD_TARGET = r'''
-<!-- Stands in for Xamarin.Build.Download, which these fixtures do not import: the cache is seeded directly. -->
-<Target Name="_XamarinBuildDownload">
-  <Error Condition="'$(TestDownloadUnavailable)'=='true'" Text="fixture download unavailable" />
-</Target>
-'''
 REMOTE_TASKS = r'''
 <UsingTask TaskName="Exec" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll" Override="true">
 <ParameterGroup><Command ParameterType="System.String" Required="true"/><SessionId ParameterType="System.String"/></ParameterGroup>
@@ -71,27 +65,20 @@ return true;
 
 class UploadIntegrityTests(unittest.TestCase):
     def assertRecoveryStepsNamed(self, log):
-        """Guard the recovery steps themselves, which only live in the error text.
-
-        test_download_cache_recovery.py proves what the cache does; nothing but this
-        checks that the messages tell a consumer to do it.
-        """
-        folder = targets_property('_FirebaseCrashlyticsItemsFolder')
-        suffix = Path(targets_property('_FirebaseScriptName')).suffix
-        # The marker is what makes deleting the directory alone a no-op.
-        self.assertIn(folder + '.unpacked', log)
-        # The download cache restores its bytes instead of re-downloading.
-        self.assertIn(folder + suffix, log)
-        # Deleting it is immaterial to recovery, so the steps must not ask for it.
-        self.assertNotIn(folder + '.locked', log)
+        """The recovery steps only live in the error text, so guard them here."""
+        # The tool ships in the package; restoring it again is the only way to replace it.
+        self.assertIn('NuGet global packages folder', log)
+        self.assertIn('restore again', log)
 
     def exercise(self, remote=False, content=TOOL, enabled=True, tamper=False, continue_on_error=False, recover=False, output_type="Exe", app_extension=False, properties=(), dsym=None, project_targets='', extension_exit=0, directory_targets=''):
         with tempfile.TemporaryDirectory(prefix='crashlytics-integrity-') as tmp:
             root = Path(tmp).resolve()
             (root / 'global.json').write_bytes((ROOT / 'global.json').read_bytes())
-            cache_name = targets_property('_FirebaseCrashlyticsItemsFolder')
-            cache = root / 'cache' / cache_name; cache.mkdir(parents=True)
-            script = cache / 'upload-symbols.sh'
+            # Stands in for build/ of the restored package: the targets find the tool beside themselves.
+            cache = root / 'package/build/tools'; cache.mkdir(parents=True)
+            shipped = root / 'package/build/Firebase.Crashlytics.Upload.targets'
+            shipped.write_bytes(TARGETS.read_bytes())
+            script = cache / targets_property('_FirebaseScriptName')
             if content is not None: script.write_bytes(content)
             marker = root / 'executed'
             self.tool_arguments = None
@@ -99,16 +86,15 @@ class UploadIntegrityTests(unittest.TestCase):
                 (root / dsym).mkdir(parents=True)
             project = root / 'fixture.proj'
             # Local uploads use the real Exec task. Only remote builds need a session shim.
-            tasks = DOWNLOAD_TARGET + (REMOTE_TASKS if remote else '')
+            tasks = REMOTE_TASKS if remote else ''
             (root / 'Directory.Build.targets').write_text('<Project>' + directory_targets + '</Project>')
             project.write_text(
                 '<Project><Import Project="' + str(TARGETS.with_suffix('.props')) + '"/>' +
-                APP_SYMBOL_ITEMS + tasks + project_targets + '<Import Project="' + str(TARGETS) +
+                APP_SYMBOL_ITEMS + tasks + project_targets + '<Import Project="' + str(shipped) +
                 '"/><Import Project="Directory.Build.targets"/></Project>')
             env = dict(os.environ, TEST_EXTENSION_EXIT=str(extension_exit), TEST_UPLOAD_MARKER=str(marker), TEST_REMOTE_ROOT=str(root / 'remote'), TEST_TAMPER_REMOTE=str(tamper).lower())
             name = '_FirebaseCrashlyticsUploadDSymToFirebaseOn' + ('Windows' if remote else 'Mac')
             command = ['dotnet', 'msbuild', str(project), '-nologo', '-t:' + name,
-                       '-p:XamarinBuildDownloadDir=' + str(root / 'cache') + '/',
                        '-p:_FirebaseCrashlyticsScriptSha256=' + hashlib.sha256(TOOL).hexdigest(),
                        '-p:FirebaseCrashlyticsUploadSymbolsEnabled=' + str(enabled),
                        '-p:IsMacEnabled=true', '-p:BuildSessionId=fixture',
@@ -120,9 +106,7 @@ class UploadIntegrityTests(unittest.TestCase):
             if recover:
                 self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
                 self.assertFalse(marker.exists())
-                # Stands in for a cache the download has repopulated; the documented
-                # Xamarin.Build.Download recovery itself is covered by
-                # test_download_cache_recovery.py, which drives the real download path.
+                # Stands in for the package folder after it was removed and restored.
                 shutil.rmtree(cache)
                 cache.mkdir()
                 script.write_bytes(TOOL)
@@ -148,7 +132,7 @@ class UploadIntegrityTests(unittest.TestCase):
                     self.assertEqual(content == TOOL, code == 0, log)
                     self.assertEqual(content == TOOL, executed, log)
 
-    def test_build_recovers_once_the_cache_holds_the_pinned_tool(self):
+    def test_build_recovers_once_the_package_holds_the_pinned_tool(self):
         for remote in (False, True):
             with self.subTest(remote=remote):
                 code, executed, log = self.exercise(remote=remote, content=b'corrupt', recover=True)
@@ -162,9 +146,9 @@ class UploadIntegrityTests(unittest.TestCase):
                 self.assertEqual(0, code, log)
                 self.assertTrue(executed, log)
 
-    def test_missing_or_substituted_download_never_executes_even_when_upload_errors_continue(self):
+    def test_missing_or_substituted_tool_never_executes_even_when_upload_errors_continue(self):
         for remote in (False, True):
-            for content in (None, b'corrupt existing cache', b'substituted download'):
+            for content in (None, b'corrupt restored file', b'substituted tool'):
                 with self.subTest(remote=remote, content=content):
                     code, executed, log = self.exercise(remote=remote, content=content, continue_on_error=True)
                     self.assertNotEqual(0, code, log)
@@ -207,7 +191,7 @@ class UploadIntegrityTests(unittest.TestCase):
 
     def test_macos_extension_upload_waits_for_containing_app(self):
         macos = self.APP + ('TargetFramework=net10.0-macos',)
-        code, executed, log = self.exercise(properties=macos + ('TestDownloadUnavailable=true',),
+        code, executed, log = self.exercise(properties=macos, content=None,
                                             output_type="Library", app_extension=True)
         self.assertEqual(0, code, log)
         self.assertFalse(executed)
@@ -276,17 +260,16 @@ class UploadIntegrityTests(unittest.TestCase):
         self.assertIn('error FIRCLS001', log)
         self.assertFalse(executed)
 
-    def test_stale_macos_dsym_skips_acquisition_and_uses_app_failure_policy(self):
+    def test_stale_macos_dsym_skips_verification_and_uses_app_failure_policy(self):
         for tolerate in (True, False):
             with self.subTest(tolerate=tolerate):
                 code, executed, log = self.exercise(
-                    properties=self.APP + ('TargetFramework=net10.0-macos', 'NoDSymUtil=true',
-                                           'TestDownloadUnavailable=true'),
+                    properties=self.APP + ('TargetFramework=net10.0-macos', 'NoDSymUtil=true'),
                     dsym='bin/App.app.dSYM', content=None, continue_on_error=tolerate)
                 self.assertEqual(code == 0, tolerate, log)
                 self.assertFalse(executed)
                 self.assertIn(('warning' if tolerate else 'error') + ' FIRCLS001', log)
-                self.assertNotIn('fixture download unavailable', log)
+                self.assertNotIn('upload tool is missing', log)
 
     def test_universal_macos_inner_builds_neither_upload_nor_complain(self):
         # Each per-architecture inner build runs Build before the outer build has produced a dSYM.
@@ -310,12 +293,11 @@ class UploadIntegrityTests(unittest.TestCase):
         self.assertNotIn('NoDSymUtil', log)
         # An ordinary build produces no dSYM, so the upload is skipped with the documented diagnostic
         # instead of running the tool against paths that do not exist.
-        code, executed, log = self.exercise(properties=catalyst + ('TestDownloadUnavailable=true',), content=None,
-                                            continue_on_error=True)
+        code, executed, log = self.exercise(properties=catalyst, content=None, continue_on_error=True)
         self.assertEqual(0, code, log)
         self.assertFalse(executed, log)
         self.assertIn('warning FIRCLS001', log)
-        self.assertNotIn('fixture download unavailable', log)
+        self.assertNotIn('upload tool is missing', log)
         code, executed, log = self.exercise(properties=catalyst, continue_on_error=False)
         self.assertNotEqual(0, code, log)
         self.assertFalse(executed, log)
@@ -345,23 +327,18 @@ class UploadIntegrityTests(unittest.TestCase):
         self.assertNotEqual(0, code, log)
         self.assertFalse(executed, log)
         self.assertIn('error FIRCLS001', log)
-        # With nothing to upload the tool is neither fetched nor verified, so a cold cache and an
-        # unreachable download cannot fail the build.
-        code, executed, log = self.exercise(properties=macos + ('TestDownloadUnavailable=true',), content=None,
-                                            continue_on_error=True)
+        # With nothing to upload the tool is not verified, so a package without it cannot fail the build.
+        code, executed, log = self.exercise(properties=macos, content=None, continue_on_error=True)
         self.assertEqual(0, code, log)
         self.assertFalse(executed, log)
         self.assertIn('warning FIRCLS001', log)
-        self.assertNotIn('fixture download unavailable', log)
-        # Once there is a dSYM the tool is acquired and verified before it can run.
+        self.assertNotIn('upload tool is missing', log)
+        # Once there is a dSYM the tool is verified before it can run.
         with_dsym = dict(properties=macos, dsym='bin/App.app.dSYM', continue_on_error=True)
-        code, executed, log = self.exercise(content=b'substituted download', **with_dsym)
-        self.assertNotEqual(0, code, log)
-        self.assertFalse(executed)
-        code, executed, log = self.exercise(
-            **{**with_dsym, 'properties': with_dsym['properties'] + ('TestDownloadUnavailable=true',)})
-        self.assertNotEqual(0, code, log)
-        self.assertFalse(executed)
+        for content in (b'substituted tool', None):
+            code, executed, log = self.exercise(content=content, **with_dsym)
+            self.assertNotEqual(0, code, log)
+            self.assertFalse(executed)
 
     def test_upload_disabled_does_not_require_or_execute_tool(self):
         for remote in (False, True):

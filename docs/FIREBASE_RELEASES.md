@@ -42,23 +42,33 @@ Native validation runs on a maintainer's self-hosted Mac, and pull requests neve
 see [SELF_HOSTED_MACOS_RUNNER.md](SELF_HOSTED_MACOS_RUNNER.md).
 
 For an ad hoc component build, manually dispatch `CI` with the existing `names` input.
-Its macOS `pack` job uses the normal Cake build and uploads the `nuget` artifact. Automatic
+Its macOS `pack` job uses the normal Cake build and uploads the `nuget` artifact, without the
+packed Firebase packages (see the Licensing section of
+[FIREBASE_13_NATIVE_DELIVERY.md](FIREBASE_13_NATIVE_DELIVERY.md)). Automatic
 CI no longer uploads that artifact: consumers should use the dedicated `firebase-candidate`
-or `signin-candidate` release-workflow artifacts, or request a manual pack run.
+or `signin-candidate` release-workflow artifacts, or request a manual pack run. A validation
+that is not an eligible release uploads `firebase-candidate-record`, the candidate's manifest
+and checksums, in place of `firebase-candidate`.
 
 ## Preparing a release
 
 1. Open a version-update PR. Update affected package versions and native metadata,
-   plus the consumer harness fixtures. For SDK upgrades, use the existing
-   `firebase-release-update` / `firebase-release-check` targets. Pass the native SDK
-   version as `--firebase-version`, without a binding revision: a package already at a
-   revision of that version keeps it. The targets update macOS linker metadata from each
-   podspec's `osx` section where a native reference has a macOS-conditioned element, and
-   stop with an error naming the reference where macOS needs one that is missing.
+   plus the consumer harness fixtures. From Firebase 13 the native SDK comes from the
+   pinned official archive, and `source/Firebase/native-assets.json` records its URL,
+   digest and what each package takes from it. An SDK upgrade is a change to that
+   manifest, made by hand: see
+   [FIREBASE_13_NATIVE_DELIVERY.md](FIREBASE_13_NATIVE_DELIVERY.md). The
+   `firebase-release-update` target, which rewrote podspec pins and linker metadata
+   for the CocoaPods builds up to Firebase 12, now stops with an error.
+   `firebase-release-check` verifies the pinned archive and accepts only its version.
 2. Set `releaseVersion` in `eng/firebase-release.json` to a new stable release version.
    The first supported release is `12.12.0`. The initial null value disables publication.
    A binding-only release can use a revision such as `12.12.0.1`; individual package
-   versions may differ from the release version.
+   versions may differ from the release version. While `publicationEnabled` in
+   `source/Firebase/native-assets.json` is `false`, the plan fails if a release version
+   is set for the packages packed from that manifest, and the publish step refuses
+   them. The producer packs only while it is `false`, so turning publication on is a
+   change to the producer as well as to the manifest.
 3. Optionally, manually run `firebase-release.yml` on the PR branch to validate it before
    merging. The PR's **Firebase validation** check only plans.
 4. After merge, CI validates the exact main commit. Relevant changes run full build/pack,
@@ -108,8 +118,18 @@ Shared packaging changes that remain in this effective script require bumps acro
 components' fingerprints. Project-reference version changes affect consumers' fingerprints.
 Development-only documentation and test edits do not require package version bumps.
 
+A package packed from the official archive has three more inputs: its record in
+`source/Firebase/native-assets.json`, the archive pin in that manifest, and the producer
+scripts `tools/firebase13/native.py` and `tools/firebase13/generate.py`, which stage the
+frameworks and choose the pack command. Those two scripts are compared byte for byte, so
+any edit to either requires version bumps for every packed package. The checks run on a
+finished package are in `tools/firebase13/package_inspection.py`, which is not an input:
+a check can change without a bump. Packages built another way are unaffected.
+
 The native runner label and Xcode pins live in `nativeBuild` in `eng/firebase-release.json`;
-the workflow reads those pins, and they are part of every package's fingerprint.
+the workflow reads those pins, and they are part of every package's fingerprint. They are
+read from the checkout, also for a package whose sources come from the commit pinned in
+`eng/legacy-producer.json`: the checkout's workflow is what runs that build.
 The .NET SDK and tool pins remain in the existing repository configuration. Advancing
 a shared build/toolchain pin requires explicit package-version bumps across the closure.
 

@@ -35,11 +35,12 @@ FAT_MACHO = fat_macho(0x0100000C, 0x01000007)
 
 def package(package_id='AdamE.Firebase.iOS.Core', value='12.12.0', dependency='', commit='abc', extra=None,
             macos=False, macos_slice=True, macos_frameworks='Foundation AppKit',
-            macos_architectures=('arm64', 'x86_64'), macos_binary=None):
-    """macos adds a net10.0-macos target whose manifest links macos_frameworks; macos_slice controls its native slice."""
+            macos_architectures=('arm64', 'x86_64'), macos_binary=None, packed=False, variants=('', 'simulator', 'maccatalyst')):
+    """macos adds a net10.0-macos target whose manifest links macos_frameworks; macos_slice controls its native slice.
+
+    packed gives each target framework only its own platform's slices, as the packed Firebase packages do.
+    """
     buffer = io.BytesIO()
-    resource = io.BytesIO()
-    macos_resource = io.BytesIO()
     def put(archive, name, data):
         # ZipInfo pins the 1980 timestamp so repeated calls produce identical bytes.
         archive.writestr(zipfile.ZipInfo(name), data)
@@ -48,25 +49,32 @@ def package(package_id='AdamE.Firebase.iOS.Core', value='12.12.0', dependency=''
                 f'{frameworks}</NativeReference></BindingAssembly>')
     libraries = [{'LibraryIdentifier': 'ios-arm64' + ('-' + variant if variant else ''), 'LibraryPath': 'Core.framework',
                   'SupportedPlatform': 'ios', 'SupportedPlatformVariant': variant}
-                 for variant in ('', 'simulator', 'maccatalyst')]
+                 for variant in variants]
     if macos and macos_slice:
         libraries.append({'LibraryIdentifier': 'macos-arm64_x86_64', 'LibraryPath': 'Core.framework',
                           'SupportedPlatform': 'macos', 'SupportedArchitectures': list(macos_architectures)})
-    for target, frameworks in ((resource, '<Frameworks>Foundation UIKit</Frameworks>' if macos else ''),
-                               (macos_resource, f'<Frameworks>{macos_frameworks}</Frameworks>')):
+    def own(library, platform):
+        if library['SupportedPlatform'] == 'macos' or platform == 'macos':
+            return library['SupportedPlatform'] == platform
+        return (library['SupportedPlatformVariant'] == 'maccatalyst') == (platform == 'maccatalyst')
+    def sidecar(platform):
+        kept = [library for library in libraries if not packed or own(library, platform)]
+        frameworks = f'<Frameworks>{macos_frameworks}</Frameworks>' if platform == 'macos' else \
+            '<Frameworks>Foundation UIKit</Frameworks>' if macos else ''
+        target = io.BytesIO()
         with zipfile.ZipFile(target, 'w') as native:
             put(native, 'manifest', manifest(frameworks))
-            for library in libraries:
+            for library in kept:
                 put(native, f"Core.xcframework/{library['LibraryIdentifier']}/Core.framework/Core",
                     macos_binary or FAT_MACHO if library['SupportedPlatform'] == 'macos' else 'binary')
-            put(native, 'Core.xcframework/Info.plist', plistlib.dumps({'AvailableLibraries': libraries}))
+            put(native, 'Core.xcframework/Info.plist', plistlib.dumps({'AvailableLibraries': kept}))
+        return target.getvalue()
     with zipfile.ZipFile(buffer, 'w') as archive:
         put(archive, 'package.nuspec', f'<package><metadata><id>{package_id}</id><version>{value}</version>'
             f'<repository commit="{commit}"/><dependencies>{dependency}</dependencies></metadata></package>')
         for platform in ('ios', 'maccatalyst') + (('macos',) if macos else ()):
             put(archive, f'lib/net10.0-{platform}/Firebase.Core.dll', 'assembly')
-            put(archive, f'lib/net10.0-{platform}/Firebase.Core.resources.zip',
-                (macos_resource if platform == 'macos' else resource).getvalue())
+            put(archive, f'lib/net10.0-{platform}/Firebase.Core.resources.zip', sidecar(platform))
         for name, data in (extra or {}).items():
             put(archive, name, data)
     return buffer.getvalue()
@@ -176,6 +184,37 @@ class ReleaseTests(unittest.TestCase):
             write(project, 'net10.0-ios;net10.0-maccatalyst')
             with self.assertRaisesRegex(ValueError, 'Unexpected net10.0-macos assets'):
                 release.inspect_package(package(macos=True), p, scope, 'abc')
+
+    def test_packed_package_is_inspected_against_the_ownership_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(release, 'ROOT', Path(tmp)):
+            root = Path(tmp)
+            (root / 'tools/firebase13').mkdir(parents=True)
+            (root / 'tools/firebase13/generate.py').write_bytes((ROOT / 'tools/firebase13/generate.py').read_bytes())
+            # Its frameworks are declared by generated files the project imports, not by the project itself.
+            (root / 'Core.csproj').write_text(
+                '<Project><PropertyGroup><TargetFrameworks>net10.0-ios;net10.0-maccatalyst;net10.0-macos</TargetFrameworks>'
+                '</PropertyGroup><Import Project="native/AdamE.Firebase.iOS.Core.props"/></Project>')
+            core = {'kind': 'XCFramework', 'path': 'Firebase/Core.xcframework',
+                    'metadata': {'Kind': 'Framework', 'Frameworks': 'Foundation UIKit'},
+                    'platformMetadata': {'macos': {'Frameworks': 'Foundation AppKit'}}}
+            switched = {'kind': 'XCFramework', 'path': 'Firebase/AdSupport.xcframework', 'metadata': {'Kind': 'Framework'},
+                        'condition': "'$(WithoutAdIdSupport)' != 'true'"}
+            def owns(*assets):
+                release.write(root / 'source/Firebase/native-assets.json',
+                              {'packages': [{'package': 'AdamE.Firebase.iOS.Core', 'assets': list(assets)}]})
+            p = {**self.p, 'project': 'Core.csproj'}
+            scope = {p['id']: p}
+            owns(core, switched)
+            release.inspect_package(package(macos=True, packed=True), p, scope, 'abc')
+            for data, error in ((package(macos=True, packed=True, variants=('', 'maccatalyst')), 'Missing native platform slices'),
+                                (package(macos=True, packed=True, macos_frameworks='Foundation UIKit'),
+                                 'Native Frameworks metadata differs')):
+                with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                    release.inspect_package(data, p, scope, 'abc')
+            # A framework the manifest always links must be in every sidecar.
+            owns(core, {**switched, 'condition': ''})
+            with self.assertRaisesRegex(ValueError, 'missing=.*AdSupport.xcframework'):
+                release.inspect_package(package(macos=True, packed=True), p, scope, 'abc')
 
     def test_platform_condition_selects_native_references(self):
         project = ET.fromstring(
@@ -332,6 +371,44 @@ class ReleaseTests(unittest.TestCase):
             self.assertFalse(result['eligible'])
             self.assertFalse(result['unpublished'])
             self.assertFalse(result['relevant'])
+
+    def test_packed_packages_cannot_become_eligible_while_their_publication_is_off(self):
+        manifest = json.loads((ROOT / 'source/Firebase/native-assets.json').read_text())
+        self.assertIs(manifest['publicationEnabled'], False)
+        record = next(p for p in manifest['packages'] if p['package'] == 'AdamE.Firebase.iOS.Core')
+        p = {**self.p, 'version': record['version'], 'project': 'source/Firebase/Core/Core.csproj', 'firebase': True}
+        baseline = {'packages': [{**p, 'version': '12.19.3', 'fingerprint': 'old'}]}
+        for release_version, blocked in ((None, False), (record['version'], True)):
+            config = {'releaseVersion': release_version, 'minimumFirebaseVersion': '12.12.0',
+                      'nativeBuild': {'runner': 'xcode-27.3', 'xcode': '27.3'}}
+            with self.subTest(release_version=release_version), tempfile.TemporaryDirectory() as tmp, \
+                    patch.object(release, 'snapshot', return_value=[p]), \
+                    patch.object(release, 'read', side_effect=[[], config, baseline, baseline]), \
+                    patch.object(release, 'git_file', side_effect=[baseline, config]), \
+                    patch.object(release, 'run', side_effect=['source/Firebase/Core/ApiDefinition.cs', 'abc']):
+                args = types.SimpleNamespace(metadata='unused', online=False, base='base', manual=True, output=Path(tmp) / 'plan.json')
+                if blocked:
+                    with self.assertRaisesRegex(ValueError, 'Publication of the packed packages is off'):
+                        release.plan(args)
+                else:
+                    release.plan(args)
+                    self.assertFalse(json.loads(args.output.read_text())['eligible'])
+        # The publish step checks for itself: a candidate planned before the switch was read is still refused.
+        self.assertTrue(release.packed_publication_disabled([p]))
+        self.assertFalse(release.packed_publication_disabled([{**p, 'version': '12.19.3'}]))
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            release.write(folder / 'manifest.json', {'eligible': True, 'sourceCommit': 'abc', 'releaseVersion': record['version'],
+                          'changed': [p['id']], 'validation': dict.fromkeys(release.VALIDATIONS, 'passed'), 'packages': [p]})
+            env = {'GITHUB_REF': 'refs/heads/main', 'GITHUB_EVENT_NAME': 'push', 'GITHUB_SHA': 'abc'}
+            with patch.dict(os.environ, env), patch.object(release, 'previous_release', side_effect=AssertionError('must stop first')), \
+                    self.assertRaisesRegex(ValueError, 'Publication of the packed packages is off'):
+                release.publish(types.SimpleNamespace(package_dir=folder, metadata=folder / 'metadata.json'))
+            # With the switch on, the same candidate gets past this check.
+            root = folder / 'root'
+            (root / 'source/Firebase').mkdir(parents=True)
+            (root / 'source/Firebase/native-assets.json').write_text(json.dumps({**manifest, 'publicationEnabled': True}))
+            self.assertFalse(release.packed_publication_disabled([p], root))
 
     def test_pending_release_only_validates_changes_in_current_diff(self):
         p = {**self.p, 'project': 'source/Firebase/Core/Core.csproj', 'firebase': True}
@@ -500,6 +577,64 @@ class ReleaseTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'without a version bump'):
                         release.check_versions(release.snapshot(metadata), {'packages': before})
                     path.write_text(original)
+
+    def test_prepare_reads_each_channels_packages_from_where_they_are_built(self):
+        self.addCleanup(release.configure_channel, 'firebase')
+        for channel, expected in (('firebase', 'output/firebase13'), ('signin', 'output'), ('maps', 'output'), ('places', 'output')):
+            with self.subTest(channel=channel), patch.object(sys, 'argv', ['release.py', '--channel', channel, 'prepare']), \
+                    patch.object(release, 'prepare') as prepare:
+                release.main()
+                self.assertEqual(prepare.call_args.args[0].package_dir, expected)
+
+    def test_packed_producer_and_checkout_build_pins_are_package_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(release, 'build_fingerprint', return_value='normalized-cake'):
+            root = Path(tmp) / 'checkout'
+            def tree(at, xcode='27.3'):
+                for name in ('Directory.Build.props', 'global.json', '.config/dotnet-tools.json', 'source/AssemblyInfo.cs',
+                             *release.PACKED_PRODUCER):
+                    (at / name).parent.mkdir(parents=True, exist_ok=True)
+                    (at / name).write_text('shared input')
+                for name in ('Core', 'SignIn'):
+                    project = at / 'source' / name / (name + '.csproj')
+                    project.parent.mkdir(parents=True, exist_ok=True)
+                    project.write_text(f'<Project><PropertyGroup><PackageId>AdamE.Firebase.iOS.{name}</PackageId>'
+                                       '<PackageVersion>13.1.1</PackageVersion></PropertyGroup></Project>')
+                release.write(at / release.CONFIG, {'releaseVersion': None, 'nativeBuild': {'runner': 'xcode-' + xcode, 'xcode': xcode}})
+            tree(root)
+            metadata = [{'id': 'AdamE.Firebase.iOS.' + name, 'version': '13.1.1', 'dependencies': [],
+                         'project': f'source/{name}/{name}.csproj'} for name in ('Core', 'SignIn')]
+            def prints(config_root=None):
+                return [p['fingerprint'] for p in release.snapshot_at(metadata, root, set(), config_root)]
+
+            # Without an ownership manifest nothing is packed from the archive.
+            unpacked = prints()
+            manifest = {'source': {'sha256': 'archive'}, 'packages': [{'package': 'AdamE.Firebase.iOS.Core', 'version': '13.1.1.0', 'assets': []}]}
+            release.write(root / 'source/Firebase/native-assets.json', manifest)
+            packed = prints()
+            self.assertNotEqual(packed[0], unpacked[0])
+            # A package the manifest does not pack keeps the fingerprint it always had.
+            self.assertEqual(packed[1], unpacked[1])
+
+            # The producer decides how a packed package is built, so an edit to it is a changed input.
+            (root / 'tools/firebase13/native.py').write_text("command=['dotnet','pack','-c','Debug']")
+            edited = prints()
+            self.assertNotEqual(edited[0], packed[0])
+            self.assertEqual(edited[1], unpacked[1])
+            (root / 'tools/firebase13/native.py').write_text('shared input')
+            for change in ({**manifest, 'source': {'sha256': 'another archive'}},
+                           {**manifest, 'packages': [{**manifest['packages'][0], 'assets': [{'path': 'Extra.xcframework'}]}]}):
+                release.write(root / 'source/Firebase/native-assets.json', change)
+                self.assertNotEqual(prints()[0], packed[0])
+            # A record for another version of the package describes a build this one did not come from.
+            release.write(root / 'source/Firebase/native-assets.json', {**manifest, 'packages': [{**manifest['packages'][0], 'version': '14.0.0'}]})
+            self.assertEqual(prints(), unpacked)
+            (root / 'source/Firebase/native-assets.json').unlink()
+
+            # Sources locked at an earlier commit are still built by the checkout's runner and Xcode.
+            self.assertEqual(prints(root), unpacked)
+            checkout = Path(tmp) / 'later'
+            tree(checkout, xcode='27.4')
+            self.assertNotEqual(prints(checkout)[1], unpacked[1])
 
     def test_publish_retry_only_writes_missing_feed(self):
         with tempfile.TemporaryDirectory() as tmp:

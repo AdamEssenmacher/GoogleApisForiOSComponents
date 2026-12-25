@@ -22,7 +22,8 @@ Ubuntu after environment approval.
 
 Pull requests never run on the self-hosted Mac. Native validation runs after merge, on each push
 to `main`, and when a maintainer manually runs **Firebase CI and release** or **Google Foundation
-Validation** on a branch. On pull requests the **Firebase validation** and **Google Sign-In
+Validation** on a branch. **Firebase 13 packed delivery** runs its two Mac jobs only when run
+manually; on pull requests it runs its hosted `schema` job alone. On pull requests the **Firebase validation** and **Google Sign-In
 validation** checks only run the hosted planners. When native validation would be required, they
 pass with a notice instead of waiting on the Mac. Updating a PR branch after another merge
 therefore costs only the hosted checks.

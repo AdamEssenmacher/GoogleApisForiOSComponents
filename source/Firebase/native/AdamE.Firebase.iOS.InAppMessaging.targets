@@ -1,0 +1,22 @@
+<Project>
+  <Target Name="_FirebaseNative_AdamE_Firebase_iOS_InAppMessaging" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_in_app_messaging_InAppMessagingDisplayResources_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/InAppMessagingDisplayResources.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_in_app_messaging_InAppMessagingDisplayResources_bundle_device)">
+        <LogicalName>InAppMessagingDisplayResources.bundle/%(_FirebaseBundle_firebase_in_app_messaging_InAppMessagingDisplayResources_bundle_device.RecursiveDir)%(_FirebaseBundle_firebase_in_app_messaging_InAppMessagingDisplayResources_bundle_device.Filename)%(_FirebaseBundle_firebase_in_app_messaging_InAppMessagingDisplayResources_bundle_device.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_in_app_messaging_InAppMessagingDisplayResources_bundle_simulator Include="$(MSBuildThisFileDirectory)bundles/simulator/InAppMessagingDisplayResources.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_in_app_messaging_InAppMessagingDisplayResources_bundle_simulator)">
+        <LogicalName>InAppMessagingDisplayResources.bundle/%(_FirebaseBundle_firebase_in_app_messaging_InAppMessagingDisplayResources_bundle_simulator.RecursiveDir)%(_FirebaseBundle_firebase_in_app_messaging_InAppMessagingDisplayResources_bundle_simulator.Filename)%(_FirebaseBundle_firebase_in_app_messaging_InAppMessagingDisplayResources_bundle_simulator.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'maccatalyst'">
+      <_FirebaseBundle_firebase_in_app_messaging_InAppMessagingDisplayResources_bundle_catalyst Include="$(MSBuildThisFileDirectory)bundles/catalyst/InAppMessagingDisplayResources.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_in_app_messaging_InAppMessagingDisplayResources_bundle_catalyst)">
+        <LogicalName>InAppMessagingDisplayResources.bundle/%(_FirebaseBundle_firebase_in_app_messaging_InAppMessagingDisplayResources_bundle_catalyst.RecursiveDir)%(_FirebaseBundle_firebase_in_app_messaging_InAppMessagingDisplayResources_bundle_catalyst.Filename)%(_FirebaseBundle_firebase_in_app_messaging_InAppMessagingDisplayResources_bundle_catalyst.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+  </Target>
+</Project>

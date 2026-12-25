@@ -60,3 +60,7 @@ Avoid mixing unrelated Firebase binding package sets or mismatched Firebase nati
 
 - Repository: https://github.com/AdamEssenmacher/GoogleApisForiOSComponents
 - Issues: https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/issues
+
+## Firebase 13 native delivery
+
+Firebase 13 candidates carry Google’s official prebuilt frameworks, resource bundles and tools inside the NuGets. Restore is the only step that needs the network; application builds download nothing. See [Firebase 13 native delivery](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/blob/main/docs/FIREBASE_13_NATIVE_DELIVERY.md) for package contents, compatibility limits, and validation status. These changes do not apply to published Firebase 12 packages.

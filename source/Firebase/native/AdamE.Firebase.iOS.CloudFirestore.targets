@@ -1,0 +1,148 @@
+<Project>
+  <Target Name="_FirebaseNative_AdamE_Firebase_iOS_CloudFirestore" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/FirebaseFirestore_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_device)">
+        <LogicalName>FirebaseFirestore_Privacy.bundle/%(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_device.RecursiveDir)%(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_device.Filename)%(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_device.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_simulator Include="$(MSBuildThisFileDirectory)bundles/simulator/FirebaseFirestore_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_simulator)">
+        <LogicalName>FirebaseFirestore_Privacy.bundle/%(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_simulator.RecursiveDir)%(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_simulator.Filename)%(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_simulator.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'maccatalyst'">
+      <_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_catalyst Include="$(MSBuildThisFileDirectory)bundles/catalyst/FirebaseFirestore_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_catalyst)">
+        <LogicalName>FirebaseFirestore_Privacy.bundle/%(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_catalyst.RecursiveDir)%(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_catalyst.Filename)%(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_catalyst.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'macos'">
+      <_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_macos Include="$(MSBuildThisFileDirectory)bundles/macos/FirebaseFirestore_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_macos)">
+        <LogicalName>FirebaseFirestore_Privacy.bundle/%(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_macos.Filename)%(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_macos.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/FirebaseFirestoreInternal_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_device)">
+        <LogicalName>FirebaseFirestoreInternal_Privacy.bundle/%(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_device.RecursiveDir)%(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_device.Filename)%(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_device.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_simulator Include="$(MSBuildThisFileDirectory)bundles/simulator/FirebaseFirestoreInternal_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_simulator)">
+        <LogicalName>FirebaseFirestoreInternal_Privacy.bundle/%(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_simulator.RecursiveDir)%(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_simulator.Filename)%(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_simulator.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'maccatalyst'">
+      <_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_catalyst Include="$(MSBuildThisFileDirectory)bundles/catalyst/FirebaseFirestoreInternal_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_catalyst)">
+        <LogicalName>FirebaseFirestoreInternal_Privacy.bundle/%(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_catalyst.RecursiveDir)%(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_catalyst.Filename)%(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_catalyst.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'macos'">
+      <_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_macos Include="$(MSBuildThisFileDirectory)bundles/macos/FirebaseFirestoreInternal_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_macos)">
+        <LogicalName>FirebaseFirestoreInternal_Privacy.bundle/%(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_macos.Filename)%(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_macos.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/xcprivacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_device)">
+        <LogicalName>xcprivacy.bundle/%(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_device.RecursiveDir)%(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_device.Filename)%(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_device.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_simulator Include="$(MSBuildThisFileDirectory)bundles/simulator/xcprivacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_simulator)">
+        <LogicalName>xcprivacy.bundle/%(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_simulator.RecursiveDir)%(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_simulator.Filename)%(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_simulator.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'maccatalyst'">
+      <_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_catalyst Include="$(MSBuildThisFileDirectory)bundles/catalyst/xcprivacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_catalyst)">
+        <LogicalName>xcprivacy.bundle/%(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_catalyst.RecursiveDir)%(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_catalyst.Filename)%(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_catalyst.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'macos'">
+      <_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_macos Include="$(MSBuildThisFileDirectory)bundles/macos/xcprivacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_macos)">
+        <LogicalName>xcprivacy.bundle/%(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_macos.Filename)%(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_macos.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/grpc.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_device)">
+        <LogicalName>grpc.bundle/%(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_device.RecursiveDir)%(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_device.Filename)%(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_device.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_simulator Include="$(MSBuildThisFileDirectory)bundles/simulator/grpc.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_simulator)">
+        <LogicalName>grpc.bundle/%(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_simulator.RecursiveDir)%(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_simulator.Filename)%(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_simulator.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'maccatalyst'">
+      <_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_catalyst Include="$(MSBuildThisFileDirectory)bundles/catalyst/grpc.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_catalyst)">
+        <LogicalName>grpc.bundle/%(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_catalyst.RecursiveDir)%(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_catalyst.Filename)%(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_catalyst.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'macos'">
+      <_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_macos Include="$(MSBuildThisFileDirectory)bundles/macos/grpc.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_macos)">
+        <LogicalName>grpc.bundle/%(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_macos.Filename)%(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_macos.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/grpcpp.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_device)">
+        <LogicalName>grpcpp.bundle/%(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_device.RecursiveDir)%(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_device.Filename)%(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_device.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_simulator Include="$(MSBuildThisFileDirectory)bundles/simulator/grpcpp.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_simulator)">
+        <LogicalName>grpcpp.bundle/%(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_simulator.RecursiveDir)%(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_simulator.Filename)%(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_simulator.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'maccatalyst'">
+      <_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_catalyst Include="$(MSBuildThisFileDirectory)bundles/catalyst/grpcpp.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_catalyst)">
+        <LogicalName>grpcpp.bundle/%(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_catalyst.RecursiveDir)%(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_catalyst.Filename)%(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_catalyst.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'macos'">
+      <_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_macos Include="$(MSBuildThisFileDirectory)bundles/macos/grpcpp.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_macos)">
+        <LogicalName>grpcpp.bundle/%(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_macos.Filename)%(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_macos.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/openssl_grpc.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_device)">
+        <LogicalName>openssl_grpc.bundle/%(_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_device.RecursiveDir)%(_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_device.Filename)%(_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_device.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_simulator Include="$(MSBuildThisFileDirectory)bundles/simulator/openssl_grpc.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_simulator)">
+        <LogicalName>openssl_grpc.bundle/%(_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_simulator.RecursiveDir)%(_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_simulator.Filename)%(_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_simulator.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'maccatalyst'">
+      <_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_catalyst Include="$(MSBuildThisFileDirectory)bundles/catalyst/openssl_grpc.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_catalyst)">
+        <LogicalName>openssl_grpc.bundle/%(_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_catalyst.RecursiveDir)%(_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_catalyst.Filename)%(_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_catalyst.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'macos'">
+      <_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_macos Include="$(MSBuildThisFileDirectory)bundles/macos/openssl_grpc.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_macos)">
+        <LogicalName>openssl_grpc.bundle/%(_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_macos.Filename)%(_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_macos.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+  </Target>
+</Project>

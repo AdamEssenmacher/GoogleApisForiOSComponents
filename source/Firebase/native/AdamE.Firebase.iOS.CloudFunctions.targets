@@ -1,0 +1,7 @@
+<Project>
+  <Target Name="_FirebaseNative_AdamE_Firebase_iOS_CloudFunctions" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+    <ItemGroup>
+      <ReferenceNativeSymbol Include="FirebaseFunctionsVersionString" SymbolType="Field" />
+    </ItemGroup>
+  </Target>
+</Project>

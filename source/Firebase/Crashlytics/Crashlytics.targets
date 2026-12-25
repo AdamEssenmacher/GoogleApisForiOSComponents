@@ -1,13 +1,12 @@
 <Project>
   <PropertyGroup>
-    <_FirebaseCrashlyticsAssemblyName>Firebase.Crashlytics, Version=12.19.3, Culture=neutral, PublicKeyToken=null</_FirebaseCrashlyticsAssemblyName>
-    <_FirebaseCrashlyticsItemsFolder>FCrshlytcs-12.19.3</_FirebaseCrashlyticsItemsFolder>
-    <_FirebaseCrashlyticsSDKBaseFolder>$(XamarinBuildDownloadDir)$(_FirebaseCrashlyticsItemsFolder)\</_FirebaseCrashlyticsSDKBaseFolder>
-    <!-- Requires a file extension, otherwise XDB will complain  -->
-    <_FirebaseScriptName>upload-symbols.sh</_FirebaseScriptName>
+    <_FirebaseCrashlyticsAssemblyName>Firebase.Crashlytics, Version=13.1.1.0, Culture=neutral, PublicKeyToken=null</_FirebaseCrashlyticsAssemblyName>
+    <!-- The upload tool ships in this package, beside this file. -->
+    <_FirebaseCrashlyticsSDKBaseFolder>$(MSBuildThisFileDirectory)tools/</_FirebaseCrashlyticsSDKBaseFolder>
+    <_FirebaseCrashlyticsToolRecovery>Remove this package's folder from the NuGet global packages folder and restore again.</_FirebaseCrashlyticsToolRecovery>
+    <_FirebaseScriptName>upload-symbols</_FirebaseScriptName>
     <_FirebaseCrashlyticsScriptSha256>ad9cd5816b9abe1f746ff37b073d3b3cf3a2dc835f1a1476bc30ba5bf66e2822</_FirebaseCrashlyticsScriptSha256>
-    <!-- Xamarin.Build.Download names its download cache after the item plus the ToFile extension. -->
-    <_FirebaseCrashlyticsDownloadCache>$(_FirebaseCrashlyticsItemsFolder)$([System.IO.Path]::GetExtension('$(_FirebaseScriptName)'))</_FirebaseCrashlyticsDownloadCache>
+
     
     <!-- Native macOS and Mac Catalyst apps share a bundle layout: resources live under
          Contents/Resources, and an ordinary build only produces a dSYM when NoDSymUtil is false. -->
@@ -32,35 +31,23 @@
     <_FirebaseCrashlyticsUploadDSymToFirebaseMasterBeforeTargets Condition="'$(OS)'!='Unix'">_SayGoodbye</_FirebaseCrashlyticsUploadDSymToFirebaseMasterBeforeTargets>
     <_FirebaseCrashlyticsUploadDSymToFirebaseMasterDependsOnTargets Condition="'$(OS)'!='Unix'">_FirebaseCrashlyticsUploadDSymToFirebaseOnWindows</_FirebaseCrashlyticsUploadDSymToFirebaseMasterDependsOnTargets>
   </PropertyGroup>
-  <ItemGroup Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True'">
-    <XamarinBuildDownload Include="$(_FirebaseCrashlyticsItemsFolder)">
-      <!-- To upgrade, change commit id from the appropriate tag: https://github.com/firebase/firebase-ios-sdk/tags-->
-      <Url>https://raw.githubusercontent.com/firebase/firebase-ios-sdk/42cf1417c51c5e3bfbae5d3ab89b778f8fdc4bb8/Crashlytics/upload-symbols</Url>
-      <ToFile>$(_FirebaseCrashlyticsSDKBaseFolder)$(_FirebaseScriptName)</ToFile>
-      <Kind>Uncompressed</Kind>
-    </XamarinBuildDownload>
-  </ItemGroup>
   <Target Name="_FirebaseCrashlyticsUploadDSymToFirebaseMasterTarget"
     Condition="'$(_FirebaseCrashlyticsUploadDSymToFirebaseMasterDependsOnTargets)'!='' AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True'"
     AfterTargets="$(_FirebaseCrashlyticsUploadDSymToFirebaseMasterAfterTargets)"
     BeforeTargets="$(_FirebaseCrashlyticsUploadDSymToFirebaseMasterBeforeTargets)"
     DependsOnTargets="$(_FirebaseCrashlyticsUploadDSymToFirebaseMasterDependsOnTargets)" />
-  <!-- Xamarin.Build.Download only schedules its download for iOS and Android apps. Depending on it here
-       fetches the pinned tool on every other platform too; where it has already run this is a no-op. -->
-  <!-- A macOS or Mac Catalyst build with no dSYM has nothing to upload, so it neither downloads nor verifies the tool:
-       an unreachable download must not fail a build that would never run it. The local upload target
-       runs _FirebaseCrashlyticsLocateDSym first, so the upload list is populated by the time this condition is
-       evaluated. Every path that executes the tool still verifies it here first. -->
+  <!-- A Mac Catalyst build with no dSYM has nothing to upload, so it does not verify the tool. The local
+       upload target runs _FirebaseCrashlyticsLocateDSym first, so the upload list is populated by the time
+       this condition is evaluated. Every path that executes the tool still verifies it here first. -->
   <Target Name="_FirebaseCrashlyticsVerifyUploadTool"
-    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True' AND ('$(OS)'!='Unix' OR '$(_FirebaseCrashlyticsIsMacBundle)'!='True' OR '@(_FirebaseCrashlyticsUpload)'!='')"
-    DependsOnTargets="_XamarinBuildDownload">
+    Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True') AND '$(FirebaseCrashlyticsUploadSymbolsEnabled)'=='True' AND ('$(OS)'!='Unix' OR '$(_FirebaseCrashlyticsIsMacBundle)'!='True' OR '@(_FirebaseCrashlyticsUpload)'!='')">
     <Error Condition="!Exists('$(_FirebaseCrashlyticsSDKBaseFolder)$(_FirebaseScriptName)')"
-      Text="Crashlytics upload tool is missing. From $(XamarinBuildDownloadDir), delete both the $(_FirebaseCrashlyticsItemsFolder) directory and the $(_FirebaseCrashlyticsItemsFolder).unpacked marker beside it, then rebuild to download the pinned tool again. The marker records the download as complete, so deleting the directory on its own restores nothing. Delete $(_FirebaseCrashlyticsDownloadCache) as well if an earlier failed attempt left it there, because its bytes are restored in place of a fresh download." />
+      Text="Crashlytics upload tool is missing from $(_FirebaseCrashlyticsSDKBaseFolder). $(_FirebaseCrashlyticsToolRecovery)" />
     <GetFileHash Files="$(_FirebaseCrashlyticsSDKBaseFolder)$(_FirebaseScriptName)" Algorithm="SHA256">
       <Output TaskParameter="Items" ItemName="_FirebaseCrashlyticsHashedTool" />
     </GetFileHash>
     <Error Condition="'%(_FirebaseCrashlyticsHashedTool.FileHash)'!='$(_FirebaseCrashlyticsScriptSha256)'"
-      Text="Crashlytics upload tool SHA-256 mismatch. The tool was not executed. From $(XamarinBuildDownloadDir), delete both the $(_FirebaseCrashlyticsItemsFolder) directory and the $(_FirebaseCrashlyticsItemsFolder).unpacked marker beside it, then rebuild to download the pinned tool again. The marker records the download as complete, so deleting the directory on its own leaves the rejected bytes in place. Delete $(_FirebaseCrashlyticsDownloadCache) as well if an earlier failed attempt left it there, because its bytes are restored in place of a fresh download." />
+      Text="Crashlytics upload tool SHA-256 mismatch at $(_FirebaseCrashlyticsSDKBaseFolder); it was not executed. $(_FirebaseCrashlyticsToolRecovery)" />
   </Target>
   <!-- The SDK carries post-processing metadata from each extension into the containing app.
        Preserve the extension's Firebase configuration until the app has generated its dSYM. -->

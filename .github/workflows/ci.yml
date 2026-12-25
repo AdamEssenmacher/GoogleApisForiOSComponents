@@ -78,12 +78,15 @@ jobs:
       - name: Restore .NET workloads
         run: dotnet workload restore Xamarin.Google.sln
 
-      - name: Install CocoaPods
+      - name: Install pinned CocoaPods
+        # Sign-In production accepts only the pinned version, so do not rely on the runner's own.
         run: |
-          if ! command -v pod >/dev/null 2>&1; then
-            sudo gem install cocoapods
-          fi
-          pod --version
+          pin=$(python3 -c 'import json; print(json.load(open("eng/signin-release.json"))["nativeBuild"]["cocoapods"])')
+          export GEM_HOME="$RUNNER_TEMP/cocoapods-$pin"
+          gem install cocoapods --version "$pin" --no-document
+          echo "GEM_HOME=$GEM_HOME" >> "$GITHUB_ENV"
+          echo "$GEM_HOME/bin" >> "$GITHUB_PATH"
+          "$GEM_HOME/bin/pod" --version
 
       - name: Restore tools
         run: dotnet tool restore
@@ -95,4 +98,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: nuget
+          # A recursive pattern would also collect the isolated legacy build workspaces. The
+          # packed Firebase packages in output/firebase13 are left out: they carry Google's
+          # frameworks and an artifact here is public (docs/FIREBASE_13_NATIVE_DELIVERY.md, Licensing).
           path: output/*.nupkg

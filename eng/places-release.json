@@ -1,5 +1,5 @@
 {
-  "releaseVersion": "7.4.0.4",
+  "releaseVersion": null,
   "nativeBuild": {
     "runner": "xcode-27.3",
     "xcode": "27.3"

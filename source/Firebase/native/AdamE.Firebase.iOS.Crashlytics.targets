@@ -1,0 +1,29 @@
+<Project>
+  <Target Name="_FirebaseNative_AdamE_Firebase_iOS_Crashlytics" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/FirebaseCrashlytics_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_device)">
+        <LogicalName>FirebaseCrashlytics_Privacy.bundle/%(_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_device.RecursiveDir)%(_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_device.Filename)%(_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_device.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
+      <_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_simulator Include="$(MSBuildThisFileDirectory)bundles/simulator/FirebaseCrashlytics_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_simulator)">
+        <LogicalName>FirebaseCrashlytics_Privacy.bundle/%(_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_simulator.RecursiveDir)%(_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_simulator.Filename)%(_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_simulator.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'maccatalyst'">
+      <_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_catalyst Include="$(MSBuildThisFileDirectory)bundles/catalyst/FirebaseCrashlytics_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_catalyst)">
+        <LogicalName>FirebaseCrashlytics_Privacy.bundle/%(_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_catalyst.RecursiveDir)%(_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_catalyst.Filename)%(_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_catalyst.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'macos'">
+      <_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_macos Include="$(MSBuildThisFileDirectory)bundles/macos/FirebaseCrashlytics_Privacy.bundle/**/*" />
+      <BundleResource Include="@(_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_macos)">
+        <LogicalName>FirebaseCrashlytics_Privacy.bundle/%(_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_macos.Filename)%(_FirebaseBundle_firebase_crashlytics_FirebaseCrashlytics_Privacy_bundle_macos.Extension)</LogicalName>
+      </BundleResource>
+    </ItemGroup>
+  </Target>
+  <Import Project="$(MSBuildThisFileDirectory)Firebase.Crashlytics.Upload.targets" />
+</Project>

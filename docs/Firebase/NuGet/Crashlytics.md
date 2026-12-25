@@ -97,8 +97,10 @@ Avoid mixing unrelated Firebase binding package sets or mismatched Firebase nati
 
 ### Upload tool integrity
 
-Symbol uploads verify the downloaded `upload-symbols` tool against a SHA-256 digest pinned alongside its immutable Firebase source commit. Remote Mac uploads also verify the copied bytes before execution. Integrity failures stop the build even when `FirebaseCrashlyticsUploadSymbolsContinueOnError` is enabled.
+The `upload-symbols` tool ships inside this package. Symbol uploads verify it against a pinned SHA-256 digest before every run. Remote Mac uploads also verify the copied bytes before execution. Integrity failures stop the build even when `FirebaseCrashlyticsUploadSymbolsContinueOnError` is enabled.
 
-If the tool is missing or its digest differs, delete two things from the configured Xamarin build download cache: the versioned `FCrshlytcs-<version>` directory and the `FCrshlytcs-<version>.unpacked` marker beside it. Then rebuild to download the pinned tool again. Both are needed, because the marker records the download as complete and deleting the directory on its own restores nothing.
+If the tool is missing or its digest differs, remove this package's folder from the NuGet global packages folder and restore again. Do not run the rejected file or change the expected digest. Setting `FirebaseCrashlyticsUploadSymbolsEnabled` to `False` skips verification and execution of the tool.
 
-A third file, `FCrshlytcs-<version>.sh`, is normally absent — it is the download cache, and a successful download moves it into the versioned directory. It survives only when an earlier attempt failed, which is what happens if the marker is deleted while the directory is left in place. If you see it, delete it too: its bytes are restored in place of a fresh download. Do not run the rejected file or change the expected digest to match it. Setting `FirebaseCrashlyticsUploadSymbolsEnabled` to `False` skips the tool download and execution. Release preparation updates the source commit, cache version, and digest together.
+## Firebase 13 native delivery
+
+Firebase 13 candidates carry Google’s official prebuilt frameworks, resource bundles and tools inside the NuGets. Restore is the only step that needs the network; application builds download nothing. See [Firebase 13 native delivery](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/blob/main/docs/FIREBASE_13_NATIVE_DELIVERY.md) for package contents, compatibility limits, and validation status. These changes do not apply to published Firebase 12 packages.

@@ -18,7 +18,9 @@ SHARED = ('Directory.Build.props', 'global.json', '.config/dotnet-tools.json',
 COVERAGE = ('.github/workflows/google-foundation-validation.yml', 'scripts/ci/', 'tests/ci/',
             'scripts/FirebaseReleaseFingerprint/', 'scripts/check-maps-resource-manifest.py',
             'tests/E2E/Google.Foundation/', 'tools/e2e/check-consumer-shapes.sh',
-            'tools/e2e/run-google-foundation.sh', 'tools/e2e/select-simulator.sh')
+            'tools/e2e/run-google-foundation.sh', 'tools/e2e/select-simulator.sh',
+            # The legacy producer and its lock decide where both products are built.
+            'eng/legacy-producer.json', 'tools/legacy/')
 
 
 def run(*args, cwd=ROOT):

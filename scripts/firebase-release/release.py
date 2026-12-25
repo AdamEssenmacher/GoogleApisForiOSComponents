@@ -227,14 +227,15 @@ def previous_release():
     return manifest
 
 
-def build_fingerprint(metadata):
+def build_fingerprint(metadata, input_root=None):
+    input_root = input_root or ROOT
     with tempfile.TemporaryDirectory() as temp:
         selected = Path(temp) / 'selected.json'
         output = Path(temp) / 'normalized.json'
         write(selected, [p['key'] for p in metadata])
         # The result is a file; stream build output so compiler/restore errors reach CI logs.
         subprocess.run(['dotnet', 'run', '--project', str(ROOT / 'scripts/FirebaseReleaseFingerprint'),
-                        '--verbosity', 'minimal', '--', str(ROOT), str(selected), str(output)],
+                        '--verbosity', 'minimal', '--', str(input_root), str(selected), str(output)],
                        cwd=ROOT, check=True,
                        # This net10.0 console tool does not consume Apple workloads. Keep the
                        # repository SDK pin, but do not require its Apple workload set on Linux.
@@ -242,13 +243,81 @@ def build_fingerprint(metadata):
         return digest(output.read_bytes())
 
 
+def legacy_inputs(root=None):
+    root=root or ROOT
+    if not (root/'eng/legacy-producer.json').exists():return None
+    import importlib.util
+    spec=importlib.util.spec_from_file_location('legacy_producer_inputs',root/'tools/legacy/producer.py')
+    legacy=importlib.util.module_from_spec(spec);spec.loader.exec_module(legacy)
+    return legacy
+
+
+def packed_package(package, root=None):
+    """A package's record in the native ownership manifest, when its frameworks are packed from it.
+
+    Returns the record and the generator module that reads it. A package still built from the
+    locked legacy source has no such record: its project declares its own native references.
+    """
+    root = root or ROOT
+    manifest = root / 'source/Firebase/native-assets.json'
+    legacy = legacy_inputs(root)
+    if not manifest.exists() or (legacy and legacy.matches_metadata([package], root)):
+        return None, None
+    record = next((p for p in read(manifest)['packages'] if p['package'] == package['id']), None)
+    if record is None:
+        return None, None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('firebase_native_generator', root / 'tools/firebase13/generate.py')
+    generator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(generator)
+    return record, generator
+
+
+def packed_publication_disabled(packages, root=None):
+    """Whether any of these is a package the native ownership manifest packs while its publication is off.
+
+    The producer packs only while that switch is off, so until it is turned on in both places a
+    release version alone must not make these packages eligible.
+    """
+    path = (root or ROOT) / 'source/Firebase/native-assets.json'
+    if not path.exists():
+        return False
+    manifest = json.loads(path.read_text())
+    packed = {p['package']: p['version'] for p in manifest['packages']}
+    return manifest.get('publicationEnabled') is not True and any(
+        p['id'] in packed and version(p['version']) == version(packed[p['id']]) for p in packages)
+
+
 def snapshot(metadata):
-    """Fingerprint tracked inputs, not generated outputs or archive timestamps."""
-    tracked = set(run('git', 'ls-files').splitlines())
+    """Fingerprint the source tree actually used for production, including legacy inputs."""
+    legacy=legacy_inputs()
+    if legacy and legacy.matches_metadata(metadata,ROOT):
+        with legacy.source_tree(ROOT) as source:
+            manifest=read(ROOT/'source/Firebase/native-assets.json')
+            legacy.verify_nonfirebase_inputs(ROOT,source,legacy.lock(ROOT),manifest)
+            tracked=set(subprocess.check_output(['git','ls-tree','-r','--name-only',legacy.lock(ROOT)['commit']],cwd=ROOT,text=True).splitlines())
+            return snapshot_at(metadata,source,tracked,ROOT)
+    return snapshot_at(metadata,ROOT,set(run('git','ls-files').splitlines()))
+
+
+# What the packed producer runs: it stages from the archive and chooses the pack command. The checks
+# it runs on a finished package are in package_inspection.py, which decides nothing about its contents.
+PACKED_PRODUCER = ('tools/firebase13/native.py', 'tools/firebase13/generate.py')
+
+
+def snapshot_at(metadata, input_root, tracked, config_root=None):
+    """Fingerprint tracked inputs, not generated outputs or archive timestamps.
+
+    The runner and Xcode come from config_root, the checkout whose workflow runs the build, even
+    when the sources are a locked earlier commit.
+    """
     shared = ['Directory.Build.props', 'global.json', '.config/dotnet-tools.json', 'source/AssemblyInfo.cs']
-    shared_data = {p: digest((ROOT / p).read_bytes()) for p in shared}
-    shared_data['cakeBuild'] = build_fingerprint(metadata)
-    shared_data['nativeBuild'] = native_build(read(ROOT / CONFIG))
+    shared_data = {p: digest((input_root / p).read_bytes()) for p in shared}
+    shared_data['cakeBuild'] = build_fingerprint(metadata, input_root)
+    shared_data['nativeBuild'] = native_build(read((config_root or input_root) / CONFIG))
+    ownership = input_root / 'source/Firebase/native-assets.json'
+    ownership = read(ownership) if ownership.exists() else None
+    packed = {p['package']: p for p in ownership['packages']} if ownership else {}
     ids = {p['id']: p for p in metadata}
     require(len(ids) == len(metadata), 'Duplicate package IDs')
     records = []
@@ -257,20 +326,28 @@ def snapshot(metadata):
         require(package['id'].startswith(('AdamE.Firebase.iOS.', 'AdamE.Google.iOS.')), 'Unexpected package scope')
         require(set(package['dependencies']) <= seen, 'Metadata is not in dependency order')
         seen.add(package['id'])
-        project = ROOT / package['project']
+        project = input_root / package['project']
         xml = ET.parse(project)
         require(xml.findtext('.//PackageId') == package['id'], 'Package ID differs from Cake export')
         require(version(xml.findtext('.//PackageVersion')) == version(package['version']),
                 f"Project/Cake versions differ: {package['id']}")
-        files = {p for p in tracked if p.startswith(project.parent.relative_to(ROOT).as_posix() + '/')}
-        for element in xml.iter():
-            if element.get('Pack', '').lower() == 'true' or element.tag in ('Compile', 'Import'):
-                include = element.get('Include') or element.get('Project')
-                if include and '$(' not in include and '*' not in include:
-                    path = (project.parent / include.replace('\\', '/')).resolve()
-                    require(path.is_relative_to(ROOT), f'Input outside repository: {include}')
-                    if path.is_file():
-                        files.add(path.relative_to(ROOT).as_posix())
+        files = {p for p in tracked if p.startswith(project.parent.relative_to(input_root).as_posix() + '/')}
+
+        def add_inputs(document, base, imported):
+            for element in document.iter():
+                if element.get('Pack', '').lower() == 'true' or element.tag in ('Compile', 'Import'):
+                    include = element.get('Include') or element.get('Project')
+                    if include and imported:
+                        include = include.replace('$(MSBuildThisFileDirectory)', '')
+                    if include and '$(' not in include and '*' not in include:
+                        path = (base / include.replace('\\', '/')).resolve()
+                        require(path.is_relative_to(input_root), f'Input outside repository: {include}')
+                        if path.is_file():
+                            files.add(path.relative_to(input_root).as_posix())
+                            # An imported file can declare packed files of its own; they are inputs too.
+                            if element.tag == 'Import' and not imported:
+                                add_inputs(ET.parse(path), path.parent, True)
+        add_inputs(xml, project.parent, False)
         references = {}
         for element in xml.findall('.//ProjectReference'):
             path = (project.parent / element.attrib['Include'].replace('\\', '/')).resolve()
@@ -282,7 +359,12 @@ def snapshot(metadata):
         if fingerprint_metadata.get('macOSMinimumSupportedVersion') is None:
             fingerprint_metadata.pop('macOSMinimumSupportedVersion', None)
         inputs = {'metadata': fingerprint_metadata, 'shared': shared_data, 'projectReferences': references,
-                  'files': {p: digest((ROOT / p).read_bytes()) for p in sorted(files)}}
+                  'files': {p: digest((input_root / p).read_bytes()) for p in sorted(files)}}
+        record = packed.get(package['id'])
+        if record and version(record['version']) == version(package['version']):
+            # Only for a package packed from the archive, so every other fingerprint stays as it was.
+            inputs['producer'] = {'source': ownership['source'], 'record': record,
+                                  'files': {p: digest((input_root / p).read_bytes()) for p in PACKED_PRODUCER}}
         records.append({**package, 'fingerprint': digest(json.dumps(inputs, sort_keys=True).encode())})
     return records
 
@@ -359,15 +441,18 @@ def validation_reasons(files, packages, channel, integration_metadata=()):
         'source/AssemblyInfo.cs', '.github/workflows/firebase-release.yml', 'tools/ci/select-xcode.sh',
         'tools/e2e/select-simulator.sh',
         'build.cake', 'common.cake', 'poco.cake', 'custom_externals_download.cake', 'components.cake',
-        'firebase_publish.cake', 'firebase_release.cake',
+        'firebase_publish.cake', 'firebase_release.cake', 'legacy.cake', 'legacy_production.cake', 'eng/legacy-producer.json',
         f'eng/{channel}-release.json', f'eng/{channel}-release-baseline.json',
     }
-    prefixes = ['scripts/firebase-release/', 'scripts/FirebaseReleaseFingerprint/', 'tests/firebase-release/']
+    prefixes = ['tools/legacy/', 'tests/legacy-producer/', 'scripts/firebase-release/', 'scripts/FirebaseReleaseFingerprint/', 'tests/firebase-release/']
     if channel == 'firebase':
         exact.update(('tools/e2e/run-firebase-foundation.sh',
-                      'scripts/firebase-binding-audit.json', 'scripts/firebase-binding-audit-suppressions.json'))
+                      'scripts/firebase-binding-audit.json', 'scripts/firebase-binding-audit-suppressions.json',
+                      'firebase13.cake', 'firebase13_common.cake', 'source/Firebase/native-assets.json'))
+        # The Firebase 13 producer, and the MSBuild files it generates and packs, build every package.
         prefixes.extend(('scripts/FirebaseBindingAudit/', 'scripts/FirebaseBindingAudit.Tests/',
-                         'tests/E2E/Firebase.Foundation/', 'tests/crashlytics/'))
+                         'tests/E2E/Firebase.Foundation/', 'tests/crashlytics/',
+                         'tools/firebase13/', 'tests/firebase13/', 'tests/fixtures/firebase13/', 'source/Firebase/native/'))
     elif channel == 'signin':
         exact.add('signin_publish.cake')
         prefixes.append('scripts/signin-release/')
@@ -389,6 +474,13 @@ def validation_reasons(files, packages, channel, integration_metadata=()):
     return sorted({p for p in files if p in exact or p.startswith(directories + tuple(prefixes))})
 
 
+
+def requires_new_channel_release(changed):
+    # Shared dependencies have their own package versions and may advance through
+    # Firebase while the published Sign-In root is reused byte-for-byte.
+    return bool(changed) if CHANNEL == 'firebase' else 'AdamE.Google.iOS.SignIn' in changed
+
+
 def plan(args):
     packages = snapshot(read(args.metadata))
     validate_scope(packages)
@@ -405,6 +497,8 @@ def plan(args):
     release_version = config['releaseVersion']
     if release_version:
         version(release_version)
+        require(not packed_publication_disabled(packages),
+                'Publication of the packed packages is off in source/Firebase/native-assets.json; releaseVersion must stay null')
         if CHANNEL == 'signin':
             root = next(p for p in packages if p['id'] == 'AdamE.Google.iOS.SignIn')
             require(normalized(release_version).split('.')[:3] in [v.split('.') for v in SIGNIN_VERSIONS], 'Unexpected Sign-In release version')
@@ -418,7 +512,7 @@ def plan(args):
                 require(version(p['version']) >= version(config['minimumFirebaseVersion']), 'Firebase package predates 12.12')
         if latest:
             require(version(release_version) >= version(latest['releaseVersion']), 'Release version went backwards')
-            require(not changed or version(release_version) > version(latest['releaseVersion']),
+            require(not requires_new_channel_release(changed) or version(release_version) > version(latest['releaseVersion']),
                     'Package changes require a new release version')
     reasons = []
     if args.manual:
@@ -440,6 +534,9 @@ def plan(args):
     result = {'schemaVersion': 1, 'sourceCommit': run('git', 'rev-parse', 'HEAD'),
               'releaseVersion': release_version, 'packages': packages, 'changed': changed,
               'eligible': eligible, 'unpublished': unpublished, 'relevant': bool(reasons), 'reasons': reasons, 'nativeBuild': native_build(config)}
+    legacy=legacy_inputs()
+    if legacy and legacy.matches_metadata(packages,ROOT):
+        result['legacyProducerBaseline']=legacy.lock(ROOT)['commit']
     if CHANNEL != 'firebase':
         result['channel'] = CHANNEL
     write(args.output, result)
@@ -557,6 +654,14 @@ def contains_version(spec, value):
             and (not high or v < bound(high) or (spec[-1] == ']' and v == bound(high))))
 
 
+def effective_project_tree(package, root=None):
+    root=root or ROOT
+    legacy=legacy_inputs(root)
+    if legacy and legacy.matches_metadata([package],root):
+        with legacy.source_tree(root) as source:return ET.parse(source/package['project'])
+    return ET.parse(root/package['project'])
+
+
 MACOS_TFM = 'net10.0-macos'
 MACOS_CONDITION = re.compile(
     r"^\$\(\[MSBuild\]::GetTargetPlatformIdentifier\('\$\(TargetFramework\)'\)\)\s*(==|!=)\s*'macos'$")
@@ -667,7 +772,8 @@ def inspect_package(data, package, packages, new_commit=None):
             require(contains_version(dependency['version'], packages[dependency['id']]['version']),
                     f"Unsatisfied dependency: {info['id']} -> {dependency}")
     names = info['files']
-    project = ET.parse(ROOT / package['project']) if package.get('project') else None
+    project = effective_project_tree(package) if package.get('project') else None
+    packed, generator = packed_package(package) if package.get('project') else (None, None)
     platforms = ['net10.0-ios', 'net10.0-maccatalyst']
     if project is not None and targets_macos(project):
         platforms.append(MACOS_TFM)
@@ -685,6 +791,7 @@ def inspect_package(data, package, packages, new_commit=None):
         for name in names:
             if name.startswith('lib/net10.0-') and name.endswith('.resources.zip'):
                 macos = name.startswith('lib/' + MACOS_TFM)
+                platform = 'macos' if macos else 'maccatalyst' if name.startswith('lib/net10.0-maccatalyst') else 'ios'
                 with zipfile.ZipFile(io.BytesIO(archive.read(name))) as native:
                     references = ET.fromstring(native.read('manifest')).findall('NativeReference')
                     require(bool(references), f"Empty native manifest: {info['id']}")
@@ -708,20 +815,30 @@ def inspect_package(data, package, packages, new_commit=None):
                                     f'Native macOS binary architectures differ from Info.plist: {framework}')
                         else:
                             variants = {lib.get('SupportedPlatformVariant', '') for lib in libraries if lib['SupportedPlatform'] == 'ios'}
-                            require({'', 'simulator', 'maccatalyst'} <= variants, f'Missing native platform slices: {framework}')
+                            # A packed package gives each target framework only its own platform's slices.
+                            needed = {'', 'simulator', 'maccatalyst'} if packed is None else \
+                                {'maccatalyst'} if platform == 'maccatalyst' else {'', 'simulator'}
+                            require(needed <= variants, f'Missing native platform slices: {framework}')
                         for lib in libraries:
                             prefix = framework + '/' + lib['LibraryIdentifier'] + '/' + lib['LibraryPath']
                             require(any(n.startswith(prefix + '/') for n in native.namelist()), f'Missing native library: {prefix}')
-                    if new_commit and project is not None:
+                    if new_commit and packed is not None:
+                        # The generated project files declare exactly what the ownership manifest lists.
+                        expected = {generator.framework_name(a): generator.link_metadata(a, platform) for a in packed['assets']
+                                    if a['kind'] == 'XCFramework' and not generator.is_loose(a) and platform in generator.platforms(a)}
+                        metadata = lambda framework, field: expected[framework].get(field)
+                    elif new_commit and project is not None:
                         expected = {Path(e.attrib['Include'].replace('\\', '/')).name: e for e in project.iter()
                                     if e.tag in ('NativeReference', '_NativeReference') and applies_to(e, macos)}
+                        metadata = lambda framework, field: native_metadata(expected[framework], field, macos)
+                    if new_commit and (packed is not None or project is not None):
                         actual_names = {r.attrib['Name'] for r in references}
                         require(set(expected) == actual_names,
                                 f"Native references differ from project: {info['id']} ({name}); "
                                 f"missing={sorted(set(expected) - actual_names)}, extra={sorted(actual_names - set(expected))}")
                         for reference in references:
                             for field in ('Kind', 'ForceLoad', 'SmartLink', 'Frameworks', 'WeakFrameworks', 'LinkerFlags'):
-                                value = native_metadata(expected[reference.attrib['Name']], field, macos)
+                                value = metadata(reference.attrib['Name'], field)
                                 if value is not None:
                                     actual = reference.findtext(field) or ''
                                     if field in ('ForceLoad', 'SmartLink'):
@@ -912,6 +1029,8 @@ def publish(args):
     require(os.environ.get('GITHUB_REF') == 'refs/heads/main' and os.environ.get('GITHUB_EVENT_NAME') in ('push', 'workflow_dispatch'), 'Only main can publish')
     require(manifest['eligible'] and manifest['sourceCommit'] == os.environ.get('GITHUB_SHA'), 'Ineligible or wrong-commit artifacts')
     require(manifest.get('validation') == dict.fromkeys(VALIDATIONS, 'passed'), 'Missing successful validation')
+    require(not packed_publication_disabled(manifest['packages']),
+            'Publication of the packed packages is off in source/Firebase/native-assets.json')
     if CHANNEL == 'firebase':
         require(version(manifest['releaseVersion']) >= version('12.12.0'), 'Release predates 12.12')
     latest = previous_release()
@@ -992,7 +1111,8 @@ def main():
     p.add_argument('--output', default=f'output/{CHANNEL}-feed-check.json')
     p = sub.add_parser('prepare')
     p.add_argument('--plan', default=f'output/{CHANNEL}-plan.json')
-    p.add_argument('--package-dir', default='output')
+    # The packed Firebase packages are written to their own folder, apart from the legacy producer's.
+    p.add_argument('--package-dir', default='output/firebase13' if CHANNEL == 'firebase' else 'output')
     p.add_argument('--output', default=f'output/{CHANNEL}-candidate')
     p.add_argument('--online', action='store_true')
     p = sub.add_parser('finalize')
