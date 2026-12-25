@@ -26,13 +26,16 @@ been published by this work.
   CloudFirestore (159.2 MB), GoogleAppMeasurement (12.2 MB) and Auth (9.2 MB);
   every package is under nuget.org's 250 MB limit.
 - **Package inspection.** For every package: no download dependency; exact bounded
-  dependency ranges; one sidecar per platform holding exactly the manifest's
-  frameworks, trimmed to that platform's slices; every file and link in the
+  dependency ranges, declared for every target framework; one sidecar per
+  platform holding exactly the manifest's frameworks, trimmed to that platform's
+  slices; every file and link in the
   sidecars and under `build/` byte-identical to the archive; XCFramework metadata
   equal to the archive's for the kept slices; no native file anywhere else.
 - **Symbols.** All 177 explicit Objective-C class registrations match exports in
   the libraries of every platform their package targets. Mach-O architectures
-  match metadata for all 154 device, simulator, Catalyst and macOS slices.
+  match metadata for all 154 device, simulator, Catalyst and macOS slices. The
+  two native symbols that bindings look up by name are declared in the manifest
+  and exported by their frameworks on all three platforms.
 - **Binding audit.** All 16 Firebase product audits pass against the staged
   frameworks with Sharpie 26.3.0.11: no failures, 226 documented dispositions
   matched. The audit checks every slice a project builds for, so its wrapper
@@ -72,11 +75,20 @@ been published by this work.
 - **Release validation path.** After review, all 23 packages were packed again
   and the release tool's inspect-and-stage step accepted them from
   `output/firebase13`. The default branch's end-to-end test hosts, unchanged,
-  restored that staged candidate and reported Firebase 13.1.1. Six of the release
-  workflow's eight lanes passed: the iOS and macOS smoke lanes, the nullability
-  lane, the Firestore pipeline lane and both Firestore emulator lanes. The two
-  binding-surface lanes did not; see the limits below.
-- **Unit tests.** 16 manifest/delivery/archive tests, 15 Crashlytics upload
+  restored that staged candidate and reported Firebase 13.1.1. All eight of the
+  release workflow's lanes passed: the iOS and macOS smoke lanes, the nullability
+  lane, the Firestore pipeline lane, both Firestore emulator lanes and both
+  binding-surface lanes, which call every bound member (1,788 surfaces on iOS and
+  1,608 on macOS). The surface lanes first failed on two version properties
+  whose native symbol the app did not export; they were rerun, with the packages
+  packed again, after the packages began naming that symbol for the app build.
+  The other six lanes ran before that change. The packages were packed and
+  staged once more after GoogleAppMeasurement gained its dependencies, and only
+  the iOS smoke lane was repeated on that final set.
+- **GoogleAppMeasurement on its own.** A macOS app that references only
+  GoogleAppMeasurement failed to link before the package declared its
+  dependencies on GoogleUtilities and Nanopb, and builds with them declared.
+- **Unit tests.** 17 manifest/delivery/archive tests, 15 Crashlytics upload
   tests, 77 release-tool tests, 6 CI-plan tests, 12 legacy-producer tests and 149
   binding-audit tests pass. The delivery tests stage a fixture archive with the
   real producer and confirm that inspection accepts the result and rejects an
@@ -89,14 +101,6 @@ been published by this work.
 
 ## Not run, and limits
 
-- **Two version properties fail.** The binding-surface lanes call every bound
-  member. On iOS 1,786 of 1,788 surfaces passed, and on macOS 1,606 of 1,608. The
-  two that fail on both are `Firebase.Auth.Auth.CurrentVersion` and
-  `Firebase.CloudFunctions.CloudFunctions.CurrentVersion`. Each looks up a native
-  version string in the running app, and an app linked against the packed
-  frameworks does not export that symbol, so the property throws. Both lanes pass
-  on the default branch with the Firebase 12 packages, so release validation
-  fails there until this is fixed.
 - **GitHub CI.** The hosted jobs of the renamed workflow pass. Its two jobs on
   the self-hosted Mac have not run.
 - **Legacy Sign-In job.** The lock, its unit tests and the fingerprint comparison
@@ -116,11 +120,11 @@ been published by this work.
   packages with the new shared native baseline are not established. Current
   Sign-In dependency bounds are incompatible; see
   [FIREBASE_13_NATIVE_DELIVERY.md](FIREBASE_13_NATIVE_DELIVERY.md).
-- **Publication.** It remains disabled. The older Firebase publisher's candidate
-  inspection expects every platform's slices in one sidecar and native references
-  declared in the project file, so it does not yet accept these packages; its
-  artifact handoff and evidence sealing have not been rerun either. The complete
-  matrix must be repeated for the exact release commit.
+- **Publication.** It remains disabled. The release tool's candidate inspection
+  and staging accept these packages, and the release lanes pass against the staged
+  candidate, as recorded above. The steps after them were not run: collecting the
+  lanes' evidence, sealing the candidate, and the handoff of that artifact to the
+  publish job. The complete matrix must be repeated for the exact release commit.
 - **Licensing.** Packing the frameworks means the NuGets redistribute Google's
   binaries. That review is open; see the Licensing section of
   [FIREBASE_13_NATIVE_DELIVERY.md](FIREBASE_13_NATIVE_DELIVERY.md).

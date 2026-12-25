@@ -115,6 +115,18 @@ the Firebase 12 packages link there: for example FirebaseCore links AppKit in
 place of UIKit. The manifest records each as `platformMetadata`. The minimum
 macOS version is 14.0.
 
+### Symbols looked up by name
+
+`Firebase.Auth.Auth.CurrentVersion` and
+`Firebase.CloudFunctions.CloudFunctions.CurrentVersion` read a native version
+string that they find by name in the running app. An app that links a static
+framework exports only the native symbols its build is told to keep, so a symbol
+found this way has to be named for the app build. The ownership manifest lists
+such names as a framework's `symbols`, and the package's build targets pass each
+one to the application build as a `ReferenceNativeSymbol` item. The symbol check
+fails when a binding looks up a name that no framework of its package declares,
+or when a declared name is not exported on a platform.
+
 ### Advertising-ID support
 
 `GoogleAppMeasurementIdentitySupport` and, on iOS only, `GoogleAdsOnDeviceConversion`
