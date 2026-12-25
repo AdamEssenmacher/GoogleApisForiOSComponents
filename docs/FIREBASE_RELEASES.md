@@ -49,16 +49,22 @@ or `signin-candidate` release-workflow artifacts, or request a manual pack run.
 ## Preparing a release
 
 1. Open a version-update PR. Update affected package versions and native metadata,
-   plus the consumer harness fixtures. For SDK upgrades, use the existing
-   `firebase-release-update` / `firebase-release-check` targets. Pass the native SDK
-   version as `--firebase-version`, without a binding revision: a package already at a
-   revision of that version keeps it. The targets update macOS linker metadata from each
-   podspec's `osx` section where a native reference has a macOS-conditioned element, and
-   stop with an error naming the reference where macOS needs one that is missing.
+   plus the consumer harness fixtures. From Firebase 13 the native SDK comes from the
+   pinned official archive, and `source/Firebase/native-assets.json` records its URL,
+   digest and what each package takes from it. An SDK upgrade is a change to that
+   manifest, made by hand: see
+   [FIREBASE_13_NATIVE_DELIVERY.md](FIREBASE_13_NATIVE_DELIVERY.md). The
+   `firebase-release-update` target, which rewrote podspec pins and linker metadata
+   for the CocoaPods builds up to Firebase 12, now stops with an error.
+   `firebase-release-check` verifies the pinned archive and accepts only its version.
 2. Set `releaseVersion` in `eng/firebase-release.json` to a new stable release version.
    The first supported release is `12.12.0`. The initial null value disables publication.
    A binding-only release can use a revision such as `12.12.0.1`; individual package
-   versions may differ from the release version.
+   versions may differ from the release version. While `publicationEnabled` in
+   `source/Firebase/native-assets.json` is `false`, the plan fails if a release version
+   is set for the packages packed from that manifest, and the publish step refuses
+   them. The producer packs only while it is `false`, so turning publication on is a
+   change to the producer as well as to the manifest.
 3. Optionally, manually run `firebase-release.yml` on the PR branch to validate it before
    merging. The PR's **Firebase validation** check only plans.
 4. After merge, CI validates the exact main commit. Relevant changes run full build/pack,

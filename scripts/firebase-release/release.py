@@ -273,6 +273,21 @@ def packed_package(package, root=None):
     return record, generator
 
 
+def packed_publication_disabled(packages, root=None):
+    """Whether any of these is a package the native ownership manifest packs while its publication is off.
+
+    The producer packs only while that switch is off, so until it is turned on in both places a
+    release version alone must not make these packages eligible.
+    """
+    path = (root or ROOT) / 'source/Firebase/native-assets.json'
+    if not path.exists():
+        return False
+    manifest = json.loads(path.read_text())
+    packed = {p['package']: p['version'] for p in manifest['packages']}
+    return manifest.get('publicationEnabled') is not True and any(
+        p['id'] in packed and version(p['version']) == version(packed[p['id']]) for p in packages)
+
+
 def snapshot(metadata):
     """Fingerprint the source tree actually used for production, including legacy inputs."""
     legacy=legacy_inputs()
@@ -465,6 +480,8 @@ def plan(args):
     release_version = config['releaseVersion']
     if release_version:
         version(release_version)
+        require(not packed_publication_disabled(packages),
+                'Publication of the packed packages is off in source/Firebase/native-assets.json; releaseVersion must stay null')
         if CHANNEL == 'signin':
             root = next(p for p in packages if p['id'] == 'AdamE.Google.iOS.SignIn')
             require(normalized(release_version).split('.')[:3] in [v.split('.') for v in SIGNIN_VERSIONS], 'Unexpected Sign-In release version')
@@ -995,6 +1012,8 @@ def publish(args):
     require(os.environ.get('GITHUB_REF') == 'refs/heads/main' and os.environ.get('GITHUB_EVENT_NAME') in ('push', 'workflow_dispatch'), 'Only main can publish')
     require(manifest['eligible'] and manifest['sourceCommit'] == os.environ.get('GITHUB_SHA'), 'Ineligible or wrong-commit artifacts')
     require(manifest.get('validation') == dict.fromkeys(VALIDATIONS, 'passed'), 'Missing successful validation')
+    require(not packed_publication_disabled(manifest['packages']),
+            'Publication of the packed packages is off in source/Firebase/native-assets.json')
     if CHANNEL == 'firebase':
         require(version(manifest['releaseVersion']) >= version('12.12.0'), 'Release predates 12.12')
     latest = previous_release()

@@ -372,6 +372,44 @@ class ReleaseTests(unittest.TestCase):
             self.assertFalse(result['unpublished'])
             self.assertFalse(result['relevant'])
 
+    def test_packed_packages_cannot_become_eligible_while_their_publication_is_off(self):
+        manifest = json.loads((ROOT / 'source/Firebase/native-assets.json').read_text())
+        self.assertIs(manifest['publicationEnabled'], False)
+        record = next(p for p in manifest['packages'] if p['package'] == 'AdamE.Firebase.iOS.Core')
+        p = {**self.p, 'version': record['version'], 'project': 'source/Firebase/Core/Core.csproj', 'firebase': True}
+        baseline = {'packages': [{**p, 'version': '12.19.3', 'fingerprint': 'old'}]}
+        for release_version, blocked in ((None, False), (record['version'], True)):
+            config = {'releaseVersion': release_version, 'minimumFirebaseVersion': '12.12.0',
+                      'nativeBuild': {'runner': 'xcode-27.3', 'xcode': '27.3'}}
+            with self.subTest(release_version=release_version), tempfile.TemporaryDirectory() as tmp, \
+                    patch.object(release, 'snapshot', return_value=[p]), \
+                    patch.object(release, 'read', side_effect=[[], config, baseline, baseline]), \
+                    patch.object(release, 'git_file', side_effect=[baseline, config]), \
+                    patch.object(release, 'run', side_effect=['source/Firebase/Core/ApiDefinition.cs', 'abc']):
+                args = types.SimpleNamespace(metadata='unused', online=False, base='base', manual=True, output=Path(tmp) / 'plan.json')
+                if blocked:
+                    with self.assertRaisesRegex(ValueError, 'Publication of the packed packages is off'):
+                        release.plan(args)
+                else:
+                    release.plan(args)
+                    self.assertFalse(json.loads(args.output.read_text())['eligible'])
+        # The publish step checks for itself: a candidate planned before the switch was read is still refused.
+        self.assertTrue(release.packed_publication_disabled([p]))
+        self.assertFalse(release.packed_publication_disabled([{**p, 'version': '12.19.3'}]))
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            release.write(folder / 'manifest.json', {'eligible': True, 'sourceCommit': 'abc', 'releaseVersion': record['version'],
+                          'changed': [p['id']], 'validation': dict.fromkeys(release.VALIDATIONS, 'passed'), 'packages': [p]})
+            env = {'GITHUB_REF': 'refs/heads/main', 'GITHUB_EVENT_NAME': 'push', 'GITHUB_SHA': 'abc'}
+            with patch.dict(os.environ, env), patch.object(release, 'previous_release', side_effect=AssertionError('must stop first')), \
+                    self.assertRaisesRegex(ValueError, 'Publication of the packed packages is off'):
+                release.publish(types.SimpleNamespace(package_dir=folder, metadata=folder / 'metadata.json'))
+            # With the switch on, the same candidate gets past this check.
+            root = folder / 'root'
+            (root / 'source/Firebase').mkdir(parents=True)
+            (root / 'source/Firebase/native-assets.json').write_text(json.dumps({**manifest, 'publicationEnabled': True}))
+            self.assertFalse(release.packed_publication_disabled([p], root))
+
     def test_pending_release_only_validates_changes_in_current_diff(self):
         p = {**self.p, 'project': 'source/Firebase/Core/Core.csproj', 'firebase': True}
         baseline = {'packages': [{**p, 'version': '12.11.0', 'fingerprint': 'old'}]}
