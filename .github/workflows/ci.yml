@@ -98,8 +98,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: nuget
-          # Firebase packages are packed into their own folder; a recursive pattern would also
-          # collect the isolated legacy build workspaces.
-          path: |
-            output/*.nupkg
-            output/firebase13/*.nupkg
+          # A recursive pattern would also collect the isolated legacy build workspaces. The
+          # packed Firebase packages in output/firebase13 are left out: they carry Google's
+          # frameworks and an artifact here is public (docs/FIREBASE_13_NATIVE_DELIVERY.md, Licensing).
+          path: output/*.nupkg

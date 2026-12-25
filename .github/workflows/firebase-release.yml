@@ -194,11 +194,25 @@ jobs:
         run: python3 scripts/firebase-release/release.py collect_validation --results-dir output/firebase-results
       - name: Seal candidate and write approval summary
         run: python3 scripts/firebase-release/release.py finalize --results output/firebase-results/validation.json
+      # An artifact on a public repository can be downloaded by anyone signed in, so the packages
+      # are uploaded only for a release the plan found eligible, which the publish job then reads.
+      # A validation-only run keeps the record of what it validated, without the packages.
       - name: Upload validated candidate
+        if: needs.plan.outputs.eligible == 'true'
         uses: actions/upload-artifact@v6
         with:
           name: firebase-candidate
           path: output/firebase-candidate
+          if-no-files-found: error
+          retention-days: 90
+      - name: Upload validated candidate record
+        if: needs.plan.outputs.eligible != 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: firebase-candidate-record
+          path: |
+            output/firebase-candidate/manifest.json
+            output/firebase-candidate/SHA256SUMS
           if-no-files-found: error
           retention-days: 90
       - name: Upload diagnostics

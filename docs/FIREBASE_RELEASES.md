@@ -42,9 +42,13 @@ Native validation runs on a maintainer's self-hosted Mac, and pull requests neve
 see [SELF_HOSTED_MACOS_RUNNER.md](SELF_HOSTED_MACOS_RUNNER.md).
 
 For an ad hoc component build, manually dispatch `CI` with the existing `names` input.
-Its macOS `pack` job uses the normal Cake build and uploads the `nuget` artifact. Automatic
+Its macOS `pack` job uses the normal Cake build and uploads the `nuget` artifact, without the
+packed Firebase packages (see the Licensing section of
+[FIREBASE_13_NATIVE_DELIVERY.md](FIREBASE_13_NATIVE_DELIVERY.md)). Automatic
 CI no longer uploads that artifact: consumers should use the dedicated `firebase-candidate`
-or `signin-candidate` release-workflow artifacts, or request a manual pack run.
+or `signin-candidate` release-workflow artifacts, or request a manual pack run. A validation
+that is not an eligible release uploads `firebase-candidate-record`, the candidate's manifest
+and checksums, in place of `firebase-candidate`.
 
 ## Preparing a release
 
