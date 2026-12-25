@@ -2,9 +2,10 @@
 
 Automatic validation uses two workflows:
 
-- `Firebase CI and release` plans and validates the Firebase and Google Sign-In
-  channels on pull requests, including package inspection and consumer/runtime
-  checks. The required `Firebase validation` check and approval-gated main
+- `Firebase CI and release` plans the Firebase, Google Sign-In, Google Maps and
+  Google Places channels on pull requests and validates them on main, including
+  package inspection and consumer/runtime checks. Maps and Places are described
+  in [MAPS_PLACES_RELEASES.md](MAPS_PLACES_RELEASES.md). The required `Firebase validation` check and approval-gated main
   publication remain part of that workflow. It cancels superseded runs for the
   same pull request. On main, a push's Firebase native validation replaces an
   earlier-queued one that is still waiting behind another, never one that is
@@ -17,7 +18,8 @@ Automatic validation uses two workflows:
   jobs run build/pack, direct/transitive consumers, the Maps resource manifest
   check, and simulator tests. Both SDKs are proprietary, so the packages carry
   only the binding and consumers download the SDK from Google through
-  `Xamarin.Build.Download`.
+  `Xamarin.Build.Download`. The release workflow's Maps and Places channels run
+  the same checks against the candidate they would publish.
 
 The `CI` workflow is an explicit `workflow_dispatch` component build. Its `names`
 input and package artifact remain available; it no longer automatically repeats
