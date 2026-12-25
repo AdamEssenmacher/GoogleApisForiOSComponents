@@ -9,9 +9,10 @@ been published by this work.
 - macOS on Apple silicon, Xcode 27.3, .NET SDK 11.0.101 with workload set
   11.0.101.2: the toolchain `global.json` and `nativeBuild` in
   `eng/firebase-release.json` pin.
-- The pass ran on a local branch based on the default branch. Nothing was pushed.
-  The packages were built from a working tree with the native macOS changes not
-  yet committed, and this record was written after they were built.
+- The pass ran on a branch with the default branch merged in. The checks below
+  ran at different commits of that branch as it was reviewed; only the release
+  validation path and the evidence and sealing steps are from its final packages,
+  which were built from a clean checkout.
 - The frameworks came from a local copy of the official archive, supplied with
   `--archive`. The producer's own download path was not exercised.
 
@@ -72,19 +73,23 @@ been published by this work.
 - **Crashlytics upload tool.** In a restored package, the shipped verification
   target accepts the packed `upload-symbols`, its digest equals the manifest's,
   and a copy of it runs and prints its usage.
-- **Release validation path.** After review, all 23 packages were packed again
-  and the release tool's inspect-and-stage step accepted them from
-  `output/firebase13`. The default branch's end-to-end test hosts, unchanged,
-  restored that staged candidate and reported Firebase 13.1.1. All eight of the
-  release workflow's lanes passed: the iOS and macOS smoke lanes, the nullability
-  lane, the Firestore pipeline lane, both Firestore emulator lanes and both
-  binding-surface lanes, which call every bound member (1,788 surfaces on iOS and
-  1,608 on macOS). The surface lanes first failed on two version properties
-  whose native symbol the app did not export; they were rerun, with the packages
-  packed again, after the packages began naming that symbol for the app build.
-  The other six lanes ran before that change. The packages were packed and
-  staged once more after GoogleAppMeasurement gained its dependencies, and only
-  the iOS smoke lane was repeated on that final set.
+- **Release validation path.** With every change above in place and the default
+  branch merged in, all 23 packages were packed from a clean checkout of the
+  commit before this record, and the release tool's inspect-and-stage step
+  accepted them from `output/firebase13`. The default branch's end-to-end test
+  hosts, unchanged, restored that staged candidate and reported Firebase 13.1.1.
+  All eight of the release workflow's lanes then passed in one run, in the
+  workflow's order: the iOS and macOS smoke lanes, the nullability lane, the
+  Firestore pipeline lane, both Firestore emulator lanes and both binding-surface
+  lanes, which call every bound member (1,788 surfaces on iOS and 1,608 on macOS,
+  none failed or waived). An earlier run of the surface lanes had failed on two
+  version properties whose native symbol the app did not export, before the
+  packages began naming that symbol for the app build.
+- **Evidence and sealing.** The release tool's next two steps were run by hand on
+  those results. Evidence collection accepted all eight result files, with the
+  unit-test and package-inspection outcomes it takes from the workflow supplied
+  as passed. Sealing wrote the checksum list and the summary for the staged
+  candidate, and the 23 staged packages match that list.
 - **GoogleAppMeasurement on its own.** A macOS app that references only
   GoogleAppMeasurement failed to link before the package declared its
   dependencies on GoogleUtilities and Nanopb, and builds with them declared.
@@ -130,9 +135,10 @@ been published by this work.
   [FIREBASE_13_NATIVE_DELIVERY.md](FIREBASE_13_NATIVE_DELIVERY.md).
 - **Publication.** It remains disabled. The release tool's candidate inspection
   and staging accept these packages, and the release lanes pass against the staged
-  candidate, as recorded above. The steps after them were not run: collecting the
-  lanes' evidence, sealing the candidate, and the handoff of that artifact to the
-  publish job. The complete matrix must be repeated for the exact release commit.
+  candidate, as do evidence collection and sealing, as recorded above. All of it
+  ran on a development Mac, not in the workflow, so the workflow's own run, the
+  upload of the sealed candidate and its handoff to the publish job are untested.
+  The complete matrix must be repeated for the exact release commit.
 - **Licensing.** Packing the frameworks means the NuGets redistribute Google's
   binaries. That review is open; see the Licensing section of
   [FIREBASE_13_NATIVE_DELIVERY.md](FIREBASE_13_NATIVE_DELIVERY.md).
