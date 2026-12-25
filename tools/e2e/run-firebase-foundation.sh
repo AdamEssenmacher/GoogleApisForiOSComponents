@@ -190,7 +190,7 @@ if [[ -n "$runtime_drift_case" ]]; then
     exit 1
   fi
 
-  python3 - "$runtime_drift_manifest" "$runtime_drift_case" "$runtime_drift_props" > "$runtime_drift_info" <<'PY'
+  python3 - "$runtime_drift_manifest" "$runtime_drift_case" "$runtime_drift_props" "$project_dir/FirebaseFoundationE2E.csproj" > "$runtime_drift_info" <<'PY'
 import json
 import pathlib
 import re
@@ -200,6 +200,10 @@ from xml.sax.saxutils import escape
 manifest_path = pathlib.Path(sys.argv[1])
 case_id = sys.argv[2]
 props_path = pathlib.Path(sys.argv[3])
+host_project_path = pathlib.Path(sys.argv[4])
+host_project = host_project_path.read_text() if host_project_path.exists() else ""
+# The version defaults the host project defines.
+host_versions = dict(re.findall(r"<(\w+PackageVersion)>([^<]+)</\1>", host_project))
 manifest = json.loads(manifest_path.read_text())
 cases = manifest.get("cases", [])
 
@@ -218,19 +222,36 @@ if not selected_cases:
 package_versions = {}
 required_package_ids = set()
 
+# A package with no version takes its family's default, which the host project defines. That keeps
+# the cases on the SDK version the hosts are on without repeating it here. A version written out is
+# an override and is used as it stands.
+def default_version(package_id):
+    if package_id == "AdamE.Google.iOS.GoogleAppMeasurement":
+        return "$(GoogleAppMeasurementPackageVersion)"
+    if package_id.startswith("AdamE.Firebase.iOS."):
+        return "$(FirebasePackageVersion)"
+    raise SystemExit(
+        f"Runtime drift package '{package_id}' has no version, and it belongs to no family with a default. Give it a version."
+    )
+
+def effective_version(version):
+    return re.sub(r"\$\((\w+)\)", lambda match: host_versions.get(match.group(1), match.group(0)), version)
+
 def add_package(package):
     package_id = package.get("id")
-    version = package.get("version")
-    if not package_id or not version:
-        raise SystemExit("Runtime drift package entries must include id and version.")
+    if not package_id:
+        raise SystemExit("Runtime drift package entries must include id.")
+    version = package.get("version") or default_version(package_id)
 
     existing = package_versions.get(package_id)
-    if existing is not None and existing != version:
+    # A default and a pin agree when the pin is the host's current value.
+    if existing is not None and effective_version(existing) != effective_version(version):
         raise SystemExit(
-            f"Runtime drift manifest contains conflicting versions for '{package_id}': '{existing}' and '{version}'."
+            f"Runtime drift manifest contains conflicting versions for '{package_id}': "
+            f"'{effective_version(existing)}' and '{effective_version(version)}'."
         )
 
-    package_versions[package_id] = version
+    package_versions.setdefault(package_id, version)
     required_package_ids.add(package_id)
 
 case_entries = []
@@ -266,8 +287,11 @@ props_path.write_text(
     f"    <DefineConstants>{escape(define_constants)}</DefineConstants>\n"
     "  </PropertyGroup>\n"
     "  <ItemGroup>\n"
+    # The host's own references come after this file is imported, and it may reference one of these
+    # packages itself. Each is handed over as a HostBasePackage item, which the host puts in place of
+    # any reference of its own, so no package is referenced twice.
     + "".join(
-        f"    <PackageReference Include=\"{escape(package_id)}\" Version=\"{escape(package_versions[package_id])}\" />\n"
+        f"    <HostBasePackage Include=\"{escape(package_id)}\" Version=\"{escape(package_versions[package_id])}\" />\n"
         for package_id in sorted(package_versions)
     )
     + "  </ItemGroup>\n"

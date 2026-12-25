@@ -24,10 +24,19 @@ channels. Shared Cake scripts, including `components.cake`, are conservative inp
 channel-specific Cake entrypoints activate only their own channel. Documentation and
 unrelated scripts or Maps/Places inputs do not activate these release lanes.
 
-Workflows that run on pull requests cancel superseded runs for the same PR. Main and manual
-runs are kept,
-and publication remains serialized behind environment approval. This policy applies to
-new runs; it does not clean up older queued runs.
+Workflows that run on pull requests cancel superseded runs for the same PR. On `main`, a push
+that needs Firebase native validation replaces an older push's Firebase validation that is
+still waiting behind another one. The one at the front, running or next for the Mac, is kept. The replaced commit's **Firebase
+validation** check fails and that commit cannot publish. Its changes, including a pending
+release, stay in range for the newer run. Re-runs, manual runs and Google Sign-In validation
+neither replace a waiting validation nor get replaced, and publication remains serialized
+behind environment approval.
+
+The last validation to join the queue wins, not the newest commit. When two pushes land close
+together and the older one finishes planning last, it replaces the newer one, and the older
+run does not cover the newer commit. If the latest `main` commit's **Firebase validation**
+failed because its `validate` job was cancelled, choose **Re-run failed jobs** on that run or
+manually run the workflow on `main`. Do this before expecting a pending release to publish.
 
 Native validation runs on a maintainer's self-hosted Mac, and pull requests never reach it;
 see [SELF_HOSTED_MACOS_RUNNER.md](SELF_HOSTED_MACOS_RUNNER.md).

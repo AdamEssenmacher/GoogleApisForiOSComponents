@@ -90,6 +90,64 @@ class EmulatorRunnerTests(unittest.TestCase):
         rows = [json.loads(line) for line in self.calls_path.read_text().splitlines()] if self.calls_path.exists() else []
         return [row for row in rows if row['name'] == name]
 
+    def drift_props(self, *cases):
+        shutil.copy2(ROOT / 'tests/E2E/Firebase.Foundation/FirebaseFoundationE2E/FirebaseFoundationE2E.csproj', self.project)
+        manifest = self.tests / 'runtime-drift-cases.json'
+        manifest.write_text(json.dumps({'cases': [
+            {'id': f'fixture{index}', 'method': 'VerifyFixtureAsync', 'bindingPackage': 'AdamE.Firebase.iOS.Core', 'packages': packages}
+            for index, packages in enumerate(cases)]}))
+        props = self.tests / 'artifacts/runtime-drift-case.generated.props'
+        props.unlink(missing_ok=True)
+        result = self.run_lane(['--package-dir', str(self.feed), '--configuration', 'Debug', '--runtime-drift-case', 'all'])
+        # A PackageReference here would sit beside the host's own reference to the same package.
+        if props.exists():
+            self.assertNotIn('<PackageReference', props.read_text())
+        return result, dict(re.findall(r'<HostBasePackage Include="([^"]+)" Version="([^"]+)"', props.read_text())) if props.exists() else None
+
+    def host_version(self):
+        host = (ROOT / 'tests/E2E/Firebase.Foundation/FirebaseFoundationE2E/FirebaseFoundationE2E.csproj').read_text()
+        return re.search(r'<FirebasePackageVersion>([^<]+)<', host).group(1)
+
+    def test_drift_packages_inherit_their_family_default_version(self):
+        _, references = self.drift_props([
+            {'id': 'AdamE.Firebase.iOS.CloudFirestore'},
+            {'id': 'AdamE.Google.iOS.GoogleAppMeasurement'},
+            {'id': 'AdamE.Firebase.iOS.Auth', 'version': '12.19.3.9'},
+            {'id': 'Some.Other.Package', 'version': '1.2.3'},
+        ])
+        self.assertEqual(references, {
+            'AdamE.Firebase.iOS.CloudFirestore': '$(FirebasePackageVersion)',
+            'AdamE.Google.iOS.GoogleAppMeasurement': '$(GoogleAppMeasurementPackageVersion)',
+            'AdamE.Firebase.iOS.Auth': '12.19.3.9',
+            'Some.Other.Package': '1.2.3',
+        })
+
+    def test_drift_cases_agree_when_a_pin_matches_the_default(self):
+        database = 'AdamE.Firebase.iOS.Database'
+        result, references = self.drift_props([{'id': database}], [{'id': database, 'version': self.host_version()}])
+        self.assertNotIn('conflicting versions', result.stderr)
+        self.assertEqual(references[database], '$(FirebasePackageVersion)')
+
+        result, references = self.drift_props([{'id': database}], [{'id': database, 'version': '1.0.0'}])
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"conflicting versions for '{database}': '{self.host_version()}' and '1.0.0'", result.stderr)
+        self.assertIsNone(references)
+
+    def test_drift_package_outside_a_family_needs_a_version(self):
+        result, references = self.drift_props([{'id': 'Some.Other.Package'}])
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("'Some.Other.Package' has no version", result.stderr)
+        self.assertIsNone(references)
+        self.assertFalse(self.calls('dotnet'))
+
+    def test_hosts_apply_generated_package_versions_last(self):
+        # A reference group below the swap would put the host's own version back over a pinned one.
+        for host in ['FirebaseFoundationE2E/FirebaseFoundationE2E.csproj', 'FirebaseFoundationE2E.Mac/FirebaseFoundationE2E.Mac.csproj']:
+            with self.subTest(host=host):
+                text = (ROOT / 'tests/E2E/Firebase.Foundation' / host).read_text()
+                swap = text.index('<PackageReference Include="@(HostBasePackage)" />')
+                self.assertNotIn('<PackageReference', text[swap + 1:])
+
     def test_reentry_preserves_arguments_and_caller_environment(self):
         for version in ['21.0.12', '25']:
             for xdg, cache in [(None, None), ('', None), (None, ''), ("caller config ' $dollar; literal", "different cache ' $path")]:

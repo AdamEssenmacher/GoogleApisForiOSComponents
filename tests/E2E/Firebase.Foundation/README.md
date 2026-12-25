@@ -105,6 +105,8 @@ tools/e2e/run-firebase-foundation.sh --package-dir output --configuration Debug 
 
 The harness also supports a runtime-drift lane for binding-layer checks that need simulator execution. This mode runs only `ConfigureApp` plus the selected drift case, so each remediation PR can prove the unfixed runtime failure locally, then keep only the success-oriented regression test in the final diff. Use `all` to build once and run every checked-in drift case in the same app launch.
 
+A package listed in a case needs no version: Firebase packages take the host project's `FirebasePackageVersion` and GoogleAppMeasurement takes `GoogleAppMeasurementPackageVersion`. Give a `version` only to pin a different one, or for a package outside those two families, where it is required.
+
 The checked-in case manifest lives at [`runtime-drift-cases.json`](./runtime-drift-cases.json), and the backlog/queue is tracked in [`docs/firebase-runtime-failure-backlog.md`](../../docs/firebase-runtime-failure-backlog.md).
 
 Run a specific drift case with:

@@ -26,6 +26,7 @@ public static class PlacesCases
     {
         await execute(result, status, "places-managed-binding-loads", VerifyManagedBindingLoadsAsync);
         await execute(result, status, "places-pinvoke-linkage", VerifyPInvokeLinkageAsync);
+        await execute(result, status, "places-rectangular-location-option", VerifyRectangularLocationOptionAsync);
         await execute(result, status, "places-objc-class-lookup", VerifyObjCClassLookupAsync);
         await execute(result, status, "places-resource-bundle-present", VerifyResourceBundlePresentAsync);
         await execute(result, status, "places-resource-bundle-contents", VerifyResourceBundleContentsAsync);
@@ -50,12 +51,8 @@ public static class PlacesCases
     /// the app binary if the xcframework actually linked, so EntryPointNotFoundException is the
     /// precise signature of a delivery failure.
     ///
-    /// This declares its own P/Invoke rather than calling the binding's
-    /// AutocompleteFilter.PlaceRectangularLocationOption, because that binding declares an NSObject
-    /// return type, which the marshaller rejects with MarshalDirectiveException while generating the
-    /// IL stub -- before the native symbol is ever looked up. Routing through it would make this case
-    /// pass without proving anything. (That binding bug predates the packaging change and reproduces
-    /// on the XBD-delivered package; it is tracked separately.)
+    /// This declares its own P/Invoke so that a failure here can only mean the symbol is missing.
+    /// The binding's own helper is exercised separately, in VerifyRectangularLocationOptionAsync.
     /// </summary>
     [DllImport("__Internal", EntryPoint = "GMSPlaceRectangularLocationOption")]
     static extern IntPtr GMSPlaceRectangularLocationOption(
@@ -85,6 +82,37 @@ public static class PlacesCases
                 "The __Internal native library was not found, so the GooglePlaces static framework " +
                 "was not linked into the app. This is a package delivery failure.", ex);
         }
+    }
+
+    /// <summary>
+    /// Calls the binding's public helper. What comes back has to be a usable wrapper for the native
+    /// object: one the SDK accepts as a location bias and hands back unchanged.
+    /// </summary>
+    static Task<string> VerifyRectangularLocationOptionAsync()
+    {
+        var option = AutocompleteFilter.PlaceRectangularLocationOption(
+            new CLLocationCoordinate2D(37.785, -122.395),
+            new CLLocationCoordinate2D(37.775, -122.415));
+        if (option is null || option.Handle == IntPtr.Zero)
+        {
+            throw new InvalidOperationException("PlaceRectangularLocationOption returned no object.");
+        }
+
+        foreach (var protocol in new[] { "GMSPlaceLocationBias", "GMSPlaceLocationRestriction" })
+        {
+            if (!option.ConformsToProtocol(Protocol.GetHandle(protocol)))
+            {
+                throw new InvalidOperationException($"The returned {option.Class.Name} does not conform to {protocol}.");
+            }
+        }
+
+        using var filter = new AutocompleteFilter { LocationBias = option };
+        if (filter.LocationBias?.Handle != option.Handle)
+        {
+            throw new InvalidOperationException("AutocompleteFilter.LocationBias did not hand back the object it was given.");
+        }
+
+        return Task.FromResult($"PlaceRectangularLocationOption returned a {option.Class.Name} the filter accepts as its location bias.");
     }
 
     /// <summary>

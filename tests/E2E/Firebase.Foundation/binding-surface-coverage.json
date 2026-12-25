@@ -52,8 +52,7 @@
       ],
       "requiredExtraPackages": [
         {
-          "id": "AdamE.Firebase.iOS.ABTesting",
-          "version": "12.19.3.2"
+          "id": "AdamE.Firebase.iOS.ABTesting"
         }
       ]
     },
@@ -165,8 +164,7 @@
       ],
       "requiredExtraPackages": [
         {
-          "id": "AdamE.Firebase.iOS.ABTesting",
-          "version": "12.19.3.2"
+          "id": "AdamE.Firebase.iOS.ABTesting"
         }
       ]
     },

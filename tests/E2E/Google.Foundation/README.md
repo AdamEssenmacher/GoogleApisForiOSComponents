@@ -24,6 +24,8 @@ The Places adapter verifies:
 
 - `Google.Places.AutocompleteFilter` loads from the restored binding assembly.
 - `GMSPlaceRectangularLocationOption` resolves from the linked app binary.
+- `AutocompleteFilter.PlaceRectangularLocationOption` returns an object that conforms to both location
+  protocols and that a filter hands back as its location bias.
 - `GMSPlacesClient`, `GMSPlace`, and `GMSAutocompleteFilter` are present in the Objective-C runtime.
 - `GooglePlaces.bundle` is present at the app root.
 - The bundle contains the baseline's 59 files, including representative data, localized string, and
@@ -35,6 +37,16 @@ checks are independent of how the SDK arrives. The Maps adapter verifies:
 - `Google.Maps.MapView` loads from the restored binding assembly.
 - `GMSGeometryDistance` resolves and returns a finite, positive distance.
 - `GMSMapView`, `GMSCameraPosition`, and `GMSMarker` are present in the Objective-C runtime.
+- The `GeometryUtils` map-point helpers compose: interpolation agrees with `MapPointDistance` and
+  `Unproject`, and the obsolete `MapPointInterpolate` returns the same values. `StyleHashForString`
+  accepts a string and rejects null. A `MapPoint` built from doubles keeps them.
+- The path helpers (`Length`, `Area`, `SignedArea`, `ContainsLocation`, `IsLocationOnPath`,
+  `StyleSpans`) give sensible answers for a small triangle.
+- `StrokeStyle.StampStyle` can be set, read back, and cleared, and `MutableFeatureStyle` keeps its
+  four values. `MapServices.SetAbnormalTerminationReportingEnabled` returns nothing; it is not
+  called, because that would start the SDK. `IndoorDisplay.ActiveLevel` is writable
+  in the binding and the native class has its setter; the setter is not called, because an indoor
+  display only exists inside a map view, which needs an API key.
 - Exactly one `GoogleMaps.bundle` is present at the app root.
 - The bundle contains the upstream SDK's 190 files, including representative privacy, asset, model,
   and nested resource files.
