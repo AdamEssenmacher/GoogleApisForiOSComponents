@@ -239,11 +239,19 @@ class CakeEntryPointTests(unittest.TestCase):
                     self.assertFalse((tmp/'metadata.json').exists())
             # The same commands without a listing mode do reach the producer.
             for args,expected in ((('--target=NuGet','--names=Firebase.Core'),'build --target nuget --names Firebase.Core'),
+                                  (('--target=Libs','--names=Firebase.Core'),'build --target libs --names Firebase.Core'),
+                                  # The task Cake lists for these targets can be named itself, and then packs.
+                                  (('--target=producer-build','--names=Firebase.Core'),'build --target nuget --names Firebase.Core'),
+                                  (('--target=producer-firebase-publish-metadata',metadata),'metadata --mode legacy --channel firebase'),
                                   (('legacy.cake','--target=plan'),'plan --target nuget'),
                                   (('signin_publish.cake',metadata),'metadata --mode legacy --channel signin')):
                 with self.subTest(args=args):
                     record.unlink(missing_ok=True)
                     self.assertEqual(run(*args).returncode,0)
                     self.assertIn(expected,record.read_text())
+            # From this checkout there is no producer to run, and the task says so instead of passing the mode on.
+            record.unlink(missing_ok=True)
+            self.assertNotEqual(run('--target=producer-build','--producer=direct').returncode,0)
+            self.assertFalse(record.exists())
 
 if __name__=='__main__':unittest.main()

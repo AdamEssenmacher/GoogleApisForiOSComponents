@@ -287,9 +287,17 @@ Teardown (context =>
 // Its calls are task actions reached through RunTarget, never statements of this script: a script
 // is evaluated before Cake applies --dryrun, --tree or --description, so a statement here would
 // start a real build in those modes.
+var PRODUCER_TARGETS = new [] { "externals", "libs", "nuget", "build", "ci" };
+
+// Named directly, the task has no target of its own to forward and packs, like the producer's default.
 Task ("producer-build")
     .Description ("Builds the selected products through tools/legacy/producer.py, each from the source it is produced from.")
-    .Does (() => RunLegacyProductionCommand("build", TARGET.ToLowerInvariant(), NAMES, Argument("producer", "auto")));
+    .Does (() => {
+        if (Argument("producer", "auto") == "direct")
+            throw new Exception("producer-build runs the producer; with --producer=direct, name the target to run from this checkout.");
+        var forwarded = PRODUCER_TARGETS.Contains(TARGET, StringComparer.OrdinalIgnoreCase) ? TARGET.ToLowerInvariant() : "nuget";
+        RunLegacyProductionCommand("build", forwarded, NAMES, Argument("producer", "auto"));
+    });
 
 Task ("producer-firebase-publish-metadata")
     .Description ("Exports the Firebase dependency closure of the locked legacy source tree.")
@@ -297,7 +305,7 @@ Task ("producer-firebase-publish-metadata")
 
 // Cake resolves task names without regard to case, so the dispatch must as well: a target spelled
 // "NuGet" would otherwise skip the producer and build a locked product from this checkout.
-if (new [] { "externals", "libs", "nuget", "build", "ci" }.Contains(TARGET, StringComparer.OrdinalIgnoreCase) && Argument("producer", "auto") != "direct")
+if (PRODUCER_TARGETS.Contains(TARGET, StringComparer.OrdinalIgnoreCase) && Argument("producer", "auto") != "direct")
     RunTarget ("producer-build");
 else if (string.Equals(TARGET, "firebase-publish-metadata", StringComparison.OrdinalIgnoreCase) && Argument("producer", "auto") == "legacy")
     RunTarget ("producer-firebase-publish-metadata");
