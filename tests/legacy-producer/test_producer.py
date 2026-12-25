@@ -59,6 +59,9 @@ class LegacyProducerTests(unittest.TestCase):
                 self.assertEqual(json.loads((root/'output/legacy-selected.json').read_text()),['Google.SignIn'])
         build=(ROOT/'build.cake').read_text()
         self.assertIn('Argument("producer", "auto") != "direct"',build)
+        # Cake accepts a target in any case; one the dispatch did not recognise would build from this checkout.
+        self.assertIn('.Contains(TARGET, StringComparer.OrdinalIgnoreCase) && Argument("producer", "auto") != "direct"',build)
+        self.assertNotIn('TARGET ==',build)
         # Release fingerprints and inspection follow the source that builds the package.
         records={p['key']:{'id':p['id'],'version':p['version']} for p in self.data['artifacts']}
         self.assertFalse(producer.matches_metadata([records['Google.Maps']]))
