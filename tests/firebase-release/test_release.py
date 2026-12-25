@@ -578,6 +578,14 @@ class ReleaseTests(unittest.TestCase):
                         release.check_versions(release.snapshot(metadata), {'packages': before})
                     path.write_text(original)
 
+    def test_prepare_reads_each_channels_packages_from_where_they_are_built(self):
+        self.addCleanup(release.configure_channel, 'firebase')
+        for channel, expected in (('firebase', 'output/firebase13'), ('signin', 'output'), ('maps', 'output'), ('places', 'output')):
+            with self.subTest(channel=channel), patch.object(sys, 'argv', ['release.py', '--channel', channel, 'prepare']), \
+                    patch.object(release, 'prepare') as prepare:
+                release.main()
+                self.assertEqual(prepare.call_args.args[0].package_dir, expected)
+
     def test_packed_producer_and_checkout_build_pins_are_package_inputs(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(release, 'build_fingerprint', return_value='normalized-cake'):
             root = Path(tmp) / 'checkout'

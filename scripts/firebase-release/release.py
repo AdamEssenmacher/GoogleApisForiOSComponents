@@ -1111,7 +1111,8 @@ def main():
     p.add_argument('--output', default=f'output/{CHANNEL}-feed-check.json')
     p = sub.add_parser('prepare')
     p.add_argument('--plan', default=f'output/{CHANNEL}-plan.json')
-    p.add_argument('--package-dir', default='output')
+    # The packed Firebase packages are written to their own folder, apart from the legacy producer's.
+    p.add_argument('--package-dir', default='output/firebase13' if CHANNEL == 'firebase' else 'output')
     p.add_argument('--output', default=f'output/{CHANNEL}-candidate')
     p.add_argument('--online', action='store_true')
     p = sub.add_parser('finalize')

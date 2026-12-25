@@ -94,7 +94,7 @@ been published by this work.
   GoogleAppMeasurement failed to link before the package declared its
   dependencies on GoogleUtilities and Nanopb, and builds with them declared.
 - **Unit tests.** 18 manifest/delivery/archive tests, 15 Crashlytics upload
-  tests, 91 release-tool tests, 6 CI-plan tests, 14 legacy-producer tests and 149
+  tests, 92 release-tool tests, 6 CI-plan tests, 14 legacy-producer tests and 149
   binding-audit tests pass. The delivery tests stage a fixture archive with the
   real producer and confirm that inspection accepts the result and rejects an
   altered binary, link, resource, slice list or XCFramework metadata, stray files
