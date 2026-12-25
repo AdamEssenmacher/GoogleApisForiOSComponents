@@ -73,7 +73,8 @@ def main():
     m=json.loads(MANIFEST.read_text());feed=ROOT/'output/firebase13'
     label=args.scope+('-without-ad-id' if args.without_ad_id else '')
     roots={'core':['Core'],'combined':['Analytics','Auth','CloudFirestore'],'all':[p['id'].split('.',1)[1] for p in m['packages'] if p['id'].startswith('Firebase.')]}[args.scope]
-    work=(args.resume or Path(tempfile.mkdtemp(prefix='firebase13-consumer-'))).resolve();print('WORKSPACE',work,flush=True)
+    # Each run restores and builds a few gigabytes. A runner empties RUNNER_TEMP after every job; elsewhere the workspace is kept to inspect.
+    work=(args.resume or Path(tempfile.mkdtemp(prefix='firebase13-consumer-',dir=os.environ.get('RUNNER_TEMP') or None))).resolve();print('WORKSPACE',work,flush=True)
     results=ROOT/'output/firebase13-results';results.mkdir(parents=True,exist_ok=True)
     (results/(label+'-workspace.txt')).write_text(str(work))
     shutil.copy2(ROOT/'global.json',work/'global.json')

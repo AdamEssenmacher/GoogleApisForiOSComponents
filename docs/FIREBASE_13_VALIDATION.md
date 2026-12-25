@@ -93,8 +93,8 @@ been published by this work.
 - **GoogleAppMeasurement on its own.** A macOS app that references only
   GoogleAppMeasurement failed to link before the package declared its
   dependencies on GoogleUtilities and Nanopb, and builds with them declared.
-- **Unit tests.** 17 manifest/delivery/archive tests, 15 Crashlytics upload
-  tests, 89 release-tool tests, 6 CI-plan tests, 14 legacy-producer tests and 149
+- **Unit tests.** 18 manifest/delivery/archive tests, 15 Crashlytics upload
+  tests, 90 release-tool tests, 6 CI-plan tests, 14 legacy-producer tests and 149
   binding-audit tests pass. The delivery tests stage a fixture archive with the
   real producer and confirm that inspection accepts the result and rejects an
   altered binary, link, resource, slice list or XCFramework metadata, stray files
@@ -133,7 +133,9 @@ been published by this work.
   packages with the new shared native baseline are not established. Current
   Sign-In dependency bounds are incompatible; see
   [FIREBASE_13_NATIVE_DELIVERY.md](FIREBASE_13_NATIVE_DELIVERY.md).
-- **Publication.** It remains disabled. The release tool's candidate inspection
+- **Publication.** It remains disabled, by a null release version and by the
+  manifest's publication switch, which the release tool's plan and publish steps
+  now refuse to go past. The release tool's candidate inspection
   and staging accept these packages, and the release lanes pass against the staged
   candidate, as do evidence collection and sealing, as recorded above. All of it
   ran on a development Mac, not in the workflow, so the workflow's own run, the

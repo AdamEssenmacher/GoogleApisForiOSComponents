@@ -177,6 +177,8 @@ class NativeTests(unittest.TestCase):
             z.writestr('buildTransitive/'+package['package']+'.targets',generated[native.TRANSITIVE])
             for file in sorted((home/'build').rglob('*')):
                 if file.is_file():z.write(file,'build/'+file.relative_to(home/'build').as_posix())
+            for name,source in native.own_build_files(package).items():
+                z.writestr(name,'<Project/>' if fault=='emptied-build-file' else source.read_bytes())
             if fault=='loose':z.writestr('build/frameworks/ios/Extra.xcframework.zip','unowned')
             if fault=='stray':z.writestr('runtimes/ios-arm64/native/libextra.dylib','unowned')
             if fault=='platform':z.writestr('lib/net10.0-tvos26.0/'+assembly+'.dll','managed fixture')
@@ -222,6 +224,30 @@ class NativeTests(unittest.TestCase):
                     if fault is None:native.inspect_package(path,package,self.manifest,archive)
                     else:
                         with self.assertRaisesRegex(ValueError,message):native.inspect_package(path,package,self.manifest,archive)
+
+    def test_hand_written_build_files_must_match_their_source(self):
+        crashlytics=next(p for p in self.manifest['packages'] if p['id']=='Firebase.Crashlytics')
+        folder=(ROOT/crashlytics['project']).parent
+        self.assertEqual(native.own_build_files(crashlytics),{
+            'build/Firebase.Crashlytics.Upload.targets':folder/'Crashlytics.targets',
+            'build/'+crashlytics['package']+'.props':folder/'Crashlytics.props',
+            'buildTransitive/'+crashlytics['package']+'.props':folder/'Crashlytics.props'})
+        # The comparison is the same for any package; a small one keeps the fixture archive small.
+        package=next(p for p in self.manifest['packages'] if p['id']=='Google.Nanopb')
+        self.assertEqual(native.own_build_files(package),{})
+        with tempfile.TemporaryDirectory() as tmp:
+            archive=self.fixture_archive(Path(tmp).resolve()/'Firebase.zip',package)
+            path=Path(tmp).resolve()/'package.nupkg'
+            with mock.patch.object(native,'own_build_files',lambda p:{'build/Upload.targets':folder/'Crashlytics.targets'}):
+                self.fixture_package(path,package,archive);native.inspect_package(path,package,self.manifest,archive)
+                # It still imports cleanly; the upload it was meant to add just never runs.
+                self.fixture_package(path,package,archive,'emptied-build-file')
+                with self.assertRaisesRegex(ValueError,'Build file differs from its source: build/Upload.targets'):
+                    native.inspect_package(path,package,self.manifest,archive)
+            self.fixture_package(path,package,archive)
+            with mock.patch.object(native,'own_build_files',lambda p:{'build/Upload.targets':folder/'Crashlytics.targets'}):
+                with self.assertRaisesRegex(ValueError,'Unexpected build files in NuGet'):
+                    native.inspect_package(path,package,self.manifest,archive)
 
     def test_a_package_without_macos_ships_nothing_for_it(self):
         package=next(p for p in self.manifest['packages'] if p['id']=='Firebase.InAppMessaging')

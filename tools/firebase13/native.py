@@ -347,6 +347,17 @@ def inspect_dependencies(nuspec, p, m):
         require(len(declared)==len(set(declared)) and set(declared)==set(p['dependencies']), 'Missing/duplicate dependency in target framework group')
 
 
+def own_build_files(p):
+    """Build files a project writes by hand and packs itself, by package path: Crashlytics' symbol upload."""
+    project = ROOT/p['project']; files = {}
+    for node in ET.parse(project).iter('None'):
+        destination = (node.get('PackagePath') or '').replace('\\', '/')
+        include = node.get('Include') or ''
+        if node.get('Pack', '').lower() == 'true' and destination.startswith(('build/', 'buildTransitive/')) and '$(' not in include and '*' not in include:
+            files[destination] = project.parent/include.replace('\\', '/')
+    return files
+
+
 def inspect_package(path, p, m, archive):
     """Check a package against the manifest, and every native file in it against the archive.
 
@@ -439,9 +450,11 @@ def inspect_package(path, p, m, archive):
             require(z.read('build/' + p['package'] + '.targets').decode() == generated[p['package'] + '.targets'], 'Missing/stale delivery target')
             require(z.read('buildTransitive/' + p['package'] + '.targets').decode() == generated[TRANSITIVE], 'Missing/stale transitive target')
             allowed = {'build/' + p['package'] + '.targets', 'buildTransitive/' + p['package'] + '.targets'}
-        if p['id'] == 'Firebase.Crashlytics':
-            allowed |= {'build/Firebase.Crashlytics.Upload.targets', 'build/' + p['package'] + '.props', 'buildTransitive/' + p['package'] + '.props'}
-        require(targets == allowed, 'Unexpected build files in NuGet: ' + ', '.join(sorted(targets ^ allowed)))
+        own = own_build_files(p)
+        require(targets == allowed | set(own), 'Unexpected build files in NuGet: ' + ', '.join(sorted(targets ^ (allowed | set(own)))))
+        for name, source in own.items():
+            # An emptied file still imports cleanly, so the build it was meant to change just stops happening.
+            require(z.read(name) == source.read_bytes(), 'Build file differs from its source: ' + name)
     print(f'PASS packed package: {path.name} ({path.stat().st_size / 1e6:.1f} MB)')
 
 
