@@ -605,7 +605,14 @@ def read_following_links(archive, name):
     raise ValueError(f'Too many symbolic links: {name}')
 
 
-NATIVE_PAYLOAD = re.compile(r'\.(a|dylib|o|tbd|car|nib|zip|tar|tgz|gz)$|\.(framework|xcframework|bundle)(/|$)', re.I)
+def download_package_files(package_id):
+    """Every file a download-only package may hold: the binding, its hook, and NuGet's own metadata."""
+    assembly = re.escape(package_id.replace('AdamE.Google.iOS.', 'Google.'))
+    name = re.escape(package_id)
+    return re.compile(
+        rf'{name}\.nuspec|_rels/\.rels|\[Content_Types\]\.xml|\.signature\.p7s|License\.md|[^/]+\.png|'
+        rf'package/services/metadata/core-properties/[^/]+\.psmdcp|(build|buildTransitive)/{name}\.targets|'
+        rf'lib/net10\.0-ios[0-9.]*/{assembly}\.(dll|xml|pdb)')
 
 
 def inspect_download_package(data, package, new_commit=None):
@@ -622,9 +629,13 @@ def inspect_download_package(data, package, new_commit=None):
     require(any(d['id'] == 'Xamarin.Build.Download' for d in info['dependencies']),
             f"Missing Xamarin.Build.Download dependency: {info['id']}")
     names = info['files']
-    require(any(n.startswith('lib/net10.0-ios') and n.endswith('.dll') for n in names), f"Missing net10.0-ios assembly: {info['id']}")
-    payload = sorted(n for n in names if NATIVE_PAYLOAD.search(n))
-    require(not payload, f"Native SDK files must not be packed: {info['id']} ({', '.join(payload[:5])})")
+    # An allow-list, because an SDK binary can be packed under any name or folder.
+    allowed = download_package_files(info['id'])
+    unexpected = sorted(n for n in names if not n.endswith('/') and not allowed.fullmatch(n))
+    require(not unexpected, f"Unexpected files in a download-only package: {info['id']} ({', '.join(unexpected[:5])})")
+    assembly = info['id'].replace('AdamE.Google.iOS.', 'Google.') + '.dll'
+    require(any(re.fullmatch(r'lib/net10\.0-ios[0-9.]*/' + re.escape(assembly), n) for n in names),
+            f"Missing net10.0-ios assembly {assembly}: {info['id']}")
     pods = package.get('pods') or []
     require(len(pods) == 1, f"Expected exactly one native pod: {info['id']}")
     archive_name = f"{pods[0]['Name']}-{pods[0]['Version']}.tar.gz"
@@ -632,8 +643,9 @@ def inspect_download_package(data, package, new_commit=None):
         for folder in ('build', 'buildTransitive'):
             name = f"{folder}/{info['id']}.targets"
             require(name in names, f"Missing {name}: {info['id']}")
-            urls = [e.text or '' for e in ET.fromstring(archive.read(name)).iter('Url')]
-            require(len(urls) == 1, f'Expected exactly one SDK download in {name}')
+            items = [e for e in ET.fromstring(archive.read(name)).iter('XamarinBuildDownload') if e.get('Include')]
+            urls = [e.findtext('Url') or '' for e in items]
+            require(len(urls) == 1, f'Expected exactly one XamarinBuildDownload item in {name}')
             url = urllib.parse.urlsplit(urls[0])
             require(url.scheme == 'https' and url.netloc == 'dl.google.com' and url.path.endswith('/' + archive_name),
                     f'{name} does not download {archive_name} from dl.google.com')
@@ -758,6 +770,10 @@ def finalize(args):
     manifest = read(folder / 'manifest.json')
     validate_manifest_channel(manifest)
     results = read(args.results)
+    if CHANNEL in DOWNLOAD_CHANNELS:
+        # Both channels produce the same four statuses, so the evidence names what it was collected for.
+        require(results.get('subject') == validation_subject(manifest), 'Validation results are for another candidate')
+        results = results.get('results', {})
     require(set(results) == set(VALIDATIONS) and all(v == 'passed' for v in results.values()), 'Incomplete validation results')
     manifest['validation'] = results
     write(folder / 'manifest.json', manifest)
@@ -778,6 +794,12 @@ def finalize(args):
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
             summary.write('\n'.join(lines) + '\n')
+
+
+def validation_subject(manifest):
+    """What a download channel's evidence was collected for: the channel, and each package's version and bytes."""
+    return {'channel': manifest.get('channel'),
+            'packages': {p['id']: {'version': p['version'], 'sha256': p.get('sha256')} for p in manifest['packages']}}
 
 
 def collect_validation(args):
@@ -832,6 +854,10 @@ def collect_validation(args):
                     and coverage.get('ExercisedCount', 0) + coverage.get('WaivedCount', 0) == coverage['SurfaceCount'],
                     'Incomplete binding surface coverage')
         results[name] = 'passed'
+    if CHANNEL in DOWNLOAD_CHANNELS:
+        manifest = read(Path(args.package_dir) / 'manifest.json')
+        validate_manifest_channel(manifest)
+        results = {'subject': validation_subject(manifest), 'results': results}
     write(Path(args.results_dir) / 'validation.json', results)
 
 
