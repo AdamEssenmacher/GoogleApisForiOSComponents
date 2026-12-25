@@ -114,6 +114,27 @@ class LegacyProducerTests(unittest.TestCase):
                 'void Set () {\n\tTWO.Dependencies = new [] { ONE };\n\tOFF.Dependencies = new [] { TWO };\n\tTHREE.Dependencies   = new [] { OFF };\n\tONE.Dependencies = null;\n}\n')
             self.assertEqual(producer.checkout_registry(Path(tmp)),{'A.One':[],'A.Two':['A.One'],'A.Three':['A.One','A.Two']})
 
+    def test_metadata_exports_ignore_what_the_checkout_cannot_build(self):
+        from contextlib import contextmanager
+        registry={**producer.checkout_registry(),'MLKit.FaceDetection':['Firebase.Core','MLKit.Core']}
+        calls=[]
+        @contextmanager
+        def source():yield Path('/locked-source')
+        with tempfile.TemporaryDirectory() as tmp,mock.patch.object(producer,'checkout_registry',lambda:registry),\
+             mock.patch.object(producer,'source_tree',source),mock.patch.object(producer,'verify_nonfirebase_inputs',lambda *a:calls.append('inputs')),\
+             mock.patch.object(producer,'cake',lambda stage,target,names='',output=None,channel=None:calls.append((str(stage),channel))):
+            for channel in ('signin','firebase'):
+                with self.subTest(channel=channel),mock.patch('sys.argv',['producer.py','metadata','--mode','legacy','--channel',channel,'--output',tmp+'/'+channel+'.json']):
+                    calls.clear();producer.main()
+                    # The pinned source and its input check still run; only the registration check is left out.
+                    self.assertEqual(calls,['inputs',('/locked-source',channel)])
+            # Building or planning everything does meet the registration, and stops there.
+            for command in ('build','plan'):
+                with self.subTest(command=command),mock.patch('sys.argv',['producer.py',command]):
+                    calls.clear()
+                    with self.assertRaisesRegex(ValueError,'MLKit.FaceDetection cannot build from this checkout'):producer.main()
+                    self.assertFalse(calls)
+
     def test_explicit_legacy_fixture_selection_remains_firebase12(self):
         plan=producer.plan(self.data,self.manifest,'Firebase.Auth,Firebase.Analytics,Firebase.CloudFirestore','legacy')
         self.assertFalse(plan['firebase13'])

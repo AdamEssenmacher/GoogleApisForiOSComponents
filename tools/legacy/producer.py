@@ -269,7 +269,9 @@ def main():
     parser.add_argument('--output',type=Path)
     parser.add_argument('--archive');parser.add_argument('--cache')
     args=parser.parse_args();data=lock();manifest=json.loads((ROOT/MANIFEST).read_text())
-    selection=plan(data,manifest,args.names,args.mode,checkout_registry())
+    # A metadata export reads the locked source alone. It builds nothing from this checkout, so what
+    # the checkout has registered since, buildable here or not, is no part of it.
+    selection=plan(data,manifest,args.names,args.mode,None if args.command=='metadata' else checkout_registry())
     if args.command=='plan':print(json.dumps(selection,indent=2));return
     if args.command=='metadata' or selection['legacy']:
         with source_tree() as source:
