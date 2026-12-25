@@ -327,7 +327,7 @@ class Archive:
         return {n[len(start):] for n, i in self.entries.items() if n.startswith(start) and not i.is_dir()}
 
 
-def inspect_dependencies(nuspec, p, m):
+def inspect_dependencies(nuspec, p, m, frameworks):
     deps = [n for n in nuspec.iter() if n.tag.split('}')[-1]=='dependency']
     def version(v):
         parts=v.split('.')
@@ -340,8 +340,9 @@ def inspect_dependencies(nuspec, p, m):
     versions={n['package']:version(n['version']) for n in m['packages']}
     require(all(n.get('version')=='['+versions[n.get('id')]+']' for n in deps), 'Native dependency must have an exact bounded version')
     groups=[n for n in nuspec.iter() if n.tag.split('}')[-1]=='group']
-    # NuGet reads dependencies per target framework: a framework without a group gets none of them.
-    require(sorted(re.sub(r'^net10\.0-([a-z]+)[\d.]*$',r'\1',n.get('targetFramework','')) for n in groups)==sorted(package_platforms(p)), 'Dependency groups differ from the target frameworks the package ships')
+    # NuGet reads dependencies per target framework: an assembly whose framework has no group of
+    # exactly that name, platform version included, restores with none of them.
+    require(sorted(n.get('targetFramework','') for n in groups)==sorted(frameworks), 'Dependency groups differ from the target frameworks the package ships')
     for group in groups:
         declared=[n.get('id') for n in group if n.tag.split('}')[-1]=='dependency']
         require(len(declared)==len(set(declared)) and set(declared)==set(p['dependencies']), 'Missing/duplicate dependency in target framework group')
@@ -368,14 +369,15 @@ def inspect_package(path, p, m, archive):
     generated = generate(m)
     with zipfile.ZipFile(path) as z, tempfile.TemporaryDirectory() as scratch:
         names = [n for n in z.namelist() if not n.endswith('/')]
-        inspect_dependencies(ET.fromstring(z.read(next(n for n in names if n.endswith('.nuspec')))), p, m)
+        assembly = ET.parse(ROOT/p['project']).findtext('PropertyGroup/AssemblyName')
+        frameworks = {n.split('/')[1] for n in names if n.startswith('lib/') and n.endswith('/' + assembly + '.dll')}
         require(not any('Podfile' in n or '.podspec' in n or 'Xamarin.Build.Download' in n for n in names), 'CocoaPods or download remnant in NuGet: ' + p['package'])
         require(z.read('UPSTREAM-NOTICES.txt') == (ROOT/'source/Firebase/native/UPSTREAM-NOTICES.txt').read_bytes(), 'Missing/upstream notices differ')
-        assembly = ET.parse(ROOT/p['project']).findtext('PropertyGroup/AssemblyName')
         # Besides build/, a package holds its assemblies with their sidecars, and NuGet's own top-level files.
         libraries = re.compile(r'lib/net10\.0-(?:' + '|'.join(package_platforms(p)) + r')[0-9.]*/' + re.escape(assembly) + r'\.(?:dll|xml|resources\.zip)')
         stray = [n for n in names if '/' in n and not n.startswith(('build/', 'buildTransitive/', '_rels/', 'package/')) and not libraries.fullmatch(n)]
         require(not stray, 'Unexpected package entry: ' + ', '.join(stray[:5]))
+        inspect_dependencies(ET.fromstring(z.read(next(n for n in names if n.endswith('.nuspec')))), p, m, frameworks)
 
         def inspect_frameworks(container, expected, platform, where):
             """A zip of XCFrameworks holds exactly the expected ones, trimmed to one platform, unaltered."""

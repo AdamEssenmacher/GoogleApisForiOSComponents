@@ -113,10 +113,11 @@ class NativeTests(unittest.TestCase):
                 group=ET.SubElement(deps,'group',targetFramework='net10.0-'+platform+'26.0')
                 for dep in p['dependencies']:
                     ET.SubElement(group,'dependency',id=dep,version=versions[dep] if fault=='open' else '['+versions[dep]+']')
+            frameworks={'net10.0-'+platform+'26.0' for platform in native.package_platforms(p)}
             with self.subTest(fault=fault):
-                if fault is None:native.inspect_dependencies(spec,p,self.manifest)
+                if fault is None:native.inspect_dependencies(spec,p,self.manifest,frameworks)
                 else:
-                    with self.assertRaisesRegex(ValueError,message):native.inspect_dependencies(spec,p,self.manifest)
+                    with self.assertRaisesRegex(ValueError,message):native.inspect_dependencies(spec,p,self.manifest,frameworks)
 
     def fixture_archive(self,path,package):
         """A small stand-in for the official archive: one framework with a slice no package ships."""
@@ -167,7 +168,9 @@ class NativeTests(unittest.TestCase):
         versions={n['package']:n['version'].removesuffix('.0') for n in self.manifest['packages']}
         dependencies=ET.SubElement(meta,'dependencies')
         for platform in native.package_platforms(package):
-            group=ET.SubElement(dependencies,'group',targetFramework='net10.0-'+platform)
+            if fault=='macos' and platform=='macos':continue
+            # A group for another platform version is not the assembly's group: NuGet then restores it with no dependencies.
+            group=ET.SubElement(dependencies,'group',targetFramework='net10.0-'+platform+('27.0' if fault=='group-version' and platform=='ios' else '26.0'))
             for dependency in package['dependencies']:ET.SubElement(group,'dependency',id=dependency,version='['+versions[dependency]+']')
         generated=generate(self.manifest)
         with zipfile.ZipFile(path,'w') as z:
@@ -216,6 +219,7 @@ class NativeTests(unittest.TestCase):
                                   ('loose','Native files differ from the manifest'),('sidecar','Unexpected entries in sidecar'),
                                   ('stray','Unexpected package entry'),('platform','Unexpected package entry'),
                                   ('macos','Missing managed platform assembly: macos'),
+                                  ('group-version','Dependency groups differ from the target frameworks'),
                                   ('moved-sidecar','Native sidecar is not beside its managed assembly for ios'),
                                   ('no-manifest','Missing binding manifest'),('unlinked','does not reference the sidecar'),
                                   ('settings','link settings differ')):
