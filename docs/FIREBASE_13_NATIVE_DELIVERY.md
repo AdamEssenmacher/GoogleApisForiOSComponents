@@ -201,7 +201,7 @@ Firebase 13 production uses `firebase13.cake` or a Firebase selection through
 isolated, locked legacy producer; the others build from the checkout as before.
 Default/mixed requests are partitioned so a Firebase 13 failure never falls back
 to CocoaPods. Scoped projects reject unverified packing. See
-[LEGACY_PRODUCTION.md](LEGACY_PRODUCTION.md) for commands, source isolation and the
+[LEGACY_PRODUCTION.md](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/blob/main/docs/LEGACY_PRODUCTION.md) for commands, source isolation and the
 unchanged Sign-In 10.1.0 production/validation baseline.
 
 ## Managed API updates
@@ -246,9 +246,9 @@ artifacts. Do not bypass existing release checks or represent the experiment as
 released. The current pinned .NET Catalyst SDK requires a 17.0 deployment floor for
 test applications; binding TFMs and declared package minimums are preserved.
 Validation evidence is summarized in
-[FIREBASE_13_VALIDATION.md](FIREBASE_13_VALIDATION.md).
+[FIREBASE_13_VALIDATION.md](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/blob/main/docs/FIREBASE_13_VALIDATION.md).
 Non-Firebase package production uses the isolated baseline described in
-[LEGACY_PRODUCTION.md](LEGACY_PRODUCTION.md). Sign-In remains at 10.1.0 without a
+[LEGACY_PRODUCTION.md](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/blob/main/docs/LEGACY_PRODUCTION.md). Sign-In remains at 10.1.0 without a
 binding revision; its existing consumer dependency bounds remain unchanged.
 Real Pair-to-Mac execution and credentialed Firebase service flows are not proved
 by the simulator load probe. Windows path/remote-task behavior still needs review.
