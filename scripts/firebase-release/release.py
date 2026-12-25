@@ -300,7 +300,8 @@ def snapshot(metadata):
     return snapshot_at(metadata,ROOT,set(run('git','ls-files').splitlines()))
 
 
-# What the packed producer runs: it stages from the archive and chooses the pack command.
+# What the packed producer runs: it stages from the archive and chooses the pack command. The checks
+# it runs on a finished package are in package_inspection.py, which decides nothing about its contents.
 PACKED_PRODUCER = ('tools/firebase13/native.py', 'tools/firebase13/generate.py')
 
 

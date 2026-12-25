@@ -118,8 +118,9 @@ A package packed from the official archive has three more inputs: its record in
 `source/Firebase/native-assets.json`, the archive pin in that manifest, and the producer
 scripts `tools/firebase13/native.py` and `tools/firebase13/generate.py`, which stage the
 frameworks and choose the pack command. Those two scripts are compared byte for byte, so
-any edit to either, including to the inspection code in the same file, requires version
-bumps for every packed package. Packages built another way are unaffected.
+any edit to either requires version bumps for every packed package. The checks run on a
+finished package are in `tools/firebase13/package_inspection.py`, which is not an input:
+a check can change without a bump. Packages built another way are unaffected.
 
 The native runner label and Xcode pins live in `nativeBuild` in `eng/firebase-release.json`;
 the workflow reads those pins, and they are part of every package's fingerprint. They are

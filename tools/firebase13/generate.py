@@ -37,6 +37,11 @@ SLICES = {
 PLATFORMS = ('ios', 'maccatalyst', 'macos')
 
 
+def slices_for(platform):
+    """The XCFramework slices a platform's copy of a framework keeps."""
+    return [name for name, (owner, _) in SLICES.items() if owner == platform]
+
+
 def platforms(asset):
     """The platforms a framework ships for: all of them unless the archive lacks a slice."""
     return asset.get('platforms', list(PLATFORMS))

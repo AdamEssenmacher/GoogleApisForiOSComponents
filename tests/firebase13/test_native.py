@@ -18,6 +18,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/firebase13'))
 import native
+import package_inspection as inspection
 from archive_safety import preflight
 from generate import generate
 
@@ -115,9 +116,9 @@ class NativeTests(unittest.TestCase):
                     ET.SubElement(group,'dependency',id=dep,version=versions[dep] if fault=='open' else '['+versions[dep]+']')
             frameworks={'net10.0-'+platform+'26.0' for platform in native.package_platforms(p)}
             with self.subTest(fault=fault):
-                if fault is None:native.inspect_dependencies(spec,p,self.manifest,frameworks)
+                if fault is None:inspection.inspect_dependencies(spec,p,self.manifest,frameworks)
                 else:
-                    with self.assertRaisesRegex(ValueError,message):native.inspect_dependencies(spec,p,self.manifest,frameworks)
+                    with self.assertRaisesRegex(ValueError,message):inspection.inspect_dependencies(spec,p,self.manifest,frameworks)
 
     def fixture_archive(self,path,package):
         """A small stand-in for the official archive: one framework with a slice no package ships."""
@@ -139,7 +140,7 @@ class NativeTests(unittest.TestCase):
                 link(versioned+'Versions/Current','A');link(versioned+name,'Versions/Current/'+name);link(versioned+'Resources','Versions/Current/Resources')
             for asset in package['assets']:
                 if asset['kind']=='Bundle':z.writestr(asset['path']+'/PrivacyInfo.xcprivacy','privacy '+asset['id'])
-        return native.Archive(path)
+        return inspection.Archive(path)
 
     def fixture_package(self,path,package,archive,fault=None):
         """Stage the fixture archive with the real producer and pack the result, optionally with one defect."""
@@ -180,7 +181,7 @@ class NativeTests(unittest.TestCase):
             z.writestr('buildTransitive/'+package['package']+'.targets',generated[native.TRANSITIVE])
             for file in sorted((home/'build').rglob('*')):
                 if file.is_file():z.write(file,'build/'+file.relative_to(home/'build').as_posix())
-            for name,source in native.own_build_files(package).items():
+            for name,source in inspection.own_build_files(package).items():
                 z.writestr(name,'<Project/>' if fault=='emptied-build-file' else source.read_bytes())
             if fault=='loose':z.writestr('build/frameworks/ios/Extra.xcframework.zip','unowned')
             if fault=='stray':z.writestr('runtimes/ios-arm64/native/libextra.dylib','unowned')
@@ -225,33 +226,33 @@ class NativeTests(unittest.TestCase):
                                   ('settings','link settings differ')):
                 with self.subTest(fault=fault):
                     path=Path(tmp).resolve()/'package.nupkg';self.fixture_package(path,package,archive,fault)
-                    if fault is None:native.inspect_package(path,package,self.manifest,archive)
+                    if fault is None:inspection.inspect_package(path,package,self.manifest,archive)
                     else:
-                        with self.assertRaisesRegex(ValueError,message):native.inspect_package(path,package,self.manifest,archive)
+                        with self.assertRaisesRegex(ValueError,message):inspection.inspect_package(path,package,self.manifest,archive)
 
     def test_hand_written_build_files_must_match_their_source(self):
         crashlytics=next(p for p in self.manifest['packages'] if p['id']=='Firebase.Crashlytics')
         folder=(ROOT/crashlytics['project']).parent
-        self.assertEqual(native.own_build_files(crashlytics),{
+        self.assertEqual(inspection.own_build_files(crashlytics),{
             'build/Firebase.Crashlytics.Upload.targets':folder/'Crashlytics.targets',
             'build/'+crashlytics['package']+'.props':folder/'Crashlytics.props',
             'buildTransitive/'+crashlytics['package']+'.props':folder/'Crashlytics.props'})
         # The comparison is the same for any package; a small one keeps the fixture archive small.
         package=next(p for p in self.manifest['packages'] if p['id']=='Google.Nanopb')
-        self.assertEqual(native.own_build_files(package),{})
+        self.assertEqual(inspection.own_build_files(package),{})
         with tempfile.TemporaryDirectory() as tmp:
             archive=self.fixture_archive(Path(tmp).resolve()/'Firebase.zip',package)
             path=Path(tmp).resolve()/'package.nupkg'
-            with mock.patch.object(native,'own_build_files',lambda p:{'build/Upload.targets':folder/'Crashlytics.targets'}):
-                self.fixture_package(path,package,archive);native.inspect_package(path,package,self.manifest,archive)
+            with mock.patch.object(inspection,'own_build_files',lambda p:{'build/Upload.targets':folder/'Crashlytics.targets'}):
+                self.fixture_package(path,package,archive);inspection.inspect_package(path,package,self.manifest,archive)
                 # It still imports cleanly; the upload it was meant to add just never runs.
                 self.fixture_package(path,package,archive,'emptied-build-file')
                 with self.assertRaisesRegex(ValueError,'Build file differs from its source: build/Upload.targets'):
-                    native.inspect_package(path,package,self.manifest,archive)
+                    inspection.inspect_package(path,package,self.manifest,archive)
             self.fixture_package(path,package,archive)
-            with mock.patch.object(native,'own_build_files',lambda p:{'build/Upload.targets':folder/'Crashlytics.targets'}):
+            with mock.patch.object(inspection,'own_build_files',lambda p:{'build/Upload.targets':folder/'Crashlytics.targets'}):
                 with self.assertRaisesRegex(ValueError,'Unexpected build files in NuGet'):
-                    native.inspect_package(path,package,self.manifest,archive)
+                    inspection.inspect_package(path,package,self.manifest,archive)
 
     def test_a_package_without_macos_ships_nothing_for_it(self):
         package=next(p for p in self.manifest['packages'] if p['id']=='Firebase.InAppMessaging')
@@ -259,9 +260,9 @@ class NativeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             archive=self.fixture_archive(Path(tmp).resolve()/'Firebase.zip',package)
             path=Path(tmp).resolve()/'package.nupkg'
-            self.fixture_package(path,package,archive);native.inspect_package(path,package,self.manifest,archive)
+            self.fixture_package(path,package,archive);inspection.inspect_package(path,package,self.manifest,archive)
             self.fixture_package(path,package,archive,'untargeted')
-            with self.assertRaisesRegex(ValueError,'Unexpected package entry'):native.inspect_package(path,package,self.manifest,archive)
+            with self.assertRaisesRegex(ValueError,'Unexpected package entry'):inspection.inspect_package(path,package,self.manifest,archive)
         self.assertNotIn("'macos'",generate(self.manifest)[package['package']+'.targets'])
 
     def test_trimming_keeps_only_the_named_slices(self):

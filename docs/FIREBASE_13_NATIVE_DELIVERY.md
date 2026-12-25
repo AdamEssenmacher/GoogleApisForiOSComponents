@@ -190,7 +190,8 @@ python3 tools/firebase13/consumers.py --scope all
 
 `externals` verifies the archive and stages each package's payload under
 `externals/firebase13/<PackageId>/`. `nuget` does that, packs, and inspects every
-package. `--names=Firebase.Core` selects its dependency closure; an omitted name
+package with the checks in `tools/firebase13/package_inspection.py`; `packages-validate`
+runs those checks alone. `--names=Firebase.Core` selects its dependency closure; an omitted name
 packs all 23 packages. Packages go to `output/firebase13`, separate from legacy
 outputs. The audit and symbol checks read the staged frameworks, so run them after
 `externals` or `nuget`.
