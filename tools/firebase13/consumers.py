@@ -231,14 +231,19 @@ def main():
     device=subprocess.check_output([str(ROOT/'tools/e2e/select-simulator.sh')],text=True).strip()
     subprocess.run(['xcrun','simctl','boot',device],capture_output=True)
     subprocess.run(['xcrun','simctl','bootstatus',device,'-b'],check=True,stdout=subprocess.DEVNULL)
-    subprocess.run(['xcrun','simctl','install',device,str(app)],check=True)
-    subprocess.run(['xcrun','simctl','launch',device,bundle],check=True)
-    container=Path(subprocess.check_output(['xcrun','simctl','get_app_container',device,bundle,'data']).decode().strip())
-    result=container/'Documents/firebase13-result.txt'
-    for _ in range(30):
-        if result.exists():break
-        time.sleep(1)
-    text=result.read_text() if result.exists() else 'timeout'
+    # A resumed run reuses its bundle identifier, and installing over the app keeps the result file its last launch wrote.
+    subprocess.run(['xcrun','simctl','uninstall',device,bundle],capture_output=True)
+    try:
+        subprocess.run(['xcrun','simctl','install',device,str(app)],check=True)
+        subprocess.run(['xcrun','simctl','launch',device,bundle],check=True)
+        container=Path(subprocess.check_output(['xcrun','simctl','get_app_container',device,bundle,'data']).decode().strip())
+        result=container/'Documents/firebase13-result.txt'
+        for _ in range(30):
+            if result.exists():break
+            time.sleep(1)
+        text=result.read_text() if result.exists() else 'timeout'
+    finally:
+        subprocess.run(['xcrun','simctl','uninstall',device,bundle],capture_output=True)
     assert text.startswith('PASS Firebase 13.'),text
     (results/(label+'-result.json')).write_text(json.dumps({'success':True,'runtime':text,'workspace':str(work),'sourceCommit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT).decode().strip(),'scope':args.scope,'quick':args.quick},indent=2))
     print(text,flush=True)

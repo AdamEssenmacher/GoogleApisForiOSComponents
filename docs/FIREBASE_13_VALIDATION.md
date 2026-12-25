@@ -28,8 +28,8 @@ been published by this work.
   every package is under nuget.org's 250 MB limit.
 - **Package inspection.** For every package: no download dependency; exact bounded
   dependency ranges, declared for every target framework; one sidecar per
-  platform holding exactly the manifest's frameworks, trimmed to that platform's
-  slices; every file and link in the
+  platform, beside that platform's assembly, holding exactly the manifest's
+  frameworks, trimmed to that platform's slices; every file and link in the
   sidecars and under `build/` byte-identical to the archive; XCFramework metadata
   equal to the archive's for the kept slices; no native file anywhere else.
 - **Symbols.** All 177 explicit Objective-C class registrations match exports in

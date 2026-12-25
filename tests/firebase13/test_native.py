@@ -201,7 +201,9 @@ class NativeTests(unittest.TestCase):
                             item=zipfile.ZipInfo(file.relative_to(root).as_posix());item.external_attr=(stat.S_IFLNK|0o777)<<16
                             sidecar.writestr(item,os.readlink(file))
                         elif file.is_file():sidecar.write(file,file.relative_to(root).as_posix())
-                z.writestr('lib/net10.0-'+platform+'26.0/'+assembly+'.resources.zip',payload.getvalue())
+                # The assembly stays in the 26.0 folder, so a build that resolves it finds no frameworks to link.
+                moved=fault=='moved-sidecar' and platform=='ios'
+                z.writestr('lib/net10.0-'+platform+('27.0/' if moved else '26.0/')+assembly+'.resources.zip',payload.getvalue())
 
     def test_staged_packages_pass_and_altered_ones_do_not(self):
         package=next(p for p in self.manifest['packages'] if p['id']=='Google.Nanopb')
@@ -212,6 +214,7 @@ class NativeTests(unittest.TestCase):
                                   ('loose','Native files differ from the manifest'),('sidecar','Unexpected entries in sidecar'),
                                   ('stray','Unexpected package entry'),('platform','Unexpected package entry'),
                                   ('macos','Missing managed platform assembly: macos'),
+                                  ('moved-sidecar','Native sidecar is not beside its managed assembly for ios'),
                                   ('no-manifest','Missing binding manifest'),('unlinked','does not reference the sidecar'),
                                   ('settings','link settings differ')):
                 with self.subTest(fault=fault):

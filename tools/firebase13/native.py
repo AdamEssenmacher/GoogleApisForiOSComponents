@@ -402,10 +402,12 @@ def inspect_package(path, p, m, archive):
 
         # Frameworks that are always linked: one sidecar per platform, holding only that platform's slices.
         for platform in package_platforms(p):
-            require(any(n.startswith('lib/net10.0-'+platform) and n.endswith('/'+assembly+'.dll') for n in names), 'Missing managed platform assembly: ' + platform)
+            folders = sorted({n.rsplit('/', 1)[0] for n in names if n.startswith('lib/net10.0-'+platform) and n.endswith('/'+assembly+'.dll')})
+            require(folders, 'Missing managed platform assembly: ' + platform)
             expected = {framework_name(a): a for a in p['assets'] if a['kind'] == 'XCFramework' and not is_loose(a) and platform in platforms(a)}
-            sidecars = [n for n in names if n.startswith('lib/net10.0-' + platform) and n.endswith('.resources.zip')]
-            require(len(sidecars) == (1 if expected else 0) and all(n.endswith('/' + assembly + '.resources.zip') for n in sidecars), 'Unexpected native sidecars for ' + platform + ': ' + p['package'])
+            sidecars = sorted(n for n in names if n.startswith('lib/net10.0-' + platform) and n.endswith('.resources.zip'))
+            # A build reads the sidecar from the folder of the assembly it resolved, and from nowhere else.
+            require(sidecars == ([f + '/' + assembly + '.resources.zip' for f in folders] if expected else []), 'Native sidecar is not beside its managed assembly for ' + platform + ': ' + p['package'])
             for sidecar in sidecars:
                 with zipfile.ZipFile(z.extract(sidecar, scratch)) as resources:
                     inspect_frameworks(resources, expected, platform, 'sidecar')
