@@ -59,6 +59,12 @@ class LegacyProducerTests(unittest.TestCase):
                 self.assertEqual(json.loads((root/'output/legacy-selected.json').read_text()),['Google.SignIn'])
         build=(ROOT/'build.cake').read_text()
         self.assertIn('Argument("producer", "auto") != "direct"',build)
+        # Release fingerprints and inspection follow the source that builds the package.
+        records={p['key']:{'id':p['id'],'version':p['version']} for p in self.data['artifacts']}
+        self.assertFalse(producer.matches_metadata([records['Google.Maps']]))
+        self.assertFalse(producer.matches_metadata([records['Google.Places']]))
+        self.assertTrue(producer.matches_metadata([records['Google.SignIn'],records['Google.GoogleUtilities']]))
+        self.assertTrue(producer.matches_metadata([records['Firebase.Core']]))
 
     def test_a_baseline_from_after_the_migration_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:

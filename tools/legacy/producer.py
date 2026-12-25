@@ -111,8 +111,12 @@ def source_tree(root=ROOT):
 
 
 def matches_metadata(metadata, root=ROOT):
+    """Whether these are packages the locked source builds, at the versions it builds them."""
     if not (root/LOCK).exists() or not metadata:return False
-    versions={p['id']:p['version'] for p in lock(root)['artifacts']}
+    data=lock(root)
+    # A product that builds from the checkout is fingerprinted and inspected there, whatever the lock records for it.
+    migrated,locked=partition(data,json.loads((root/MANIFEST).read_text()) if (root/MANIFEST).exists() else {'packages':[]})
+    versions={p['id']:p['version'] for p in data['artifacts'] if p['key'] in migrated or p['key'] in locked}
     def norm(v):return tuple(int(n) for n in v.split('.'))+(0,)*(4-len(v.split('.')))
     return all(p['id'] in versions and norm(p['version'])==norm(versions[p['id']]) for p in metadata)
 
