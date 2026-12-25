@@ -244,8 +244,10 @@ left out of the macOS apps.
 
 Publication is controlled in two places: `publicationEnabled` in the manifest and
 `releaseVersion` in the Firebase release configuration. Both are set for 13.1.1, and
-publishing still needs the protected deployment's approval; see
+pushing to the package feeds still needs the protected deployment's approval; see
 [FIREBASE_RELEASES.md](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/blob/main/docs/FIREBASE_RELEASES.md).
+The packages become public as a workflow artifact once an eligible run passes validation,
+before that approval; see Licensing below.
 Locally packed candidates are not sealed publication artifacts. Do not bypass the
 release checks or represent a local candidate as released. The current pinned .NET Catalyst SDK requires a 17.0 deployment floor for
 test applications; binding TFMs and declared package minimums are preserved.
@@ -260,14 +262,23 @@ by the simulator load probe. Windows path/remote-task behavior still needs revie
 ## Licensing
 
 Packing the frameworks means these NuGets redistribute Google's binaries. That is
-a different position from downloading them on the consumer's machine. Approving a
-release's deployment is the maintainer's decision that redistribution is permitted.
+a different position from downloading them on the consumer's machine.
 
-Only the release workflow uploads the packages as an artifact, and only for a release the
-plan found eligible: an artifact on a public repository can be downloaded by anyone signed
-in. The manually run validation job keeps its results and audit output. A release
-validation that is not eligible keeps the candidate's manifest and checksums. The manual
-pack job uploads the other products' packages and leaves these out.
+Redistribution starts before any deployment is approved. Once an eligible release passes
+validation, the release workflow uploads the packages as the `firebase-candidate` artifact,
+and an artifact on a public repository can be downloaded by anyone signed in. That happens
+on the push to `main` that makes a release eligible, and on a manual run of the release
+workflow on any branch, `main` included, whose `eng/firebase-release.json` holds a release
+version that has not been published yet. A branch cut from `main` while a release is
+pending is such a branch. The artifact is kept for 90 days whether the deployment is
+approved, rejected or never reviewed, unless it is deleted from the run. So decide that
+redistribution is permitted before merging such a change or starting such a run. Approving
+the deployment covers only the push to the package feeds, the tag and the GitHub Release.
+
+No other workflow uploads the packages as an artifact. The manually run validation job
+keeps its results and audit output. A release validation that is not eligible keeps the
+candidate's manifest and checksums. The manual pack job uploads the other products'
+packages and leaves these out.
 
 The archive's `NOTICES` file is retained verbatim as `UPSTREAM-NOTICES.txt` in every
 package. In the 13.1.1 archive it places every framework these packages carry under the

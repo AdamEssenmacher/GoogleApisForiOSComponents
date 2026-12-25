@@ -276,8 +276,7 @@ def packed_package(package, root=None):
 def packed_publication_disabled(packages, root=None):
     """Whether any of these is a package the native ownership manifest packs while its publication is off.
 
-    The producer packs only while that switch is off, so until it is turned on in both places a
-    release version alone must not make these packages eligible.
+    While that switch is off, a release version alone must not make these packages eligible.
     """
     path = (root or ROOT) / 'source/Firebase/native-assets.json'
     if not path.exists():

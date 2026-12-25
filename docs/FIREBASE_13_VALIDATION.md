@@ -142,5 +142,6 @@ been published by this work.
   upload of the sealed candidate and its handoff to the publish job are untested.
   The complete matrix must be repeated for the exact release commit.
 - **Licensing.** Packing the frameworks means the NuGets redistribute Google's
-  binaries. That review is open; see the Licensing section of
-  [FIREBASE_13_NATIVE_DELIVERY.md](FIREBASE_13_NATIVE_DELIVERY.md).
+  binaries. The comparison against the archive's notices, and when the packages become
+  public, are in the Licensing section of
+  [FIREBASE_13_NATIVE_DELIVERY.md](FIREBASE_13_NATIVE_DELIVERY.md). It is not legal clearance.
