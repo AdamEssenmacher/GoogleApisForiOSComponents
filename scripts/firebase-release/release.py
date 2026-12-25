@@ -39,6 +39,17 @@ SIGNIN_CHECKS = {f'restore-{p}-{shape}' for p in ('ios', 'maccatalyst') for shap
 SIGNIN_CHECKS |= {f'ios-{shape}-{rid}' for shape in ('direct', 'transitive') for rid in ('iossimulator-arm64', 'ios-arm64')}
 SIGNIN_CHECKS |= {f'maccatalyst-{shape}-maccatalyst-arm64' for shape in ('direct', 'transitive')}
 SIGNIN_CHECKS.add('ios-direct-iossimulator-arm64-rebuild')
+# Channels that publish one binding whose native SDK the consumer's build downloads. Google's Maps
+# and Places SDKs are proprietary, so these packages carry a download hook and no SDK binaries.
+DOWNLOAD_CHANNELS = {
+    'maps': {'label': 'Google Maps', 'tagPrefix': 'google-maps-v', 'root': 'AdamE.Google.iOS.Maps', 'target': 'Maps'},
+    'places': {'label': 'Google Places', 'tagPrefix': 'google-places-v', 'root': 'AdamE.Google.iOS.Places', 'target': 'Places'},
+}
+DOWNLOAD_ROOT_IDS = {c['root'] for c in DOWNLOAD_CHANNELS.values()}
+DOWNLOAD_VALIDATIONS = ['unit-tests', 'package-structure', 'consumers', 'simulator']
+# Validations proven by a workflow step's outcome. The others are proven by a result file.
+STEP_OUTCOMES = {'unit-tests': 'UNIT_TEST_OUTCOME', 'package-structure': 'PACKAGE_INSPECTION_OUTCOME'}
+DOWNLOAD_STEP_OUTCOMES = {**STEP_OUTCOMES, 'consumers': 'CONSUMER_SHAPES_OUTCOME'}
 REPO = os.environ.get('GITHUB_REPOSITORY', 'AdamEssenmacher/GoogleApisForiOSComponents')
 WORKFLOW = 'firebase-release.yml'
 FIREBASE_VALIDATIONS = ['unit-tests', 'package-structure', 'smoke', 'surface', 'nullability',
@@ -54,10 +65,21 @@ def configure_channel(channel):
     CHANNEL = channel
     CONFIG = f'eng/{channel}-release.json'
     BASELINE = f'eng/{channel}-release-baseline.json'
+    if channel in DOWNLOAD_CHANNELS:
+        LABEL, TAG_PREFIX = DOWNLOAD_CHANNELS[channel]['label'], DOWNLOAD_CHANNELS[channel]['tagPrefix']
+        VALIDATIONS = list(DOWNLOAD_VALIDATIONS)
+        return
     LABEL = 'Google Sign-In' if channel == 'signin' else 'Firebase'
     TAG_PREFIX = 'google-signin-v' if channel == 'signin' else 'firebase-v'
     VALIDATIONS = (['unit-tests', 'package-structure', 'consumers', 'combined'] if channel == 'signin' else
                    list(FIREBASE_VALIDATIONS))
+
+
+def root_package_id():
+    """The package whose version is the channel's release version; Firebase has no single one."""
+    if CHANNEL in DOWNLOAD_CHANNELS:
+        return DOWNLOAD_CHANNELS[CHANNEL]['root']
+    return SIGNIN_ROOT_ID if CHANNEL == 'signin' else None
 
 
 def validate_scope(packages):
@@ -65,6 +87,9 @@ def validate_scope(packages):
         require({p['id'] for p in packages} == SIGNIN_IDS and len(packages) == len(SIGNIN_IDS),
                 'Sign-In metadata must contain exactly its five owned packages')
         require(all(not p.get('firebase', False) for p in packages), 'Firebase cannot enter the Sign-In publication channel')
+    if CHANNEL in DOWNLOAD_CHANNELS:
+        require([p['id'] for p in packages] == [root_package_id()],
+                f'{LABEL} metadata must contain exactly its one package')
 
 
 def reused_support_package(package_id):
@@ -197,7 +222,7 @@ def previous_release():
     asset = next((a for a in latest['assets'] if a['name'] == 'manifest.json'), None)
     require(asset is not None, f'Previous {LABEL} release has no manifest; refusing to guess a baseline')
     manifest = json.loads(request(asset['browser_download_url']))
-    if CHANNEL == 'signin':
+    if CHANNEL != 'firebase':
         validate_manifest_channel(manifest)
     return manifest
 
@@ -343,9 +368,15 @@ def validation_reasons(files, packages, channel, integration_metadata=()):
                       'scripts/firebase-binding-audit.json', 'scripts/firebase-binding-audit-suppressions.json'))
         prefixes.extend(('scripts/FirebaseBindingAudit/', 'scripts/FirebaseBindingAudit.Tests/',
                          'tests/E2E/Firebase.Foundation/', 'tests/crashlytics/'))
-    else:
+    elif channel == 'signin':
         exact.add('signin_publish.cake')
         prefixes.append('scripts/signin-release/')
+    else:
+        exact.update(('component_publish.cake', 'tools/e2e/run-google-foundation.sh',
+                      'tools/e2e/check-consumer-shapes.sh'))
+        prefixes.append('tests/E2E/Google.Foundation/')
+        if channel == 'maps':
+            exact.add('scripts/check-maps-resource-manifest.py')
     for package in packages:
         project = ROOT / package['project']
         for element in ET.parse(project).iter():
@@ -378,6 +409,8 @@ def plan(args):
             root = next(p for p in packages if p['id'] == 'AdamE.Google.iOS.SignIn')
             require(normalized(release_version).split('.')[:3] in [v.split('.') for v in SIGNIN_VERSIONS], 'Unexpected Sign-In release version')
             require(version(root['version']) == version(release_version), 'Sign-In root/release versions differ')
+        elif CHANNEL in DOWNLOAD_CHANNELS:
+            require(version(packages[0]['version']) == version(release_version), f'{LABEL} package/release versions differ')
         else:
             require(version(release_version) >= version(config['minimumFirebaseVersion']), 'Release predates 12.12')
         for p in packages:
@@ -407,7 +440,7 @@ def plan(args):
     result = {'schemaVersion': 1, 'sourceCommit': run('git', 'rev-parse', 'HEAD'),
               'releaseVersion': release_version, 'packages': packages, 'changed': changed,
               'eligible': eligible, 'unpublished': unpublished, 'relevant': bool(reasons), 'reasons': reasons, 'nativeBuild': native_build(config)}
-    if CHANNEL == 'signin':
+    if CHANNEL != 'firebase':
         result['channel'] = CHANNEL
     write(args.output, result)
     if os.environ.get('GITHUB_OUTPUT'):
@@ -436,7 +469,7 @@ def package_info(data):
             element.tag = element.tag.split('}')[-1]
         meta = root.find('metadata')
         repository = meta.find('repository')
-        return {'id': meta.findtext('id'), 'version': meta.findtext('version'),
+        return {'id': meta.findtext('id'), 'version': meta.findtext('version'), 'icon': meta.findtext('icon'),
                 'commit': repository.get('commit') if repository is not None else None,
                 'dependencies': [dict(d.attrib) for d in meta.findall('.//dependency')],
                 'files': archive.namelist()}
@@ -572,7 +605,58 @@ def read_following_links(archive, name):
     raise ValueError(f'Too many symbolic links: {name}')
 
 
+def download_package_files(package_id, icon):
+    """Every file a download-only package may hold: the binding, its hook, and NuGet's own metadata."""
+    assembly = re.escape(package_id.replace('AdamE.Google.iOS.', 'Google.'))
+    name = re.escape(package_id)
+    return re.compile(
+        rf'{name}\.nuspec|_rels/\.rels|\[Content_Types\]\.xml|\.signature\.p7s|License\.md|{re.escape(icon)}|'
+        rf'package/services/metadata/core-properties/[^/]+\.psmdcp|(build|buildTransitive)/{name}\.targets|'
+        rf'lib/net10\.0-ios[0-9.]*/{assembly}\.(dll|xml|pdb)')
+
+
+def inspect_download_package(data, package, new_commit=None):
+    """Inspect a binding whose native SDK the consumer's build downloads.
+
+    The package has to carry the binding and the download hook for the pinned SDK version, and
+    none of the SDK itself.
+    """
+    info = package_info(data)
+    require(info['id'] == package['id'] and version(info['version']) == version(package['version']), 'Package identity mismatch')
+    if new_commit:
+        require(info['commit'] == new_commit, f"Wrong repository commit: {info['id']}")
+    require(not any(d['id'].startswith('AdamE.') for d in info['dependencies']), f"Out-of-scope dependency: {info['id']}")
+    require(any(d['id'] == 'Xamarin.Build.Download' for d in info['dependencies']),
+            f"Missing Xamarin.Build.Download dependency: {info['id']}")
+    names = info['files']
+    # An allow-list, because an SDK binary can be packed under any name or folder.
+    icon = info['icon'] or ''
+    require(bool(re.fullmatch(r'[^/]+\.png', icon)), f"Expected a root PNG package icon: {info['id']}")
+    allowed = download_package_files(info['id'], icon)
+    unexpected = sorted(n for n in names if not n.endswith('/') and not allowed.fullmatch(n))
+    require(not unexpected, f"Unexpected files in a download-only package: {info['id']} ({', '.join(unexpected[:5])})")
+    assembly = info['id'].replace('AdamE.Google.iOS.', 'Google.') + '.dll'
+    require(any(re.fullmatch(r'lib/net10\.0-ios[0-9.]*/' + re.escape(assembly), n) for n in names),
+            f"Missing net10.0-ios assembly {assembly}: {info['id']}")
+    pods = package.get('pods') or []
+    require(len(pods) == 1, f"Expected exactly one native pod: {info['id']}")
+    archive_name = f"{pods[0]['Name']}-{pods[0]['Version']}.tar.gz"
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        for folder in ('build', 'buildTransitive'):
+            name = f"{folder}/{info['id']}.targets"
+            require(name in names, f"Missing {name}: {info['id']}")
+            items = [e for e in ET.fromstring(archive.read(name)).iter('XamarinBuildDownload') if e.get('Include')]
+            urls = [e.findtext('Url') or '' for e in items]
+            require(len(urls) == 1, f'Expected exactly one XamarinBuildDownload item in {name}')
+            url = urllib.parse.urlsplit(urls[0])
+            require(url.scheme == 'https' and url.netloc == 'dl.google.com' and url.path.endswith('/' + archive_name),
+                    f'{name} does not download {archive_name} from dl.google.com')
+    return info['dependencies']
+
+
 def inspect_package(data, package, packages, new_commit=None):
+    if package['id'] in DOWNLOAD_ROOT_IDS:
+        return inspect_download_package(data, package, new_commit)
     info = package_info(data)
     require(info['id'] == package['id'] and version(info['version']) == version(package['version']), 'Package identity mismatch')
     if new_commit:
@@ -688,6 +772,10 @@ def finalize(args):
     manifest = read(folder / 'manifest.json')
     validate_manifest_channel(manifest)
     results = read(args.results)
+    if CHANNEL in DOWNLOAD_CHANNELS:
+        # Both channels produce the same four statuses, so the evidence names what it was collected for.
+        require(results.get('subject') == validation_subject(manifest), 'Validation results are for another candidate')
+        results = results.get('results', {})
     require(set(results) == set(VALIDATIONS) and all(v == 'passed' for v in results.values()), 'Incomplete validation results')
     manifest['validation'] = results
     write(folder / 'manifest.json', manifest)
@@ -699,25 +787,41 @@ def finalize(args):
         label = f"[{p['id']}](https://www.nuget.org/packages/{p['id']}/{normalized(p['version'])})"
         lines.append(f"| {label} | {p['version']} | {', '.join(p['destinations']) or 'none'} | {p['reused']} |")
     lines += ['', f'[GitHub Packages](https://github.com/{REPO.split("/")[0]}?tab=packages&repo_name={REPO.split("/")[1]})']
-    if CHANNEL == 'signin':
+    if CHANNEL != 'firebase':
         pods = sorted({(pod['Name'], pod['Version']) for p in manifest['packages'] for pod in p['pods']})
         lines += ['', 'Native CocoaPods versions: ' + ', '.join(f'{name} {value}' for name, value in pods)]
+    if CHANNEL in DOWNLOAD_CHANNELS:
+        lines += ['', "The package contains the binding only. The consumer's build downloads the native SDK from Google."]
     (folder / 'release-notes.md').write_text('\n'.join(lines) + '\n')
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
             summary.write('\n'.join(lines) + '\n')
 
 
+def validation_subject(manifest):
+    """What a download channel's evidence was collected for: the channel, and each package's version and bytes."""
+    return {'channel': manifest.get('channel'),
+            'packages': {p['id']: {'version': p['version'], 'sha256': p.get('sha256')} for p in manifest['packages']}}
+
+
 def collect_validation(args):
     results = {}
-    for name, variable in [('unit-tests', 'UNIT_TEST_OUTCOME'), ('package-structure', 'PACKAGE_INSPECTION_OUTCOME')]:
+    outcomes = DOWNLOAD_STEP_OUTCOMES if CHANNEL in DOWNLOAD_CHANNELS else STEP_OUTCOMES
+    for name, variable in outcomes.items():
         require(os.environ.get(variable) == 'success', f'{name} did not succeed')
         results[name] = 'passed'
-    for name in VALIDATIONS[2:]:
+    for name in [v for v in VALIDATIONS if v not in outcomes]:
         result = read(Path(args.results_dir) / (name + '.json'))
         require(result.get('Success') is True and not result.get('FatalError'), f'{name} failed')
         cases = result.get('Cases', [])
         require(cases and all(c.get('Success') is True for c in cases), f'{name} has missing or failed cases')
+        if CHANNEL in DOWNLOAD_CHANNELS:
+            # The file name alone does not prove which package the simulator run restored.
+            manifest = read(Path(args.package_dir) / 'manifest.json')
+            validate_manifest_channel(manifest)
+            require(result.get('Target') == DOWNLOAD_CHANNELS[CHANNEL]['target'], f'{name} evidence is for another package')
+            require(version(result.get('PackageVersion') or '0.0.0') == version(manifest['packages'][0]['version']),
+                    f'{name} evidence is for another package version')
         if CHANNEL == 'signin':
             require(result.get('sourceCommit') == os.environ.get('BUILD_COMMIT'), 'Consumer evidence has wrong source commit')
             require(result.get('packageHashes') and result.get('Checks'), 'Missing Sign-In consumer evidence')
@@ -752,6 +856,10 @@ def collect_validation(args):
                     and coverage.get('ExercisedCount', 0) + coverage.get('WaivedCount', 0) == coverage['SurfaceCount'],
                     'Incomplete binding surface coverage')
         results[name] = 'passed'
+    if CHANNEL in DOWNLOAD_CHANNELS:
+        manifest = read(Path(args.package_dir) / 'manifest.json')
+        validate_manifest_channel(manifest)
+        results = {'subject': validation_subject(manifest), 'results': results}
     write(Path(args.results_dir) / 'validation.json', results)
 
 
@@ -813,13 +921,16 @@ def publish(args):
             require(latest['sourceCommit'] == manifest['sourceCommit'], 'Release version belongs to another commit')
     if CHANNEL == 'signin':
         require_signin_predecessor(manifest['releaseVersion'], latest)
+    if CHANNEL != 'firebase':
         configured = read(ROOT / CONFIG)['releaseVersion']
-        require(configured and version(configured) == version(manifest['releaseVersion']), 'Sign-In publication is disabled or version differs')
+        require(configured and version(configured) == version(manifest['releaseVersion']),
+                f'{LABEL} publication is disabled or version differs')
     metadata = read(args.metadata)
     validate_scope(metadata)
     allowed = {p['id']: p for p in metadata}
-    if CHANNEL == 'signin':
-        require(version(allowed['AdamE.Google.iOS.SignIn']['version']) == version(manifest['releaseVersion']), 'Sign-In root/release versions differ')
+    if CHANNEL != 'firebase':
+        require(version(allowed[root_package_id()]['version']) == version(manifest['releaseVersion']),
+                f'{LABEL} root/release versions differ')
     require(set(allowed) == {p['id'] for p in manifest['packages']} and len(allowed) == len(manifest['packages']), 'Manifest scope differs from Cake')
     for p in manifest['packages']:
         require(version(p['version']) == version(allowed[p['id']]['version']), 'Manifest package version differs from Cake')
@@ -860,7 +971,7 @@ def publish(args):
 
 def main():
     channel_parser = argparse.ArgumentParser(add_help=False)
-    channel_parser.add_argument('--channel', choices=('firebase', 'signin'), default='firebase')
+    channel_parser.add_argument('--channel', choices=('firebase', 'signin', *DOWNLOAD_CHANNELS), default='firebase')
     selection, _ = channel_parser.parse_known_args()
     configure_channel(selection.channel)
     parser = argparse.ArgumentParser(description=__doc__, parents=[channel_parser])

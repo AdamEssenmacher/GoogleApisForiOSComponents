@@ -1,0 +1,11 @@
+{
+  "packages": [
+    {
+      "fingerprint": "5268845daf054ff029bd56a495836776ac152d994e543e13e7bd995e82c0813a",
+      "id": "AdamE.Google.iOS.Maps",
+      "version": "9.2.0.10"
+    }
+  ],
+  "published": false,
+  "schemaVersion": 1
+}
