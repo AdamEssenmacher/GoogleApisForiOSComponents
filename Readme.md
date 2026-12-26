@@ -193,7 +193,7 @@ Firebase 13 moved the shared Google support packages to new versions, so take ev
 
 - **Firebase 13 with Google Sign-In** needs Sign-In `10.1.0.3`. **Firebase 12 with Google Sign-In** needs `10.1.0.2`. With any other pairing, restore can fail with `NU1107`, a version conflict on a support package such as `AppCheckCore` or `GTMSessionFetcher`.
 - **ML Kit** packages are built for the Firebase 12 versions, and there is no revision for Firebase 13 yet. ML Kit Core `12.0.0.3` accepts `GTMSessionFetcher` below `4.0.0` only, and Sign-In `10.1.0.3` and Firebase 13 Auth, CloudFunctions and Storage need `5.3.1`. An app that uses ML Kit should stay on the Firebase 12 versions.
-- **Do not ignore `NU1608`** (package version outside of dependency constraint) on these packages. Mixing Firebase 12 and 13 packages, or adding ML Kit to Firebase 13, can restore with only that warning. Those combinations are not tested.
+- **Do not ignore `NU1608`** (package version outside of dependency constraint) on these packages. Mixing Firebase 12 and 13 packages, or adding ML Kit to Firebase 13, can restore with only that warning, or with no warning at all, so check the versions against the tables below. Those combinations are not tested.
 - **Maps and Places** share no support packages with Firebase and work with either version.
 
 ### Upgrading from Firebase 12
