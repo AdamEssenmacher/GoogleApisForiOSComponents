@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
+from xml.sax.saxutils import quoteattr
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / 'tools/signin-native'
@@ -220,7 +221,7 @@ def nuget_config(feed):
         # One source only: NuGet merges two with the same address, and with them their mappings.
         return f'<configuration><packageSources><clear/>{nuget}</packageSources></configuration>'
     return f'''<configuration>
-  <packageSources><clear/><add key="shared" value="{feed.resolve()}"/>{nuget}</packageSources>
+  <packageSources><clear/><add key="shared" value={quoteattr(str(feed.resolve()))}/>{nuget}</packageSources>
   <packageSourceMapping>
     <packageSource key="shared"><package pattern="AdamE.*"/></packageSource>
     <packageSource key="nuget"><package pattern="*"/></packageSource>

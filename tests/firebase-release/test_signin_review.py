@@ -247,13 +247,15 @@ class ReviewRegressionTests(unittest.TestCase):
 
     def test_restore_configuration_never_repeats_a_source(self):
         # NuGet merges sources with one address, and packages mapped to the lost one cannot be restored.
-        for feed, mapped in ((None, 0), (Path('feed'), 2)):
+        for feed, mapped in ((None, 0), (Path('feed'), 2), (Path('R&D "new" <1>/feed'), 2)):
             with self.subTest(feed=feed):
                 config = ET.fromstring(validation.native.nuget_config(feed))
                 addresses = [e.get('value') for e in config.iter('add')]
                 self.assertEqual(len(addresses), len(set(addresses)))
                 self.assertIn('https://api.nuget.org/v3/index.json', addresses)
                 self.assertEqual(len(list(config.iter('package'))), mapped)
+                if feed:
+                    self.assertIn(str(feed.resolve()), addresses)
 
     def test_dependency_ranges_follow_the_pinned_sources_and_admit_later_firebase_13_packages(self):
         native = validation.native

@@ -266,14 +266,24 @@ that was never bound. Each Sign-In version update should also run the binding au
 ```sh
 python3 tools/signin-native/build.py externals
 python3 tools/firebase13/native.py externals --names Google.AppCheckCore,Google.GTMSessionFetcher
-for f in externals/signin-native/*.xcframework externals/firebase13/AdamE.Google.iOS.*/frameworks/ios/*.xcframework; do ln -sfn "$PWD/$f" externals/; done
 dotnet tool install Sharpie.Bind.Tool --version 26.3.0.11 --tool-path /tmp/signin-sharpie
-./scripts/compare-firebase-bindings.sh --targets SignIn --sharpie-path /tmp/signin-sharpie/sharpie
-find externals -maxdepth 1 -type l -delete
+(
+  set -e
+  set -- externals/signin-native/*.xcframework externals/firebase13/AdamE.Google.iOS.*/frameworks/ios/*.xcframework
+  for f; do
+    link="externals/${f##*/}"
+    if [ -e "$link" ] || [ -L "$link" ]; then echo "Already exists, use a clean worktree: $link" >&2; exit 1; fi
+  done
+  trap 'for f; do rm -f "externals/${f##*/}"; done' EXIT
+  for f; do ln -s "$PWD/$f" externals/; done
+  ./scripts/compare-firebase-bindings.sh --targets SignIn --sharpie-path /tmp/signin-sharpie/sharpie
+)
 ```
 
-The links, removed again by the last command, are needed because the audit looks for frameworks directly under `externals/`, and Sign-In
-headers import GTMSessionFetcher. Review `output/firebase-binding-audit/details/SignIn.md`. Expected
+The links are needed because the audit looks for frameworks directly under `externals/`, and Sign-In
+headers import GTMSessionFetcher. The steps stop before linking anything if one of the names is
+already taken there, for example by the Firebase audit, and remove only their own links afterwards.
+Review `output/firebase-binding-audit/details/SignIn.md`. Expected
 differences are suppressed with header evidence in `scripts/firebase-binding-audit-suppressions.json`:
 unavailable `+new`, the externally typed `fetcherAuthorizer`, and the existing managed enum names.
 Bind any other `missing-baseline-binding` finding, or add a suppression that explains why it stays
