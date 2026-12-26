@@ -430,10 +430,23 @@ jobs:
         run: |
           python3 scripts/firebase-release/release.py --channel signin collect_validation --results-dir output/signin-results
           python3 scripts/firebase-release/release.py --channel signin finalize --results output/signin-results/validation.json
-      - uses: actions/upload-artifact@v6
+      # The support packages carry Google's frameworks, so the rule for the Firebase candidate applies.
+      - name: Upload validated Sign-In candidate
+        if: needs.signin-plan.outputs.eligible == 'true'
+        uses: actions/upload-artifact@v6
         with:
           name: signin-candidate
           path: output/signin-candidate
+          if-no-files-found: error
+          retention-days: 90
+      - name: Upload validated Sign-In candidate record
+        if: needs.signin-plan.outputs.eligible != 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: signin-candidate-record
+          path: |
+            output/signin-candidate/manifest.json
+            output/signin-candidate/SHA256SUMS
           if-no-files-found: error
           retention-days: 90
       - uses: actions/upload-artifact@v6

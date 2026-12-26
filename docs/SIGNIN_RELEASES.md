@@ -200,6 +200,11 @@ and manifests, and feed agreement — applies to a reused package either way.
 Feed disagreements fail validation. Only sealed, hash-verified candidates can be published; the
 publish job never rebuilds packages.
 
+An eligible run uploads the packages as the `signin-candidate` artifact, which anyone signed in to
+GitHub can download. Any other validation uploads only their manifest and checksums, as
+`signin-candidate-record`. No Sign-In release is eligible while `publicationEnabled` in
+`source/Firebase/native-assets.json` is `false`. After it is turned on, run the workflow manually.
+
 The Firebase Auth, Analytics and Firestore packages are integration-test fixtures and cannot enter
 the Sign-In publication candidate. They and the four support packages come from the published
 Firebase release when this commit would build identical ones, and are packed from the Firebase 13
@@ -239,7 +244,8 @@ python3 scripts/signin-release/consumers.py --feed output/signin-combined --comb
 checkout's Firebase packages are not the published ones: pack them with
 `python3 tools/firebase13/native.py nuget --names Firebase.Auth,Firebase.Analytics,Firebase.CloudFirestore`.
 To pack Sign-In alone against nuget.org, run
-`dotnet tool run dotnet-cake -- --target=nuget --names=Google.SignIn`.
+`dotnet tool run dotnet-cake -- --target=nuget --names=Google.SignIn`. When the same command also
+packs any of its support packages, all four are packed and Sign-In is built against them.
 
 The local `prepare` command uses local build output. Eligible CI releases use `prepare --online`
 to select existing feed payloads where required, then validate those exact effective packages.

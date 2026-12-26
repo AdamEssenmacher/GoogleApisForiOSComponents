@@ -34,6 +34,36 @@ class LegacyProducerTests(unittest.TestCase):
                 producer.main()
                 run.assert_called_once_with(['python3','tools/signin-native/build.py',command]);source.assert_not_called()
 
+    def test_signin_is_built_against_support_packages_packed_in_the_same_command(self):
+        shared={'Google.AppCheckCore','Google.GTMSessionFetcher','Google.GoogleUtilities','Google.PromisesObjC'}
+        files={p['id']:p['package']+'.'+p['version'].removesuffix('.0')+'.nupkg' for p in self.manifest['packages']}
+        def build(target,names):
+            with tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);packed=root/'output/firebase13';calls=[]
+                (root/'eng').mkdir();(root/'source/Firebase').mkdir(parents=True);packed.mkdir(parents=True)
+                (root/producer.MANIFEST).write_text(json.dumps(self.manifest))
+                (packed/'AdamE.Google.iOS.GoogleUtilities.8.1.5.2.nupkg').write_text('left by an earlier build')
+                def run(args,*rest,**kwargs):
+                    calls.append(args)
+                    if args[1].endswith('native.py') and args[2]=='nuget':
+                        for key in args[4].replace('Google.GoogleAppMeasurement','Google.AppMeasurement').split(','):(packed/files[key]).write_text(key)
+                    if '--feed' in args:
+                        self.assertEqual({p.name for p in Path(args[-1]).iterdir()},{files[key] for key in shared})
+                registry=producer.checkout_registry()
+                with mock.patch.object(producer,'ROOT',root),mock.patch.object(producer,'run',run),\
+                     mock.patch.object(producer,'lock',lambda:self.data),mock.patch.object(producer,'checkout_registry',lambda:registry),\
+                     mock.patch('sys.argv',['producer.py','build','--target',target,'--names',names]):
+                    producer.main()
+                native,signin=calls
+                return set(native[4].split(',')),'--feed' in signin
+        # Naming one of them, or a package that depends on one, packs all four.
+        self.assertEqual(build('nuget','Google.GoogleUtilities,Google.SignIn'),(shared,True))
+        self.assertEqual(build('nuget','Firebase.Core,Google.SignIn'),(shared|{'Firebase.Core'},True))
+        self.assertEqual(build('nuget','Google.GoogleAppMeasurement,Google.SignIn'),(shared|{'Google.GoogleAppMeasurement'},True))
+        # Otherwise nothing it needs was packed here, and it restores from nuget.org.
+        self.assertEqual(build('nuget','Google.Nanopb,Google.SignIn'),({'Google.Nanopb'},False))
+        self.assertEqual(build('libs','Google.GoogleUtilities,Google.SignIn'),({'Google.GoogleUtilities'},False))
+
     def test_deferred_products_keep_their_historical_closures(self):
         for key in ('Google.Cast','Google.TagManager','MLKit.Core','MLKit.BarcodeScanning'):
             with self.subTest(key=key):

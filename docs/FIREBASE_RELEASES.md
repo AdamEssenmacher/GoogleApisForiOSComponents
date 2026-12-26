@@ -47,8 +47,8 @@ packed Firebase packages (see the Licensing section of
 [FIREBASE_13_NATIVE_DELIVERY.md](FIREBASE_13_NATIVE_DELIVERY.md)). Automatic
 CI no longer uploads that artifact: consumers should use the dedicated `firebase-candidate`
 or `signin-candidate` release-workflow artifacts, or request a manual pack run. A validation
-that is not an eligible release uploads `firebase-candidate-record`, the candidate's manifest
-and checksums, in place of `firebase-candidate`.
+that is not an eligible release uploads `firebase-candidate-record` or `signin-candidate-record`,
+the candidate's manifest and checksums, in place of the packages.
 
 ## Preparing a release
 

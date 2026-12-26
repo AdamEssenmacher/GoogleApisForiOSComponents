@@ -2,6 +2,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 import types
 import unittest
@@ -148,9 +149,29 @@ class SignInTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'immutable'):
             self.plan_fixture(immutable=False)
 
-    def test_plan_does_not_depend_on_the_firebase_publication_switch(self):
-        with patch.object(release, 'packed_publication_disabled', return_value=True):
-            self.assertTrue(self.plan_fixture('9.1.0')['unpublished'])
+    def test_release_is_not_offered_while_the_firebase_publication_switch_is_off(self):
+        for off in (True, False):
+            with self.subTest(off=off), patch.object(release, 'packed_publication_disabled', return_value=off):
+                plan = self.plan_fixture('9.1.0')
+                # The plan itself succeeds: the release version stays set after a release has shipped.
+                self.assertTrue(plan['unpublished'])
+                self.assertEqual(plan['eligible'], not off)
+                self.assertEqual('eligible release' in plan['reasons'], not off)
+
+    def test_packages_are_uploaded_only_for_an_eligible_release(self):
+        # An artifact here is public, and both candidates hold packages that carry Google's frameworks.
+        text = (ROOT / '.github/workflows/firebase-release.yml').read_text()
+        steps = [s for s in re.split(r'\n      - ', text) if 'actions/upload-artifact@' in s]
+        for name, plan in (('firebase', 'plan'), ('signin', 'signin-plan')):
+            folder = f'output/{name}-candidate'
+            uploads = [s for s in steps if folder in s]
+            with self.subTest(channel=name):
+                self.assertEqual(len(uploads), 2)
+                for step in uploads:
+                    paths = re.findall(rf'{folder}\S*', step)
+                    record = paths == [folder + '/manifest.json', folder + '/SHA256SUMS']
+                    self.assertTrue(record or paths == [folder], paths)
+                    self.assertIn(f"if: needs.{plan}.outputs.eligible {'!=' if record else '=='} 'true'", step)
 
     def test_only_explicit_release_version_enables_candidate(self):
         self.assertTrue(self.plan_fixture('9.1.0')['eligible'])

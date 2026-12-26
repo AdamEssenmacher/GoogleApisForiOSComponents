@@ -268,6 +268,11 @@ approved, rejected or never reviewed, unless it is deleted from the run. So deci
 redistribution is permitted before merging such a change or starting such a run. Approving
 the deployment covers only the push to the package feeds, the tag and the GitHub Release.
 
+An eligible Sign-In release does the same with its `signin-candidate` artifact, which holds four
+of these packages: AppCheckCore, GTMSessionFetcher, GoogleUtilities and PromisesObjC. They are
+the published ones when this commit would build identical ones. Otherwise they are packed from
+the archive in that run. While `publicationEnabled` is `false`, no Sign-In release is eligible.
+
 No other workflow uploads the packages as an artifact. The manually run validation job
 keeps its results and audit output. A release validation that is not eligible keeps the
 candidate's manifest and checksums. The manual pack job uploads the other products'

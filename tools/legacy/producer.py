@@ -122,6 +122,28 @@ def plan(data, manifest, names, mode='auto', checkout=None):
     return {'legacy':legacy,'firebase13':modern,'rebuilt':rebuilt,'direct':direct,'legacyPackages':closure(data,legacy)}
 
 
+def packs_shared(manifest, names, shared):
+    """Whether packing these components from the archive also packs any of the shared ones."""
+    packages={p['package']:p for p in manifest['packages']}
+    # The one component whose Cake name differs from its id in the manifest; native.py accepts both.
+    names=[name.replace('Google.GoogleAppMeasurement','Google.AppMeasurement') for name in names]
+    pending=[p['package'] for p in manifest['packages'] if p['id'] in names];seen=set()
+    while pending:
+        name=pending.pop()
+        if name not in seen:seen.add(name);pending+=packages[name]['dependencies']
+    return any(packages[name]['id'] in shared for name in seen)
+
+
+def stage_feed(root, manifest, shared):
+    """A feed of just the shared packages packed here; output/firebase13 may still hold earlier versions."""
+    feed=root/'output/signin-feed'
+    shutil.rmtree(feed,ignore_errors=True);feed.mkdir(parents=True)
+    for p in manifest['packages']:
+        if p['id'] in shared:
+            shutil.copy2(root/'output/firebase13'/(p['package']+'.'+p['version'].removesuffix('.0')+'.nupkg'),feed)
+    return feed
+
+
 @contextmanager
 def source_tree(root=ROOT):
     """Fresh immutable inputs for fingerprints; build workspaces are separate copies."""
@@ -277,14 +299,22 @@ def main():
         copy_outputs(ROOT,stage,selection['legacyPackages'],args.target in ('nuget','build','ci'))
         copy_product_externals(ROOT,stage,selection['legacyPackages'])
         print('Legacy production workspace:',stage)
+    feeds={}
     if selection['firebase13']:
         command='externals' if args.target=='externals' else ('libs' if args.target=='libs' else 'nuget')
-        cmd=['python3','tools/firebase13/native.py',command,'--names',','.join(selection['firebase13'])]
+        modern=list(selection['firebase13'])
+        for name in selection['rebuilt'] if command=='nuget' else ():
+            # It restores from one feed, so when this packs any package it depends on, pack them all.
+            shared=checkout_registry()[name]
+            if packs_shared(manifest,modern,shared):
+                modern+=[key for key in shared if key not in modern];feeds[name]=shared
+        cmd=['python3','tools/firebase13/native.py',command,'--names',','.join(modern)]
         for key in ('archive','cache'):
             if getattr(args,key):cmd+=['--'+key,getattr(args,key)]
         run(cmd)
     for name in selection['rebuilt']:
-        run(['python3',REBUILT[name],'externals' if args.target=='externals' else 'nuget'])
+        feed=['--feed',str(stage_feed(ROOT,manifest,feeds[name]))] if name in feeds else []
+        run(['python3',REBUILT[name],'externals' if args.target=='externals' else 'nuget',*feed])
     if selection['direct']:
         # Last, because these tasks write project versions and externals/ in this checkout, as they always have.
         run(['dotnet','tool','run','dotnet-cake','--','--target='+('nuget' if args.target=='build' else args.target),

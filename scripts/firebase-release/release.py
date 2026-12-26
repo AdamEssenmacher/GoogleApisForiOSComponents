@@ -476,10 +476,11 @@ def plan(args):
         require(original is not None or config['releaseVersion'] is None, 'Bootstrap must have publishing disabled')
     changed = check_versions(packages, baseline)
     release_version = config['releaseVersion']
+    publication_off = packed_publication_disabled(packages)
     if release_version:
         version(release_version)
-        # Sign-In only reuses these packages: its publication waits for the Firebase release instead.
-        require(CHANNEL == 'signin' or not packed_publication_disabled(packages),
+        # Sign-In's release version stays set after it ships, so there the switch only makes a release ineligible.
+        require(CHANNEL == 'signin' or not publication_off,
                 'Publication of the packed packages is off in source/Firebase/native-assets.json; releaseVersion must stay null')
         if CHANNEL == 'signin':
             root = next(p for p in packages if p['id'] == 'AdamE.Google.iOS.SignIn')
@@ -507,7 +508,12 @@ def plan(args):
         reasons = validation_reasons(files, packages, CHANNEL, integration)
     old_config = git_file(args.base, CONFIG) if args.base else None
     triggered = args.manual or old_config is None or old_config.get('releaseVersion') != release_version
-    eligible = bool(release_version and triggered and (not latest or version(release_version) > version(latest['releaseVersion'])))
+    pending = bool(release_version and triggered and (not latest or version(release_version) > version(latest['releaseVersion'])))
+    # publish refuses these packages while the switch is off, so do not offer them for approval.
+    eligible = pending and not publication_off
+    if pending and publication_off:
+        print(f'{LABEL} {release_version} is not eligible: publication of the packed packages is off in '
+              'source/Firebase/native-assets.json. Once it is on, run the workflow manually.')
     if eligible:
         reasons.append('eligible release')
     # Unlike eligible, this ignores what triggered the run: a configured release that has not shipped
