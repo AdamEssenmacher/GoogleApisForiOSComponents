@@ -326,7 +326,7 @@ jobs:
       - name: Export Sign-In and integration dependency closures
         run: |
           dotnet tool run dotnet-cake -- signin_publish.cake
-          dotnet tool run dotnet-cake -- --target=firebase-publish-metadata --producer=legacy
+          dotnet tool run dotnet-cake -- --target=firebase-publish-metadata
       - name: Release tooling tests
         run: python3 -m unittest discover -s tests/firebase-release -v
       - name: Plan Sign-In validation and release
@@ -393,18 +393,23 @@ jobs:
         run: |
           dotnet tool restore
           dotnet workload install ios maccatalyst macos
-          pin=$(python3 -c 'import json; print(json.load(open("eng/signin-release.json"))["nativeBuild"]["cocoapods"])')
-          # Install the pinned CocoaPods into a job-local gem home so the Mac's own gems are untouched.
-          export GEM_HOME="$RUNNER_TEMP/gems"
-          gem install cocoapods --version "$pin" --no-document
-          echo "GEM_HOME=$GEM_HOME" >> "$GITHUB_ENV"
-          echo "$GEM_HOME/bin" >> "$GITHUB_PATH"
-          test "$("$GEM_HOME/bin/pod" --version)" = "$pin"
       - name: Unit tests
         id: unit-tests
         run: python3 -m unittest discover -s tests/firebase-release -v
-      - name: Build and pack Sign-In closure
-        run: dotnet tool run dotnet-cake -- --target=nuget --names=Google.SignIn
+      - name: Reuse the published Firebase 13 packages
+        id: firebase13
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dotnet tool run dotnet-cake -- --target=firebase-publish-metadata
+          python3 scripts/signin-release/integration_feed.py --fetch-published
+      - name: Pack the Firebase 13 packages this commit has not published
+        if: steps.firebase13.outputs.source != 'published'
+        run: >-
+          python3 tools/firebase13/native.py nuget --cache "$HOME/Library/Caches/firebase13-archive"
+          --names Firebase.Auth,Firebase.Analytics,Firebase.CloudFirestore
+      - name: Build the static Sign-In frameworks and pack the binding
+        run: python3 tools/signin-native/build.py nuget --feed output/firebase13
       - name: Inspect and stage Sign-In candidate
         id: package-inspection
         env:
@@ -414,20 +419,9 @@ jobs:
           python3 scripts/signin-release/validate.py
       - name: Standalone and transitive offline consumers
         run: python3 scripts/signin-release/consumers.py
-      - name: Reuse published Firebase 12 integration fixtures
-        id: fixtures
-        env:
-          # GitHub Packages reads need a repository token; fork pull requests use nuget.org alone.
-          GH_TOKEN: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.token || '' }}
-        run: |
-          dotnet tool run dotnet-cake -- --target=firebase-publish-metadata --producer=legacy
-          python3 scripts/signin-release/integration_feed.py --fetch-published
-      - name: Build Firebase 12 integration fixtures only
-        if: steps.fixtures.outputs.source != 'published'
-        run: dotnet tool run dotnet-cake -- --target=nuget --names=Firebase.Auth,Firebase.Analytics,Firebase.CloudFirestore --producer=legacy
-      - name: Stage Firebase 12 integration feed
+      - name: Stage Firebase 13 integration feed
         run: python3 scripts/signin-release/integration_feed.py
-      - name: Combined Sign-In and Firebase 12 consumers
+      - name: Combined Sign-In and Firebase 13 consumers
         run: python3 scripts/signin-release/consumers.py --feed output/signin-combined --combined
       - name: Seal Sign-In validation evidence and approval summary
         env:

@@ -1,8 +1,7 @@
 {
-  "releaseVersion": "10.1.0.2",
+  "releaseVersion": "10.1.0.3",
   "nativeBuild": {
     "runner": "xcode-27.3",
-    "xcode": "27.3",
-    "cocoapods": "1.17.0"
+    "xcode": "27.3"
   }
 }

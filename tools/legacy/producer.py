@@ -4,7 +4,8 @@
 A product that depends on a package Firebase 13 migrated needs the shared native
 packages as they were before the migration, so it builds from the pinned source
 commit in an isolated workspace. A product with no such dependency builds from this
-checkout with the original Cake tasks. Firebase 13 never falls back to either.
+checkout with the original Cake tasks. A product rebuilt against the Firebase 13
+packages has a producer of its own. Firebase 13 never falls back to any of them.
 """
 import argparse
 from contextlib import contextmanager
@@ -22,6 +23,8 @@ ROOT=Path(__file__).resolve().parents[2]
 LOCK='eng/legacy-producer.json'
 MANIFEST='source/Firebase/native-assets.json'
 PRODUCTION={'externals','libs','nuget','build','ci'}
+# Products that moved to the Firebase 13 packages since the lock was made, and what builds them now.
+REBUILT={'Google.SignIn':'tools/signin-native/build.py'}
 
 
 def run(args, root=ROOT, **kwargs):
@@ -69,7 +72,7 @@ def partition(data, manifest):
     """The keys of the migrated packages, and of the products that still build against their old versions."""
     migrated_ids={p['id'] for p in manifest['packages']}
     migrated={p['key'] for p in data['artifacts'] if p['artifactId'] in migrated_ids}
-    locked={p['key'] for p in data['artifacts'] if p['key'] not in migrated and any(d['key'] in migrated for d in closure(data,[p['key']]))}
+    locked={p['key'] for p in data['artifacts'] if p['key'] not in migrated and p['key'] not in REBUILT and any(d['key'] in migrated for d in closure(data,[p['key']]))}
     return migrated,locked
 
 
@@ -114,8 +117,9 @@ def plan(data, manifest, names, mode='auto', checkout=None):
     legacy=[n for n in selected if n in locked or (mode=='legacy' and n in migrated)]
     modern=[] if mode=='legacy' else [n for n in selected if n in migrated]
     # Nothing these products build against changed in the migration, so they have no baseline to keep.
-    direct=[n for n in selected if n not in locked and n not in migrated]
-    return {'legacy':legacy,'firebase13':modern,'direct':direct,'legacyPackages':closure(data,legacy)}
+    direct=[n for n in selected if n not in locked and n not in migrated and n not in REBUILT]
+    rebuilt=[n for n in selected if n in REBUILT]
+    return {'legacy':legacy,'firebase13':modern,'rebuilt':rebuilt,'direct':direct,'legacyPackages':closure(data,legacy)}
 
 
 @contextmanager
@@ -140,17 +144,6 @@ def source_tree(root=ROOT):
             tar.extractall(stage)
         archive.unlink()
         yield stage
-
-
-def matches_metadata(metadata, root=ROOT):
-    """Whether these are packages the locked source builds, at the versions it builds them."""
-    if not (root/LOCK).exists() or not metadata:return False
-    data=lock(root)
-    # A product that builds from the checkout is fingerprinted and inspected there, whatever the lock records for it.
-    migrated,locked=partition(data,json.loads((root/MANIFEST).read_text()) if (root/MANIFEST).exists() else {'packages':[]})
-    versions={p['id']:p['version'] for p in data['artifacts'] if p['key'] in migrated or p['key'] in locked}
-    def norm(v):return tuple(int(n) for n in v.split('.'))+(0,)*(4-len(v.split('.')))
-    return all(p['id'] in versions and norm(p['version'])==norm(versions[p['id']]) for p in metadata)
 
 
 def verify_nonfirebase_inputs(root, stage, data, manifest):
@@ -198,10 +191,8 @@ def verify_nonfirebase_inputs(root, stage, data, manifest):
     if results[0]!=results[1]:raise ValueError('Non-Firebase Cake declarations changed; review/update the locked producer baseline')
 
 
-def cake(stage, target, names='', output=None, channel=None):
-    args=['dotnet','tool','run','dotnet-cake','--']
-    if channel=='signin':args+=['signin_publish.cake']
-    else:args+=['--target='+('firebase-publish-metadata' if channel=='firebase' else ('nuget' if target=='build' else target))]
+def cake(stage, target, names='', output=None):
+    args=['dotnet','tool','run','dotnet-cake','--','--target='+('nuget' if target=='build' else target)]
     if names:args+=['--names='+names]
     if output:args+=['--metadata-output='+str(output)]
     run(args,stage)
@@ -226,7 +217,7 @@ def copy_outputs(root, stage, selected, require_packages=False):
             if actual!=expected:raise ValueError('Legacy package version changed: '+values['id'])
         shutil.copy2(package,output/package.name)
     if require_packages and seen!=set(allowed):raise ValueError('Missing legacy output packages')
-    # Keep the established resolution-evidence path used by Sign-In validation.
+    # Keep the established path of the Podfile resolution evidence.
     for artifact in selected:
         source=stage/'externals/build'/artifact['key']
         for name in ('Podfile','Podfile.lock'):
@@ -238,8 +229,7 @@ def copy_outputs(root, stage, selected, require_packages=False):
 def copy_product_externals(root, stage, selected):
     """Copy back the frameworks the selected products and their dependencies were built against.
 
-    A product's headers import its dependencies' (Sign-In imports GTMSessionFetcher), so its binding
-    audit needs both. Firebase 13 stages its own frameworks under externals/firebase13, apart from these.
+    A product's headers can import its dependencies', so its binding audit needs both. Firebase 13 stages its own frameworks under externals/firebase13, apart from these.
     """
     assets=set()
     for artifact in selected:
@@ -265,7 +255,8 @@ def main():
     parser.add_argument('--target',choices=sorted(PRODUCTION),default='nuget')
     parser.add_argument('--names',default='')
     parser.add_argument('--mode',choices=['auto','legacy'],default='auto')
-    parser.add_argument('--channel',choices=['signin','firebase'],default='signin')
+    # build.cake names the channel, and is itself an input of the published Firebase packages.
+    parser.add_argument('--channel',choices=['firebase'],default='firebase')
     parser.add_argument('--output',type=Path)
     parser.add_argument('--archive');parser.add_argument('--cache')
     args=parser.parse_args();data=lock();manifest=json.loads((ROOT/MANIFEST).read_text())
@@ -277,15 +268,11 @@ def main():
         with source_tree() as source:
             verify_nonfirebase_inputs(ROOT,source,data,manifest)
             if args.command=='metadata':
-                destination=(args.output or ROOT/('output/'+args.channel+'-metadata.json')).resolve();destination.parent.mkdir(parents=True,exist_ok=True)
-                cake(source,'',output=destination,channel=args.channel);return
+                destination=(args.output or ROOT/'output/firebase-metadata.json').resolve();destination.parent.mkdir(parents=True,exist_ok=True)
+                cake(source,'firebase-publish-metadata',output=destination);return
             # Build mutations, Pods and externals stay inside this private workspace.
             stage=Path(tempfile.mkdtemp(prefix='build-',dir=ROOT/'output/legacy-sources'))
             shutil.copytree(source,stage,dirs_exist_ok=True,symlinks=True)
-        if 'Google.SignIn' in selection['legacy']:
-            expected=json.loads((stage/'eng/signin-release.json').read_text())['nativeBuild']['cocoapods']
-            actual=subprocess.check_output(['pod','--version'],text=True).strip()
-            if actual!=expected:raise ValueError('Sign-In legacy production requires CocoaPods '+expected+'; found '+actual)
         cake(stage,args.target,','.join(selection['legacy']))
         copy_outputs(ROOT,stage,selection['legacyPackages'],args.target in ('nuget','build','ci'))
         copy_product_externals(ROOT,stage,selection['legacyPackages'])
@@ -296,6 +283,8 @@ def main():
         for key in ('archive','cache'):
             if getattr(args,key):cmd+=['--'+key,getattr(args,key)]
         run(cmd)
+    for name in selection['rebuilt']:
+        run(['python3',REBUILT[name],'externals' if args.target=='externals' else 'nuget'])
     if selection['direct']:
         # Last, because these tasks write project versions and externals/ in this checkout, as they always have.
         run(['dotnet','tool','run','dotnet-cake','--','--target='+('nuget' if args.target=='build' else args.target),

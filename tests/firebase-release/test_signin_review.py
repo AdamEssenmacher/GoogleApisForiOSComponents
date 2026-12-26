@@ -1,6 +1,7 @@
 import copy
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import plistlib
@@ -12,6 +13,7 @@ import types
 import unittest
 import xml.etree.ElementTree as ET
 from unittest.mock import patch
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -33,7 +35,7 @@ class ReviewRegressionTests(unittest.TestCase):
     def test_consumer_probe_matches_candidate_version_in_both_lanes(self):
         release.configure_channel('signin')
         self.addCleanup(release.configure_channel, 'firebase')
-        for version in ('9.1.0', '9.1.0.1', '9.2.0', '9.2.0.1', '10.0.0', '10.0.0.1', '10.1.0', '10.1.0.1', '10.1.0.2'):
+        for version in ('9.1.0', '9.1.0.1', '9.2.0', '9.2.0.1', '10.0.0', '10.0.0.1', '10.1.0', '10.1.0.1', '10.1.0.2', '10.1.0.3'):
             amr = release.version(version) >= release.version('9.2.0')
             wrapper = release.version(version) >= release.version('10.0.0')
             with self.subTest(version=version), tempfile.TemporaryDirectory() as tmp:
@@ -61,7 +63,7 @@ class ReviewRegressionTests(unittest.TestCase):
                         marker = re.search(r' claims=([^";]+)";', source)[1]
                         self.assertEqual(marker, ('auth_time,amr' if amr else 'auth_time') +
                                          (' wrapper=wrapperIdentifier' if wrapper else '') +
-                                         (' firebase12=FIRAuth,FIRAnalytics,FIRFirestore' if combined else ''))
+                                         (' firebase13=FIRAuth,FIRAnalytics,FIRFirestore' if combined else ''))
                         runtime = f'PASS classes=8 selectors={floor} claims={marker}'
                         release.write(folder / (lane + '.json'), dict(
                             Success=True, Cases=[dict(Success=True)], sourceCommit='abc', Lane=lane,
@@ -97,25 +99,6 @@ class ReviewRegressionTests(unittest.TestCase):
         dependencies = {item.attrib['Include']: item.attrib.get('Version')
                         for item in projects['Core'].iter('PackageReference')}
         self.assertEqual('[11.3.2.2,12.0.0)', dependencies['AdamE.Google.iOS.AppCheckCore'])
-
-    def test_exact_resolution_tracks_shared_appcheck_native_dependencies(self):
-        legacy = {'GoogleSignIn': '9.1.0', 'AppAuth': '2.0.0', 'GTMAppAuth': '5.0.0',
-                  'AppCheckCore': '11.2.0', 'GTMSessionFetcher': '3.5.0',
-                  'PromisesObjC': '2.4.0', 'GoogleUtilities': '8.1.0'}
-        modern = dict(legacy, AppCheckCore='11.3.2', PromisesSwift='2.4.0', RecaptchaInterop='101.0.0')
-        for pins in (legacy, modern):
-            metadata = [{'pods': [{'Name': n, 'Version': v} for n, v in pins.items()]}]
-            self.assertEqual(pins, validation.validate_resolution(pins, metadata))
-            for name in pins:
-                with self.subTest(pins=pins, missing=name), self.assertRaisesRegex(ValueError, 'closure differs'):
-                    validation.validate_resolution({n: v for n, v in pins.items() if n != name}, metadata)
-                with self.subTest(pins=pins, stale=name), self.assertRaisesRegex(ValueError, 'closure differs'):
-                    validation.validate_resolution(dict(pins, **{name: '0.0.0'}), metadata)
-            with self.assertRaisesRegex(ValueError, 'closure differs'):
-                validation.validate_resolution(dict(pins, UnexpectedPod='1.0'), metadata)
-        with self.assertRaisesRegex(ValueError, 'Conflicting metadata'):
-            validation.validate_resolution({}, [{'pods': [{'Name': 'AppCheckCore', 'Version': v}
-                                                           for v in ('11.2.0', '11.3.2')]}])
 
     def test_error_codes_compare_native_header_to_managed_values(self):
         header = 'kGIDSignInErrorCodeEMM = -6, kGIDSignInErrorCodeAmbiguousClaims = -7, kGIDSignInErrorCodeJSONSerializationFailure = -10, kGIDSignInErrorCodeRefreshTokenExpired = -11'
@@ -161,39 +144,143 @@ class ReviewRegressionTests(unittest.TestCase):
             validation.framework_version({}.__getitem__, [], root, '9.1.0')
 
     def test_rebuild_resources_are_inspected(self):
-        for damage in ('none', 'missing', 'changed', 'duplicate', 'duplicate-shared'):
-            with self.subTest(damage=damage), tempfile.TemporaryDirectory() as tmp:
-                project = Path(tmp) / 'Probe.csproj'
-                app = Path(tmp) / 'bin/iossimulator-arm64/Probe.app'
-                bundle = app / 'GoogleSignIn.bundle'
-                bundle.mkdir(parents=True)
-                (bundle / 'resource').write_text('original')
-                expected = consumers.files(bundle)
-                calls = []
+        name = 'GoogleSignIn_GoogleSignIn.bundle'
+        for rid, location in (('iossimulator-arm64', ''), ('maccatalyst-arm64', 'Contents/Resources')):
+            for damage in ('none', 'missing', 'changed', 'misplaced', 'duplicate', 'duplicate-shared', 'embedded'):
+                with self.subTest(rid=rid, damage=damage), tempfile.TemporaryDirectory() as tmp:
+                    project = Path(tmp) / 'Probe.csproj'
+                    app = Path(tmp) / 'bin' / rid / 'Probe.app'
+                    bundle = app / location / name
+                    bundle.mkdir(parents=True)
+                    (bundle / 'resource').write_text('original')
+                    expected = {name: consumers.files(bundle)}
+                    calls = []
 
-                def run(name, command, offline):
-                    self.assertTrue(offline)
-                    calls.append(name)
-                    if '-t:Rebuild' in command:
-                        if damage == 'missing':
-                            shutil.rmtree(bundle)
-                        elif damage == 'changed':
-                            (bundle / 'resource').write_text('altered')
-                        elif damage == 'duplicate':
-                            shutil.copytree(bundle, app / 'nested/GoogleSignIn.bundle')
-                        elif damage == 'duplicate-shared':
-                            (app / 'AppAuth_Privacy.bundle').mkdir()
-                            (app / 'nested/AppAuth_Privacy.bundle').mkdir(parents=True)
+                    def run(step, command, offline):
+                        self.assertTrue(offline)
+                        calls.append(step)
+                        if '-t:Rebuild' in command:
+                            if damage == 'missing':
+                                shutil.rmtree(bundle)
+                            elif damage == 'changed':
+                                (bundle / 'resource').write_text('altered')
+                            elif damage == 'misplaced':
+                                shutil.move(bundle, app / 'elsewhere' / name)
+                            elif damage == 'duplicate':
+                                shutil.copytree(bundle, app / 'nested' / name)
+                            elif damage == 'duplicate-shared':
+                                (app / 'GoogleUtilities_Privacy.bundle').mkdir()
+                                (app / 'nested/GoogleUtilities_Privacy.bundle').mkdir(parents=True)
+                            elif damage == 'embedded':
+                                (app / 'Frameworks/AppAuth.framework').mkdir(parents=True)
 
-                def build():
-                    return consumers.build_application(run, 'probe', ['build'], project,
-                                                       'iossimulator-arm64', expected, rebuild=True)
-                if damage == 'none':
-                    self.assertEqual(build(), app)
-                else:
-                    with self.assertRaisesRegex(ValueError, 'resource bundle'):
-                        build()
-                self.assertEqual(calls, ['probe', 'probe-rebuild'])
+                    def build():
+                        return consumers.build_application(run, 'probe', ['build'], project, rid, expected, rebuild=True)
+                    if damage == 'none':
+                        self.assertEqual(build(), app)
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'static framework' if damage == 'embedded' else 'resource bundle'):
+                            build()
+                    self.assertEqual(calls, ['probe', 'probe-rebuild'])
+
+    def test_package_must_match_the_native_build_it_records(self):
+        native = validation.native
+        pins = native.source_pins()
+        managed = 'enum ErrorCode : long { Emm = -6 } enum AppCheckErrorCode : long { UnexpectedError = 1 }'
+        slices = [('ios-arm64', '', ['arm64']), ('ios-sim', 'simulator', ['arm64', 'x86_64']),
+                  ('ios-catalyst', 'maccatalyst', ['arm64', 'x86_64'])]
+
+        def package(fault=''):
+            files = {}
+            for name, identity in native.TARGETS.items():
+                root = name + '.xcframework/'
+                files[root + 'Info.plist'] = plistlib.dumps({'AvailableLibraries': [
+                    dict(LibraryIdentifier=i, LibraryPath=name + '.framework', SupportedPlatform='ios',
+                         SupportedArchitectures=a, **({'SupportedPlatformVariant': v} if v else {})) for i, v, a in slices]})
+                for i, _, _ in slices:
+                    folder = root + i + '/' + name + '.framework/'
+                    files[folder + 'Info.plist'] = plistlib.dumps({'CFBundleShortVersionString': pins[identity]['state']['version']})
+                    files[folder + name] = b'\xcf\xfa\xed\xfe dynamic' if fault == 'dynamic' and name == 'AppAuth' else b'!<arch>\nobjects'
+                    if name == 'GoogleSignIn':
+                        files[folder + 'Headers/GIDSignIn.h'] = b'kGIDSignInErrorCodeEMM = -6'
+                        files[folder + 'Headers/GIDAppCheckError.h'] = b'kGIDAppCheckUnexpectedError = 1'
+            files['resources/ios/GoogleSignIn_GoogleSignIn.bundle/PrivacyInfo.xcprivacy'] = b'privacy'
+            for identity in set(native.TARGETS.values()):
+                files['native-notices/' + pins[identity]['location'].rsplit('/', 1)[-1].removesuffix('.git') + '-LICENSE'] = b'terms'
+            record = dict(sources=list(pins.values()), frameworks=sorted(native.TARGETS),
+                          files={n: hashlib.sha256(b).hexdigest() for n, b in files.items()})
+            if fault == 'sources':
+                record['sources'] = copy.deepcopy(record['sources'])
+                record['sources'][0]['state']['revision'] = '0' * 40
+            elif fault == 'framework':
+                files['GTMAppAuth.xcframework/ios-arm64/GTMAppAuth.framework/GTMAppAuth'] = b'!<arch>\naltered'
+            elif fault == 'resource':
+                files['resources/ios/GoogleSignIn_GoogleSignIn.bundle/PrivacyInfo.xcprivacy'] = b'altered'
+            elif fault == 'missing':
+                del files['resources/ios/GoogleSignIn_GoogleSignIn.bundle/PrivacyInfo.xcprivacy']
+            elif fault == 'extra':
+                files['FBLPromises.xcframework/Info.plist'] = b'owned by another package'
+            manifest = '<BindingAssembly>' + ''.join(f'<NativeReference Name="{n}.xcframework"/>' for n in native.TARGETS) + '</BindingAssembly>'
+            sidecar = io.BytesIO()
+            with zipfile.ZipFile(sidecar, 'w') as z:
+                z.writestr('manifest', manifest)
+                for n, b in files.items():
+                    if '.xcframework/' in n:
+                        z.writestr(n, b)
+            result = io.BytesIO()
+            with zipfile.ZipFile(result, 'w') as z:
+                z.writestr('native-provenance/NATIVE-BUILD.json', json.dumps(record))
+                for platform in ('ios', 'maccatalyst'):
+                    z.writestr(f'lib/net10.0-{platform}26.0/Google.SignIn.resources.zip', sidecar.getvalue())
+                for n, b in files.items():
+                    if '.xcframework/' not in n:
+                        z.writestr(validation.packaged_path(n), b)
+            return result.getvalue()
+
+        validation.inspect(package(), pins, native.TARGETS, managed)
+        for fault, message in (('sources', 'other native sources'), ('framework', 'Altered native file'), ('resource', 'Altered native file'),
+                               ('missing', 'resources or notices differ'), ('extra', 'frameworks differ'), ('dynamic', 'static library')):
+            with self.subTest(fault=fault), self.assertRaisesRegex(ValueError, message):
+                validation.inspect(package(fault), pins, native.TARGETS, managed)
+
+    def test_restore_configuration_never_repeats_a_source(self):
+        # NuGet merges sources with one address, and packages mapped to the lost one cannot be restored.
+        for feed, mapped in ((None, 0), (Path('feed'), 2)):
+            with self.subTest(feed=feed):
+                config = ET.fromstring(validation.native.nuget_config(feed))
+                addresses = [e.get('value') for e in config.iter('add')]
+                self.assertEqual(len(addresses), len(set(addresses)))
+                self.assertIn('https://api.nuget.org/v3/index.json', addresses)
+                self.assertEqual(len(list(config.iter('package'))), mapped)
+
+    def test_dependency_ranges_follow_the_pinned_sources_and_admit_later_firebase_13_packages(self):
+        native = validation.native
+        native.validate_contract()
+        original = native.PROJECT.read_text()
+        support = json.loads((ROOT / 'source/Firebase/native-assets.json').read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project = root / 'source/Google/SignIn/SignIn.csproj'
+            project.parent.mkdir(parents=True)
+            shutil.copy2(native.PROJECT.parent / 'SignIn.targets', project.parent)
+            (root / 'source/Firebase').mkdir()
+
+            def check(text=original, utilities='8.1.5.3'):
+                project.write_text(text)
+                for p in support['packages']:
+                    if p['package'].endswith('.GoogleUtilities'):
+                        p['version'] = utilities
+                (root / 'source/Firebase/native-assets.json').write_text(json.dumps(support))
+                with patch.object(native, 'ROOT', root), patch.object(native, 'PROJECT', project):
+                    native.validate_contract()
+            for later in ('8.1.5.4', '8.2.0'):
+                check(utilities=later)
+            for version in ('9.0.0', '8.1.5.2'):
+                with self.subTest(version=version), self.assertRaisesRegex(ValueError, 'is outside'):
+                    check(utilities=version)
+            for bounds in ('[8.1.5.3]', '[8.1.5.3,10.0.0)', '[8.1.0.4,9.0.0)', '8.1.5.3'):
+                with self.subTest(bounds=bounds), self.assertRaisesRegex(ValueError, 'must be a range'):
+                    check(original.replace('[8.1.5.3,9.0.0)', bounds))
 
     def test_native_platform_and_variant_both_identify_slice(self):
         libraries = [dict(SupportedPlatform='ios', SupportedArchitectures=['arm64'], LibraryIdentifier='device'),
@@ -202,12 +289,8 @@ class ReviewRegressionTests(unittest.TestCase):
                      dict(SupportedPlatform='ios', SupportedPlatformVariant='maccatalyst',
                           SupportedArchitectures=['arm64', 'x86_64'])]
         validation.native_libraries(libraries, 'fixture')
-        # A framework owned by a package that also targets macOS carries exactly one more slice.
-        macos = libraries + [dict(SupportedPlatform='macos', SupportedArchitectures=['arm64', 'x86_64'])]
-        validation.native_libraries(macos, 'fixture', macos=True)
-        for mismatch, flag in ((macos, False), (libraries, True)):
-            with self.subTest(macos=flag), self.assertRaises(ValueError):
-                validation.native_libraries(mismatch, 'fixture', macos=flag)
+        with self.assertRaises(ValueError):
+            validation.native_libraries(libraries + [dict(SupportedPlatform='macos', SupportedArchitectures=['arm64', 'x86_64'])], 'fixture')
         missing_device = copy.deepcopy(libraries)
         missing_device[0]['SupportedPlatform'] = 'macos'
         wrong_device = copy.deepcopy(libraries)
@@ -240,7 +323,7 @@ class ReviewRegressionTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'combined Firebase'):
                     release.collect_validation(args)
                 combined['Checks'] = sorted(release.SIGNIN_CHECKS) + [
-                    'PASS classes=8 selectors=58 firebase12=FIRAuth,FIRAnalytics,FIRFirestore']
+                    'PASS classes=8 selectors=58 firebase13=FIRAuth,FIRAnalytics,FIRFirestore']
                 release.write(folder / 'combined.json', combined)
                 release.collect_validation(args)
                 self.assertEqual(release.read(folder / 'validation.json')['combined'], 'passed')
@@ -250,9 +333,9 @@ class ReviewRegressionTests(unittest.TestCase):
         self.addCleanup(release.configure_channel, 'firebase')
         roots = ['AdamE.Firebase.iOS.' + n for n in ('Auth', 'Analytics', 'CloudFirestore')]
         support = 'AdamE.Google.iOS.GoogleAppMeasurement'
-        metadata = [dict(id=n, version='12.13.0', dependencies=[support]) for n in roots]
-        metadata += [dict(id=support, version='12.13.0', dependencies=['AdamE.Google.iOS.GoogleUtilities'])]
-        for fault in ('none', 'google', 'third-party', 'extra-firebase', 'missing', 'duplicate', 'version', 'firebase13', 'tamper'):
+        metadata = [dict(id=n, version='13.0.0', dependencies=[support]) for n in roots]
+        metadata += [dict(id=support, version='13.0.0', dependencies=['AdamE.Google.iOS.GoogleUtilities'])]
+        for fault in ('none', 'google', 'third-party', 'extra-firebase', 'missing', 'duplicate', 'version', 'firebase12', 'tamper'):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
                 folder = Path(tmp)
                 candidate = folder / 'candidate'
@@ -263,22 +346,22 @@ class ReviewRegressionTests(unittest.TestCase):
                     path.write_text(name)
                     packages.append(dict(id=name, file=path.name, sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
                 release.write(candidate / 'manifest.json', dict(channel='signin', packages=packages))
-                identities = {n: dict(id=n, version='12.13.0') for n in roots + [support]}
+                identities = {n: dict(id=n, version='13.0.0') for n in roots + [support]}
                 identities['shared'] = dict(id='AdamE.Google.iOS.GoogleUtilities', version='99.0.0')
                 if fault in ('google', 'third-party', 'extra-firebase'):
                     identities['stray'] = dict(id={'google': 'AdamE.Google.iOS.Maps', 'third-party': 'Other.Package',
-                                                  'extra-firebase': 'AdamE.Firebase.iOS.Messaging'}[fault], version='12.13.0')
+                                                  'extra-firebase': 'AdamE.Firebase.iOS.Messaging'}[fault], version='13.0.0')
                 elif fault == 'missing':
                     del identities[roots[0]]
                 elif fault == 'duplicate':
                     identities['duplicate'] = identities[roots[0]]
                 elif fault == 'version':
-                    identities[roots[0]] = dict(id=roots[0], version='12.12.0')
+                    identities[roots[0]] = dict(id=roots[0], version='13.1.0')
                 elif fault == 'tamper':
                     (candidate / packages[0]['file']).write_text('tampered')
                 records = copy.deepcopy(metadata)
-                if fault == 'firebase13':
-                    records[0]['version'] = '13.0.0'
+                if fault == 'firebase12':
+                    records[0]['version'] = '12.13.0'
                 paths = []
                 for index, key in enumerate(identities):
                     path = folder / f'fixture-{index}.nupkg'
@@ -300,13 +383,15 @@ class ReviewRegressionTests(unittest.TestCase):
 
     def test_published_fixtures_require_identical_inputs_and_sealed_payloads(self):
         roots = ['AdamE.Firebase.iOS.' + n for n in ('Auth', 'Analytics', 'CloudFirestore')]
-        metadata = [dict(id=n, version='12.14.0', dependencies=[]) for n in roots]
+        # Sign-In is compiled with the shared packages of the same release, so they are fetched too.
+        roots += sorted(release.SIGNIN_SHARED_IDS)
+        metadata = [dict(id=n, version='13.1.1', dependencies=[]) for n in roots]
         current = {n: dict(id=n, fingerprint='f-' + n) for n in roots}
         payloads = {n: n.encode() for n in roots}
 
         def latest():
-            return dict(releaseVersion='12.14.0', packages=[
-                dict(id=n, version='12.14.0', fingerprint='f-' + n, payloadHash='h-' + n) for n in roots])
+            return dict(releaseVersion='13.1.1', packages=[
+                dict(id=n, version='13.1.1', fingerprint='f-' + n, payloadHash='h-' + n) for n in roots])
 
         def fetch(record):
             return payloads.get(record['id'])
@@ -321,7 +406,7 @@ class ReviewRegressionTests(unittest.TestCase):
                     if fault == 'unreleased':
                         published = None
                     elif fault == 'version':
-                        published['packages'][0]['version'] = '12.13.0'
+                        published['packages'][0]['version'] = '13.1.0'
                     elif fault == 'fingerprint':
                         published['packages'][0]['fingerprint'] = 'changed'
                     else:
@@ -337,13 +422,13 @@ class ReviewRegressionTests(unittest.TestCase):
     def test_fixture_staging_retains_major_version_policy_for_roots_and_dependencies(self):
         roots = ['AdamE.Firebase.iOS.' + n for n in ('Auth', 'Analytics', 'CloudFirestore')]
         dependency = 'AdamE.Firebase.iOS.Core'
-        baseline = [dict(id=n, version='12.14.0', dependencies=[dependency]) for n in roots]
-        baseline.append(dict(id=dependency, version='12.14.0', dependencies=[]))
+        baseline = [dict(id=n, version='13.1.1', dependencies=[dependency]) for n in roots]
+        baseline.append(dict(id=dependency, version='13.1.1', dependencies=[]))
         self.assertEqual(set(feed.fixture_packages(baseline)), set(roots + [dependency]))
         for name in (roots[0], dependency):
             with self.subTest(package=name):
-                metadata = [{**p, 'version': '13.0.0'} if p['id'] == name else p for p in baseline]
-                with self.assertRaisesRegex(ValueError, 'Only Firebase 12 fixtures are permitted'):
+                metadata = [{**p, 'version': '12.14.0'} if p['id'] == name else p for p in baseline]
+                with self.assertRaisesRegex(ValueError, 'Only Firebase 13 fixtures are permitted'):
                     feed.fixture_packages(metadata)
 
     def test_91_release_requires_claims_probe_in_each_lane(self):
@@ -357,7 +442,7 @@ class ReviewRegressionTests(unittest.TestCase):
             def evidence(lane, claims):
                 runtime = 'PASS classes=8 selectors=67' + (' claims=auth_time' if claims else '')
                 if lane == 'combined':
-                    runtime += ' firebase12=FIRAuth,FIRAnalytics,FIRFirestore'
+                    runtime += ' firebase13=FIRAuth,FIRAnalytics,FIRFirestore'
                 return dict(Success=True, Cases=[dict(Success=True)], sourceCommit='abc', Lane=lane,
                             packageHashes={p['id']: p['sha256'] for p in packages},
                             Checks=sorted(release.SIGNIN_CHECKS) + [runtime])
@@ -387,7 +472,7 @@ class ReviewRegressionTests(unittest.TestCase):
             args = types.SimpleNamespace(results_dir=folder, package_dir=folder)
             def evidence(lane, runtime):
                 if lane == 'combined':
-                    runtime += ' firebase12=FIRAuth,FIRAnalytics,FIRFirestore'
+                    runtime += ' firebase13=FIRAuth,FIRAnalytics,FIRFirestore'
                 return dict(Success=True, Cases=[dict(Success=True)], sourceCommit='abc', Lane=lane,
                             packageHashes={p['id']: p['sha256'] for p in packages},
                             Checks=sorted(release.SIGNIN_CHECKS) + [runtime])
@@ -417,7 +502,7 @@ class ReviewRegressionTests(unittest.TestCase):
             args = types.SimpleNamespace(results_dir=folder, package_dir=folder)
             def evidence(lane, runtime):
                 if lane == 'combined':
-                    runtime += ' firebase12=FIRAuth,FIRAnalytics,FIRFirestore'
+                    runtime += ' firebase13=FIRAuth,FIRAnalytics,FIRFirestore'
                 return dict(Success=True, Cases=[dict(Success=True)], sourceCommit='abc', Lane=lane,
                             packageHashes={p['id']: p['sha256'] for p in packages},
                             Checks=sorted(release.SIGNIN_CHECKS) + [runtime])
@@ -467,10 +552,9 @@ class ReviewRegressionTests(unittest.TestCase):
         per-release Sign-In input with no runtime or build check, so a version bump that misses it
         would ship notices naming the previous native SDK.
         """
-        cake = (ROOT / 'components.cake').read_text()
-        block = re.search(r'GOOGLE_SIGN_IN_ARTIFACT\.PodSpecs = new \[\] \{(.*?)\};', cake, re.S)
-        pinned = dict(re.findall(r'PodSpec\.Create \("([^"]+)",\s*"([^"]+)"', block[1]))
-        self.assertEqual({'GoogleSignIn', 'AppAuth', 'GTMAppAuth'}, set(pinned))
+        pins = validation.native.source_pins()
+        pinned = {name: pins[identity]['state']['version'] for name, identity in
+                  (('GoogleSignIn', 'googlesignin-ios'), ('AppAuth', 'appauth-ios'), ('GTMAppAuth', 'gtmappauth'))}
         notices = (ROOT / 'source/Google/SignIn/External-Dependency-Info.txt').read_text()
         headline = notices.splitlines()[0]
         self.assertEqual(pinned, dict(re.findall(r'(\w+) (\d+\.\d+\.\d+)', headline)), headline)

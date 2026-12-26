@@ -9,9 +9,9 @@ separately approves its deployment; merging alone does not authorize publication
 
 Firebase publishes first. `signin-publish` is skipped whenever the Firebase release configured in
 `eng/firebase-release.json` has not been published yet, including in later runs and after a denied
-or failed Firebase deployment. Both channels build the shared support packages, and two builds of
-the same version are not byte-identical, so the second publication would stop with
-`Existing package conflict`. After the Firebase release completes, run the workflow manually on the
+or failed Firebase deployment. Until then a Sign-In run packs the shared support packages itself,
+and two builds of the same version are not byte-identical, so the second publication would stop
+with `Existing package conflict`. After the Firebase release completes, run the workflow manually on the
 same main commit: the Sign-In candidate reuses the published shared packages, and `signin-publish`
 waits for approval as usual. Do not merge other package changes to main in between.
 
@@ -123,14 +123,14 @@ selectors. Evidence for 10.0 must include `wrapper=wrapperIdentifier`; 9.2-only 
 
 ### 10.1.0 binding update
 
-The prepared `10.1.0.0` package binds Google Sign-In 10.1.0 with the AppAuth 3.0.0 and GTMAppAuth
+This section describes `10.1.0.0` through `10.1.0.2`, which are for Firebase 12. The current revision is
+[described below](#10103-binding-revision-for-firebase-13).
+
+The `10.1.0.0` package binds Google Sign-In 10.1.0 with the AppAuth 3.0.0 and GTMAppAuth
 6.0.0 pins introduced for 10.0.0, so the private native dependency versions and the iOS 15.0
 deployment target are unchanged. Upstream widens its `AppCheckCore` requirement to `>= 11.0, < 13.0`
-for Swift Package Manager consumers moving to Firebase 13; this lane keeps the Firebase-12
-AppCheckCore 11.3.2 baseline, which that range still admits, and its compatible bounds. The
-generated Podfile pins AppCheckCore to exactly 11.3.2, so the widening cannot float resolution
-onto a 12.x even once one is published, and `validate.py` fails this lane outright if the
-resolved AppCheckCore major is not 11.
+for Swift Package Manager consumers moving to Firebase 13; these revisions kept the
+Firebase 12 AppCheckCore 11.3.2 baseline and its compatible bounds.
 
 Upstream's public headers are identical to 10.0.0 apart from an added `GIDGoogleUser` documentation
 comment, so this release adds no managed API and the binding is unchanged. `SignIn.WrapperIdentifier`
@@ -149,14 +149,43 @@ read back, at least 73 selectors are required, and evidence must include `wrappe
 No selector floor increase applies, because no public API was added.
 
 Google deprecates CocoaPods distribution with this release: 10.1.0 is the last Google Sign-In version
-published to CocoaPods, which becomes read-only on December 2, 2026. This preparation is unaffected,
-since 10.1.0 is on trunk and production still resolves pods. Sourcing any later native version needs
-a different acquisition path, which is a build-input change rather than a binding change.
+published to CocoaPods, which became read-only on December 2, 2026. Later revisions and native
+versions are built from source with Swift Package Manager.
 
-All four releases use CocoaPods at package-production time and retain packed native frameworks and
-resources. The producer's CocoaPods/Xcode pins are recorded in the Sign-In configuration. Exact
-resolved native versions and Podfile.lock are retained as build evidence. Neither CocoaPods nor
-native SDK downloads are required by consumers.
+The four releases above used CocoaPods at package-production time and carry packed native frameworks and
+resources. Neither CocoaPods nor native SDK downloads are required by consumers.
+
+### 10.1.0.3 binding revision for Firebase 13
+
+`10.1.0.3` binds the same Google Sign-In 10.1.0, AppAuth 3.0.0 and GTMAppAuth 6.0.0, with an
+unchanged managed API. It moves the package from Firebase 12's shared packages to Firebase 13's:
+
+| Package | `10.1.0.2` | `10.1.0.3` |
+| --- | --- | --- |
+| AppCheckCore | `[11.2.0.1,12.0.0)` | `[12.0.0,13.0.0)` |
+| GTMSessionFetcher | `[3.5.0.6,4.0.0)` | `[5.3.1,6.0.0)` |
+| GoogleUtilities | `[8.1.0.4,9.0.0)` | `[8.1.5.3,9.0.0)` |
+| PromisesObjC | `[2.4.0.6,3.0.0)` | `[2.4.1,3.0.0)` |
+
+An app on Firebase 12 stays on `10.1.0.2`; an app on Firebase 13 needs `10.1.0.3`. Neither revision
+restores with the other Firebase major.
+
+Wider ranges alone would not have been enough. The Firebase 13 support packages carry static
+libraries, while `10.1.0.2` carries dynamic frameworks that load AppCheckCore and
+GTMSessionFetcher as separate frameworks when the app starts. With Firebase 13 no such frameworks
+are in the app. `10.1.0.3` therefore carries static libraries too, and the app links one copy of
+each shared library.
+
+`tools/signin-native/build.py` builds them with Swift Package Manager from the revisions pinned in
+`tools/signin-native/Package.resolved`. The shared libraries are compiled only as build
+dependencies and left out of the package. Its `validate` command fails if the binding version, the
+pinned sources, the dependency ranges and the support packages in this checkout disagree. A range
+starts at the native version Sign-In was compiled against and ends before the next major, so a
+later Firebase 13 release can move the support packages without a new Sign-In revision; the
+combined consumers test that pairing. The resource bundles now carry Swift Package Manager's
+names, such as `GoogleSignIn_GoogleSignIn.bundle`, and the package's build targets add them to the
+app. `native-provenance/NATIVE-BUILD.json` in the package records the source revisions, the Xcode
+version and the hash of every native file.
 
 The candidate contains exactly Sign-In, AppCheckCore, GTMSessionFetcher, PromisesObjC, and
 GoogleUtilities. Shared native frameworks keep their existing owning NuGets. Existing matching
@@ -164,19 +193,17 @@ packages are reused from the feeds; missing destinations can receive the same ve
 Sign-In plans against its own previous release, so a support package counts as changed here
 whenever a Firebase release advanced and published it in between. Such a package is reused exactly
 as published and carries that Firebase release's repository commit, so the commit requirement
-applies to the Sign-In root and to any package still missing from the feeds, not to it. Every other
+applies to the Sign-In root and to any package still missing from the feeds, not to it. A run that
+is not eligible to publish reads no feeds, so there it applies to the root alone. Every other
 inspection — identity, in-scope and satisfied dependencies, platform assemblies, native resources
 and manifests, and feed agreement — applies to a reused package either way.
 Feed disagreements fail validation. Only sealed, hash-verified candidates can be published; the
 publish job never rebuilds packages.
 
-Firebase Auth/Analytics/Firestore packages are built separately as integration-test fixtures and
-cannot enter the Sign-In publication candidate. The fixtures stay on Firebase 12: the Firebase
-packages in this checkout are 13, so the fixture metadata and builds come from the legacy producer
-(`--producer=legacy`, see [LEGACY_PRODUCTION.md](LEGACY_PRODUCTION.md)), and fixture staging
-rejects any other major version. Sign-In itself has not moved to the Firebase 13 shared packages;
-that packaging/dependency transition is separate work and needs a new binding revision, because
-Sign-In 10.1 is already published.
+The Firebase Auth, Analytics and Firestore packages are integration-test fixtures and cannot enter
+the Sign-In publication candidate. They and the four support packages come from the published
+Firebase release when this commit would build identical ones, and are packed from the Firebase 13
+archive otherwise. Fixture staging rejects any major version but 13.
 
 ## Validation and evidence
 
@@ -184,7 +211,9 @@ The required **Google Sign-In validation** check includes release-tool tests, na
 inspection, direct/transitive simulator/device/Catalyst consumers, first-build HTTP(S) blocking,
 unchanged NuGet and empty XBD caches, resource uniqueness, and a secret-free simulator probe of
 configuration, singleton, button, and bound native classes/selectors. The same matrix also runs
-with the current Firebase 12 Auth/Analytics/Firestore fixtures.
+with the Firebase 13 Auth/Analytics/Firestore fixtures, which must report a 13.x Firebase runtime.
+Package inspection compares every native file with the build record in the package and requires
+static libraries.
 
 The candidate manifest includes versions, input fingerprints, hashes, source commit, reused feed
 packages, destinations and validation results. Approval summaries identify the release channel.
@@ -195,13 +224,22 @@ NuGet.org. Interrupted releases use the existing retry/conflict rules described 
 ```sh
 dotnet tool restore
 dotnet tool run dotnet-cake -- signin_publish.cake
-dotnet tool run dotnet-cake -- --target=firebase-publish-metadata --producer=legacy
+dotnet tool run dotnet-cake -- --target=firebase-publish-metadata
 python3 scripts/firebase-release/release.py --channel signin plan --online
-dotnet tool run dotnet-cake -- --target=nuget --names=Google.SignIn
+python3 scripts/signin-release/integration_feed.py --fetch-published
+python3 tools/signin-native/build.py nuget --feed output/firebase13
 python3 scripts/firebase-release/release.py --channel signin prepare
 python3 scripts/signin-release/validate.py
 python3 scripts/signin-release/consumers.py
+python3 scripts/signin-release/integration_feed.py
+python3 scripts/signin-release/consumers.py --feed output/signin-combined --combined
 ```
+
+`--fetch-published` replaces the contents of `output/firebase13`. If it reports `build`, this
+checkout's Firebase packages are not the published ones: pack them with
+`python3 tools/firebase13/native.py nuget --names Firebase.Auth,Firebase.Analytics,Firebase.CloudFirestore`.
+To pack Sign-In alone against nuget.org, run
+`dotnet tool run dotnet-cake -- --target=nuget --names=Google.SignIn`.
 
 The local `prepare` command uses local build output. Eligible CI releases use `prepare --online`
 to select existing feed payloads where required, then validate those exact effective packages.
@@ -218,12 +256,16 @@ that was never bound. Each Sign-In version update should also run the binding au
 `source/Google/SignIn` with bindings freshly generated from the built `GoogleSignIn.xcframework`:
 
 ```sh
-dotnet tool run dotnet-cake -- --target=nuget --names=Google.SignIn
-./scripts/compare-firebase-bindings.sh --targets SignIn
+python3 tools/signin-native/build.py externals
+python3 tools/firebase13/native.py externals --names Google.AppCheckCore,Google.GTMSessionFetcher
+for f in externals/signin-native/*.xcframework externals/firebase13/AdamE.Google.iOS.*/frameworks/ios/*.xcframework; do ln -sfn "$PWD/$f" externals/; done
+dotnet tool install Sharpie.Bind.Tool --version 26.3.0.11 --tool-path /tmp/signin-sharpie
+./scripts/compare-firebase-bindings.sh --targets SignIn --sharpie-path /tmp/signin-sharpie/sharpie
+find externals -maxdepth 1 -type l -delete
 ```
 
-The audit needs the Sign-In build's `externals/` output, including `GTMSessionFetcher.xcframework`,
-because Sign-In headers import it. Review `output/firebase-binding-audit/details/SignIn.md`. Expected
+The links, removed again by the last command, are needed because the audit looks for frameworks directly under `externals/`, and Sign-In
+headers import GTMSessionFetcher. Review `output/firebase-binding-audit/details/SignIn.md`. Expected
 differences are suppressed with header evidence in `scripts/firebase-binding-audit-suppressions.json`:
 unavailable `+new`, the externally typed `fetcherAuthorizer`, and the existing managed enum names.
 Bind any other `missing-baseline-binding` finding, or add a suppression that explains why it stays
@@ -241,13 +283,14 @@ needed. Add **Google Sign-In validation** to main's required checks alongside **
 ## Native validation triggers
 
 Sign-In planning watches its five owned packages and the Firebase Auth, Analytics, and
-CloudFirestore integration fixture dependency closure. The planner and combined-feed
+CloudFirestore integration fixture dependency closure, the native sources in
+`tools/signin-native/`, and the Firebase 13 ownership manifest. The planner and combined-feed
 stager use the same traversal. Changes to a fixture dependency rerun both affected
 release lanes; Crashlytics-only changes do not rerun Sign-In. Sign-In configuration and
 consumer tooling activate only Sign-In, while shared build inputs and common release
 validation tooling activate both channels. The Firebase metadata and release Cake
 entrypoints also activate both channels because Sign-In consumes them for its fixtures.
-Closure discovery does not enforce the Firebase 12 version policy: unrelated changes
+Closure discovery does not enforce the Firebase 13 version policy: unrelated changes
 can still produce a no-op plan with newer fixture metadata, while affected changes run
 validation and fixture staging still rejects unsupported major versions. Incomplete
 dependency metadata fails planning rather than silently omitting validation inputs.

@@ -79,9 +79,9 @@ jobs:
         run: dotnet workload restore Xamarin.Google.sln
 
       - name: Install pinned CocoaPods
-        # Sign-In production accepts only the pinned version, so do not rely on the runner's own.
+        # The products built from the locked baseline use CocoaPods; do not rely on the runner's own version.
         run: |
-          pin=$(python3 -c 'import json; print(json.load(open("eng/signin-release.json"))["nativeBuild"]["cocoapods"])')
+          pin=$(python3 -c 'import json; print(json.load(open("eng/legacy-producer.json"))["cocoapods"])')
           export GEM_HOME="$RUNNER_TEMP/cocoapods-$pin"
           gem install cocoapods --version "$pin" --no-document
           echo "GEM_HOME=$GEM_HOME" >> "$GITHUB_ENV"

@@ -159,14 +159,9 @@ The shared native baseline includes AppCheckCore 12.0.0, GTMSessionFetcher 5.3.1
 PromisesObjC 2.4.1, GoogleUtilities 8.1.5 and GoogleDataTransport 10.1.1. These are
 new package payloads with new package versions, including binding revisions when
 upstream native versions did not change. Previously published versions are not
-replaced. Non-Firebase product source/native pins remain untouched. Existing
-Sign-In packages with AppCheckCore `<12` or GTMSessionFetcher `<4` bounds cannot be
-represented as compatible with this Firebase closure. Google's native Sign-In
-10.1.0 allows AppCheckCore 11.x/12.x and GTMSessionFetcher 3.3 through 5.x.
-Supporting that combination here would require a separately validated NuGet
-binding revision with compatible dependency ranges. The native Sign-In version
-can stay at 10.1.0. The existing published NuGet stays on the Firebase 12
-compatibility path.
+replaced. Sign-In 10.1.0.2 and earlier require AppCheckCore `<12` and GTMSessionFetcher `<4`, so
+they cannot be used with this Firebase closure. Sign-In 10.1.0.3 is built against it; see
+[SIGNIN_RELEASES.md](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/blob/main/docs/SIGNIN_RELEASES.md).
 
 ## Commands
 
@@ -198,11 +193,11 @@ outputs. The audit and symbol checks read the staged frameworks, so run them aft
 
 Firebase 13 production uses `firebase13.cake` or a Firebase selection through
 `build.cake`. A non-Firebase product that depends on a migrated package uses the
-isolated, locked legacy producer; the others build from the checkout as before.
+isolated, locked legacy producer, except Sign-In, which has its own; the others build
+from the checkout as before.
 Default/mixed requests are partitioned so a Firebase 13 failure never falls back
 to CocoaPods. Scoped projects reject unverified packing. See
-[LEGACY_PRODUCTION.md](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/blob/main/docs/LEGACY_PRODUCTION.md) for commands, source isolation and the
-unchanged Sign-In 10.1.0 production/validation baseline.
+[LEGACY_PRODUCTION.md](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/blob/main/docs/LEGACY_PRODUCTION.md) for commands and source isolation.
 
 ## Managed API updates
 
@@ -228,8 +223,7 @@ managed APIs or waive the required fallback comparison.
 The `Firebase 13 packed delivery` workflow runs schema/hostile-archive/unit checks
 on PRs, in its hosted `schema` job. A green check on a pull request therefore says
 nothing about the native packages or the consumers. The Mac producer and consumer
-matrix (`native`) and the locked Sign-In production (`legacy-signin`) run only when
-a maintainer runs the workflow manually on the branch, so no pull request queues
+matrix (`native`) run only when a maintainer runs the workflow manually on the branch, so no pull request queues
 the self-hosted runner. Manual dispatch is available once the workflow exists on the
 default branch. The workflow has read-only repository permissions and no publication job. A failing `pod` is placed first on PATH.
 Consumer tests isolate NuGet caches, restore online, then block HTTP(S) for every
@@ -254,8 +248,7 @@ test applications; binding TFMs and declared package minimums are preserved.
 Validation evidence is summarized in
 [FIREBASE_13_VALIDATION.md](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/blob/main/docs/FIREBASE_13_VALIDATION.md).
 Non-Firebase package production uses the isolated baseline described in
-[LEGACY_PRODUCTION.md](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/blob/main/docs/LEGACY_PRODUCTION.md). Sign-In remains at 10.1.0 without a
-binding revision; its existing consumer dependency bounds remain unchanged.
+[LEGACY_PRODUCTION.md](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/blob/main/docs/LEGACY_PRODUCTION.md).
 Real Pair-to-Mac execution and credentialed Firebase service flows are not proved
 by the simulator load probe. Windows path/remote-task behavior still needs review.
 

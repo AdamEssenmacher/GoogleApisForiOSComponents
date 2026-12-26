@@ -588,7 +588,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_prepare_reads_each_channels_packages_from_where_they_are_built(self):
         self.addCleanup(release.configure_channel, 'firebase')
-        for channel, expected in (('firebase', 'output/firebase13'), ('signin', 'output'), ('maps', 'output'), ('places', 'output')):
+        for channel, expected in (('firebase', 'output/firebase13'), ('signin', 'output/signin-packages'), ('maps', 'output'), ('places', 'output')):
             with self.subTest(channel=channel), patch.object(sys, 'argv', ['release.py', '--channel', channel, 'prepare']), \
                     patch.object(release, 'prepare') as prepare:
                 release.main()
@@ -611,8 +611,8 @@ class ReleaseTests(unittest.TestCase):
             tree(root)
             metadata = [{'id': 'AdamE.Firebase.iOS.' + name, 'version': '13.1.1', 'dependencies': [],
                          'project': f'source/{name}/{name}.csproj'} for name in ('Core', 'SignIn')]
-            def prints(config_root=None):
-                return [p['fingerprint'] for p in release.snapshot_at(metadata, root, set(), config_root)]
+            def prints():
+                return [p['fingerprint'] for p in release.snapshot_at(metadata, root, set())]
 
             # Without an ownership manifest nothing is packed from the archive.
             unpacked = prints()
@@ -638,11 +638,30 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(prints(), unpacked)
             (root / 'source/Firebase/native-assets.json').unlink()
 
-            # Sources locked at an earlier commit are still built by the checkout's runner and Xcode.
-            self.assertEqual(prints(root), unpacked)
-            checkout = Path(tmp) / 'later'
-            tree(checkout, xcode='27.4')
-            self.assertNotEqual(prints(checkout)[1], unpacked[1])
+            # The runner and Xcode are inputs of every package.
+            tree(root, xcode='27.4')
+            self.assertNotEqual(prints()[1], unpacked[1])
+
+    def test_signin_native_sources_are_inputs_of_its_own_package_only(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(release, 'build_fingerprint', return_value='normalized-cake'):
+            root = Path(tmp)
+            source = release.SIGNIN_PRODUCER + 'Package.resolved'
+            release.write(root / release.CONFIG, {'nativeBuild': {'runner': 'xcode-27.3', 'xcode': '27.3'}})
+            for name in ('Directory.Build.props', 'global.json', '.config/dotnet-tools.json', 'source/AssemblyInfo.cs', source):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text('input')
+            metadata = []
+            for name in ('GoogleUtilities', 'SignIn'):
+                (root / (name + '.csproj')).write_text(f'<Project><PropertyGroup><PackageId>AdamE.Google.iOS.{name}</PackageId>'
+                                                       '<PackageVersion>1.0.0</PackageVersion></PropertyGroup></Project>')
+                metadata.append({'id': 'AdamE.Google.iOS.' + name, 'version': '1.0.0', 'dependencies': [], 'project': name + '.csproj'})
+            def prints():
+                return [p['fingerprint'] for p in release.snapshot_at(metadata, root, {source})]
+            before = prints()
+            (root / source).write_text('another revision')
+            after = prints()
+            self.assertEqual(before[0], after[0])
+            self.assertNotEqual(before[1], after[1])
 
     def test_publish_retry_only_writes_missing_feed(self):
         with tempfile.TemporaryDirectory() as tmp:

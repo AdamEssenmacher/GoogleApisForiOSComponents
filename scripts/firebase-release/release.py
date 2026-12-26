@@ -176,8 +176,6 @@ def native_build(config):
     # Native builds run on the self-hosted Mac labelled with its pinned Xcode (docs/SELF_HOSTED_MACOS_RUNNER.md).
     require(bool(re.fullmatch(r'xcode-\d+(?:\.\d+){1,2}', settings['runner'])), 'Expected a pinned self-hosted runner label')
     require(bool(re.fullmatch(r'\d+(?:\.\d+){1,2}', settings['xcode'])), 'Expected a pinned stable Xcode version')
-    if CHANNEL == 'signin':
-        require(version('1.12.0') <= version(settings['cocoapods']) < version('2.0.0'), 'Unsupported CocoaPods runtime')
     return settings
 
 
@@ -243,25 +241,15 @@ def build_fingerprint(metadata, input_root=None):
         return digest(output.read_bytes())
 
 
-def legacy_inputs(root=None):
-    root=root or ROOT
-    if not (root/'eng/legacy-producer.json').exists():return None
-    import importlib.util
-    spec=importlib.util.spec_from_file_location('legacy_producer_inputs',root/'tools/legacy/producer.py')
-    legacy=importlib.util.module_from_spec(spec);spec.loader.exec_module(legacy)
-    return legacy
-
-
 def packed_package(package, root=None):
     """A package's record in the native ownership manifest, when its frameworks are packed from it.
 
-    Returns the record and the generator module that reads it. A package still built from the
-    locked legacy source has no such record: its project declares its own native references.
+    Returns the record and the generator module that reads it. Sign-In's own package has no such
+    record: its project declares its native references.
     """
     root = root or ROOT
     manifest = root / 'source/Firebase/native-assets.json'
-    legacy = legacy_inputs(root)
-    if not manifest.exists() or (legacy and legacy.matches_metadata([package], root)):
+    if not manifest.exists():
         return None, None
     record = next((p for p in read(manifest)['packages'] if p['package'] == package['id']), None)
     if record is None:
@@ -288,32 +276,22 @@ def packed_publication_disabled(packages, root=None):
 
 
 def snapshot(metadata):
-    """Fingerprint the source tree actually used for production, including legacy inputs."""
-    legacy=legacy_inputs()
-    if legacy and legacy.matches_metadata(metadata,ROOT):
-        with legacy.source_tree(ROOT) as source:
-            manifest=read(ROOT/'source/Firebase/native-assets.json')
-            legacy.verify_nonfirebase_inputs(ROOT,source,legacy.lock(ROOT),manifest)
-            tracked=set(subprocess.check_output(['git','ls-tree','-r','--name-only',legacy.lock(ROOT)['commit']],cwd=ROOT,text=True).splitlines())
-            return snapshot_at(metadata,source,tracked,ROOT)
-    return snapshot_at(metadata,ROOT,set(run('git','ls-files').splitlines()))
+    return snapshot_at(metadata, ROOT, set(run('git', 'ls-files').splitlines()))
 
 
 # What the packed producer runs: it stages from the archive and chooses the pack command. The checks
 # it runs on a finished package are in package_inspection.py, which decides nothing about its contents.
 PACKED_PRODUCER = ('tools/firebase13/native.py', 'tools/firebase13/generate.py')
+# The sources and script Sign-In's own frameworks are built from.
+SIGNIN_PRODUCER = 'tools/signin-native/'
 
 
-def snapshot_at(metadata, input_root, tracked, config_root=None):
-    """Fingerprint tracked inputs, not generated outputs or archive timestamps.
-
-    The runner and Xcode come from config_root, the checkout whose workflow runs the build, even
-    when the sources are a locked earlier commit.
-    """
+def snapshot_at(metadata, input_root, tracked):
+    """Fingerprint tracked inputs, not generated outputs or archive timestamps."""
     shared = ['Directory.Build.props', 'global.json', '.config/dotnet-tools.json', 'source/AssemblyInfo.cs']
     shared_data = {p: digest((input_root / p).read_bytes()) for p in shared}
     shared_data['cakeBuild'] = build_fingerprint(metadata, input_root)
-    shared_data['nativeBuild'] = native_build(read((config_root or input_root) / CONFIG))
+    shared_data['nativeBuild'] = native_build(read(input_root / CONFIG))
     ownership = input_root / 'source/Firebase/native-assets.json'
     ownership = read(ownership) if ownership.exists() else None
     packed = {p['package']: p for p in ownership['packages']} if ownership else {}
@@ -364,6 +342,8 @@ def snapshot_at(metadata, input_root, tracked, config_root=None):
             # Only for a package packed from the archive, so every other fingerprint stays as it was.
             inputs['producer'] = {'source': ownership['source'], 'record': record,
                                   'files': {p: digest((input_root / p).read_bytes()) for p in PACKED_PRODUCER}}
+        if package['id'] == SIGNIN_ROOT_ID:
+            inputs['producer'] = {p: digest((input_root / p).read_bytes()) for p in sorted(tracked) if p.startswith(SIGNIN_PRODUCER)}
         records.append({**package, 'fingerprint': digest(json.dumps(inputs, sort_keys=True).encode())})
     return records
 
@@ -453,8 +433,8 @@ def validation_reasons(files, packages, channel, integration_metadata=()):
                          'tests/E2E/Firebase.Foundation/', 'tests/crashlytics/',
                          'tools/firebase13/', 'tests/firebase13/', 'tests/fixtures/firebase13/', 'source/Firebase/native/'))
     elif channel == 'signin':
-        exact.add('signin_publish.cake')
-        prefixes.append('scripts/signin-release/')
+        exact.update(('signin_publish.cake', 'source/Firebase/native-assets.json'))
+        prefixes.extend(('scripts/signin-release/', SIGNIN_PRODUCER))
     else:
         exact.update(('component_publish.cake', 'tools/e2e/run-google-foundation.sh',
                       'tools/e2e/check-consumer-shapes.sh'))
@@ -496,7 +476,8 @@ def plan(args):
     release_version = config['releaseVersion']
     if release_version:
         version(release_version)
-        require(not packed_publication_disabled(packages),
+        # Sign-In only reuses these packages: its publication waits for the Firebase release instead.
+        require(CHANNEL == 'signin' or not packed_publication_disabled(packages),
                 'Publication of the packed packages is off in source/Firebase/native-assets.json; releaseVersion must stay null')
         if CHANNEL == 'signin':
             root = next(p for p in packages if p['id'] == 'AdamE.Google.iOS.SignIn')
@@ -533,9 +514,6 @@ def plan(args):
     result = {'schemaVersion': 1, 'sourceCommit': run('git', 'rev-parse', 'HEAD'),
               'releaseVersion': release_version, 'packages': packages, 'changed': changed,
               'eligible': eligible, 'unpublished': unpublished, 'relevant': bool(reasons), 'reasons': reasons, 'nativeBuild': native_build(config)}
-    legacy=legacy_inputs()
-    if legacy and legacy.matches_metadata(packages,ROOT):
-        result['legacyProducerBaseline']=legacy.lock(ROOT)['commit']
     if CHANNEL != 'firebase':
         result['channel'] = CHANNEL
     write(args.output, result)
@@ -653,14 +631,6 @@ def contains_version(spec, value):
             and (not high or v < bound(high) or (spec[-1] == ']' and v == bound(high))))
 
 
-def effective_project_tree(package, root=None):
-    root=root or ROOT
-    legacy=legacy_inputs(root)
-    if legacy and legacy.matches_metadata([package],root):
-        with legacy.source_tree(root) as source:return ET.parse(source/package['project'])
-    return ET.parse(root/package['project'])
-
-
 MACOS_TFM = 'net10.0-macos'
 MACOS_CONDITION = re.compile(
     r"^\$\(\[MSBuild\]::GetTargetPlatformIdentifier\('\$\(TargetFramework\)'\)\)\s*(==|!=)\s*'macos'$")
@@ -771,7 +741,7 @@ def inspect_package(data, package, packages, new_commit=None):
             require(contains_version(dependency['version'], packages[dependency['id']]['version']),
                     f"Unsatisfied dependency: {info['id']} -> {dependency}")
     names = info['files']
-    project = effective_project_tree(package) if package.get('project') else None
+    project = ET.parse(ROOT / package['project']) if package.get('project') else None
     packed, generator = packed_package(package) if package.get('project') else (None, None)
     platforms = ['net10.0-ios', 'net10.0-maccatalyst']
     if project is not None and targets_macos(project):
@@ -867,7 +837,9 @@ def prepare(args):
         if available:
             require(len({payload_hash(data) for data in available}) == 1, f"Feeds disagree: {p['id']}")
         data = available[0] if available else candidates[p['id']].read_bytes()
-        expected_commit = manifest['sourceCommit'] if not available else published_commit_requirement(manifest, p['id'])
+        # Without a feed to compare with, a support package may still be a Firebase release's own build.
+        unverified = not registries and reused_support_package(p['id'])
+        expected_commit = manifest['sourceCommit'] if not available and not unverified else published_commit_requirement(manifest, p['id'])
         p['packageDependencies'] = inspect_package(data, p, packages, expected_commit)
         p['file'] = f"{p['id']}.{normalized(p['version'])}.nupkg"
         p['sha256'], p['payloadHash'] = digest(data), payload_hash(data)
@@ -903,7 +875,11 @@ def finalize(args):
         label = f"[{p['id']}](https://www.nuget.org/packages/{p['id']}/{normalized(p['version'])})"
         lines.append(f"| {label} | {p['version']} | {', '.join(p['destinations']) or 'none'} | {p['reused']} |")
     lines += ['', f'[GitHub Packages](https://github.com/{REPO.split("/")[0]}?tab=packages&repo_name={REPO.split("/")[1]})']
-    if CHANNEL != 'firebase':
+    if CHANNEL == 'signin':
+        pins = {p['identity']: p['state']['version'] for p in read(ROOT / SIGNIN_PRODUCER / 'Package.resolved')['pins']}
+        lines += ['', ('Native Google Sign-In {googlesignin-ios}, AppAuth {appauth-ios} and GTMAppAuth {gtmappauth}, linked '
+                  'statically against the Firebase 13 support packages.').format_map(pins)]
+    if CHANNEL in DOWNLOAD_CHANNELS:
         pods = sorted({(pod['Name'], pod['Version']) for p in manifest['packages'] for pod in p['pods']})
         lines += ['', 'Native CocoaPods versions: ' + ', '.join(f'{name} {value}' for name, value in pods)]
     if CHANNEL in DOWNLOAD_CHANNELS:
@@ -954,13 +930,13 @@ def collect_validation(args):
                 claims = 'auth_time,amr' if amr else 'auth_time'
                 if wrapper:
                     claims += ' wrapper=wrapperIdentifier'
-                probes = [re.fullmatch(r'PASS classes=(\d+) selectors=(\d+) claims=' + claims + r'(?: firebase12=FIRAuth,FIRAnalytics,FIRFirestore)?', c)
+                probes = [re.fullmatch(r'PASS classes=(\d+) selectors=(\d+) claims=' + claims + r'(?: firebase13=FIRAuth,FIRAnalytics,FIRFirestore)?', c)
                           for c in result['Checks']]
                 require(any(p and int(p[1]) >= 8 and int(p[2]) >= (73 if wrapper else 71 if amr else 67) for p in probes),
                         'Missing or incomplete Sign-In claims runtime evidence')
             if name == 'combined':
-                require(any(re.fullmatch(r'PASS classes=\d+ selectors=\d+(?: claims=auth_time(?:,amr(?: wrapper=wrapperIdentifier)?)?)? firebase12=FIRAuth,FIRAnalytics,FIRFirestore', c)
-                            for c in result['Checks']), 'Missing combined Firebase 12 runtime evidence')
+                require(any(re.fullmatch(r'PASS classes=\d+ selectors=\d+(?: claims=auth_time(?:,amr(?: wrapper=wrapperIdentifier)?)?)? firebase13=FIRAuth,FIRAnalytics,FIRFirestore', c)
+                            for c in result['Checks']), 'Missing combined Firebase 13 runtime evidence')
         if CHANNEL == 'firebase':
             # The file name alone does not prove which host produced the result.
             require(result.get('Platform') == ('macos' if name.startswith('macos-') else 'ios'),
@@ -1110,8 +1086,8 @@ def main():
     p.add_argument('--output', default=f'output/{CHANNEL}-feed-check.json')
     p = sub.add_parser('prepare')
     p.add_argument('--plan', default=f'output/{CHANNEL}-plan.json')
-    # The packed Firebase packages are written to their own folder, apart from the legacy producer's.
-    p.add_argument('--package-dir', default='output/firebase13' if CHANNEL == 'firebase' else 'output')
+    # These two producers write the packages of a release to a folder of their own.
+    p.add_argument('--package-dir', default={'firebase': 'output/firebase13', 'signin': 'output/signin-packages'}.get(CHANNEL, 'output'))
     p.add_argument('--output', default=f'output/{CHANNEL}-candidate')
     p.add_argument('--online', action='store_true')
     p = sub.add_parser('finalize')

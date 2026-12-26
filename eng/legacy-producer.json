@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "cocoapods": "1.17.0",
   "commit": "abfbe3198b72ded12dbabc026df1e090a7345782",
   "tree": "db5ce3cefb6492da41d0ddee10d1dfa7570877f2",
   "artifacts": [
