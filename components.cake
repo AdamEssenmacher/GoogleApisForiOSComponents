@@ -33,7 +33,7 @@ Artifact GOOGLE_NANOPB_ARTIFACT                    = new Artifact ("Google.Nanop
 Artifact GOOGLE_GOOGLE_UTILITIES_ARTIFACT          = new Artifact ("Google.GoogleUtilities",          "8.1.5.3",     "15.0", ComponentGroup.Google, csprojName: "GoogleUtilities");
 Artifact GOOGLE_GOOGLE_DATA_TRANSPORT_ARTIFACT     = new Artifact ("Google.GoogleDataTransport",      "10.1.1.0",    "15.0", ComponentGroup.Google, csprojName: "GoogleDataTransport");
 // MLKit artifacts available to be built. These artifacts generate NuGets.
-Artifact MLKIT_CORE_ARTIFACT                     = new Artifact ("MLKit.Core",                        "12.0.0.3",  "16.0", ComponentGroup.MLKit, csprojName: "Core");
+Artifact MLKIT_CORE_ARTIFACT                     = new Artifact ("MLKit.Core",                        "12.0.0.4",  "16.0", ComponentGroup.MLKit, csprojName: "Core");
 Artifact MLKIT_TEXT_RECOGNITION                  = new Artifact ("MLKit.TextRecognition",             "1.0.0.3",   "15.0", ComponentGroup.MLKit, csprojName: "TextRecognition");
 Artifact MLKIT_VISION                            = new Artifact ("MLKit.Vision",                      "3.0.0",     "15.0", ComponentGroup.MLKit, csprojName: "Vision");
 Artifact MLKIT_TEXT_RECOGNITION_LATIN            = new Artifact ("MLKit.TextRecognition.Latin",       "1.4.0.3",   "15.0", ComponentGroup.MLKit, csprojName: "TextRecognitionLatin");
@@ -42,7 +42,7 @@ Artifact MLKIT_TEXT_RECOGNITION_DEVANAGARI       = new Artifact ("MLKit.TextReco
 Artifact MLKIT_TEXT_RECOGNITION_JAPANESE         = new Artifact ("MLKit.TextRecognition.Japanese",    "1.0.0.3",   "15.0", ComponentGroup.MLKit, csprojName: "TextRecognitionJapanese");
 Artifact MLKIT_TEXT_RECOGNITION_KOREAN           = new Artifact ("MLKit.TextRecognition.Korean",      "1.0.0.3",   "15.0", ComponentGroup.MLKit, csprojName: "TextRecognitionKorean");
 Artifact MLKIT_FACE_DETECTION                    = new Artifact ("MLKit.FaceDetection",               "1.5.0",     "15.0", ComponentGroup.MLKit, csprojName: "FaceDetection");
-Artifact MLKIT_BARCODE_SCANNING                  = new Artifact ("MLKit.BarcodeScanning",             "6.0.0.3",   "16.0", ComponentGroup.MLKit, csprojName: "BarcodeScanning");
+Artifact MLKIT_BARCODE_SCANNING                  = new Artifact ("MLKit.BarcodeScanning",             "6.0.0.4",   "16.0", ComponentGroup.MLKit, csprojName: "BarcodeScanning");
 Artifact MLKIT_DIGITAL_INK_RECOGNITION           = new Artifact ("MLKit.DigitalInkRecognition",       "1.5.0",     "15.0", ComponentGroup.MLKit, csprojName: "DigitalInkRecognition");
 Artifact MLKIT_IMAGE_LABELING                    = new Artifact ("MLKit.ImageLabeling",               "1.5.0",     "15.0", ComponentGroup.MLKit, csprojName: "ImageLabeling");
 Artifact MLKIT_OBJECT_DETECTION                  = new Artifact ("MLKit.ObjectDetection",             "1.5.0",     "15.0", ComponentGroup.MLKit, csprojName: "ObjectDetection");
@@ -153,7 +153,8 @@ void SetArtifactsDependencies ()
 	GOOGLE_GOOGLE_UTILITIES_ARTIFACT.Dependencies      = null;
 	GOOGLE_GOOGLE_DATA_TRANSPORT_ARTIFACT.Dependencies = new [] { GOOGLE_NANOPB_ARTIFACT, GOOGLE_PROMISES_OBJC_ARTIFACT };
 
-	MLKIT_CORE_ARTIFACT.Dependencies                = new [] { FIREBASE_CORE_ARTIFACT };
+	// These two reference the shared Google packages by NuGet version range, so nothing here has to be built first.
+	MLKIT_CORE_ARTIFACT.Dependencies                = null;
 	MLKIT_TEXT_RECOGNITION.Dependencies             = new [] { FIREBASE_CORE_ARTIFACT, MLKIT_CORE_ARTIFACT };
 	MLKIT_VISION.Dependencies                       = new [] { FIREBASE_CORE_ARTIFACT, MLKIT_CORE_ARTIFACT };
 	MLKIT_TEXT_RECOGNITION_LATIN.Dependencies       = new [] { FIREBASE_CORE_ARTIFACT, MLKIT_CORE_ARTIFACT, MLKIT_TEXT_RECOGNITION };
@@ -162,7 +163,7 @@ void SetArtifactsDependencies ()
 	MLKIT_TEXT_RECOGNITION_JAPANESE.Dependencies    = new [] { FIREBASE_CORE_ARTIFACT, MLKIT_CORE_ARTIFACT, MLKIT_TEXT_RECOGNITION };
 	MLKIT_TEXT_RECOGNITION_KOREAN.Dependencies      = new [] { FIREBASE_CORE_ARTIFACT, MLKIT_CORE_ARTIFACT, MLKIT_TEXT_RECOGNITION };
 	MLKIT_FACE_DETECTION.Dependencies               = new [] { FIREBASE_CORE_ARTIFACT, MLKIT_CORE_ARTIFACT };
-	MLKIT_BARCODE_SCANNING.Dependencies             = new [] { FIREBASE_CORE_ARTIFACT, MLKIT_CORE_ARTIFACT };
+	MLKIT_BARCODE_SCANNING.Dependencies             = new [] { MLKIT_CORE_ARTIFACT };
 	MLKIT_DIGITAL_INK_RECOGNITION.Dependencies      = new [] { FIREBASE_CORE_ARTIFACT, MLKIT_CORE_ARTIFACT };
 	MLKIT_IMAGE_LABELING.Dependencies               = new [] { FIREBASE_CORE_ARTIFACT, MLKIT_CORE_ARTIFACT, MLKIT_VISION };
 	MLKIT_OBJECT_DETECTION.Dependencies             = new [] { FIREBASE_CORE_ARTIFACT, MLKIT_CORE_ARTIFACT, MLKIT_VISION };

@@ -607,7 +607,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_prepare_reads_each_channels_packages_from_where_they_are_built(self):
         self.addCleanup(release.configure_channel, 'firebase')
-        for channel, expected in (('firebase', 'output/firebase13'), ('signin', 'output/signin-packages'), ('maps', 'output'), ('places', 'output')):
+        for channel, expected in (('firebase', 'output/firebase13'), ('signin', 'output/signin-packages'), ('maps', 'output'), ('places', 'output'), ('mlkit', 'output')):
             with self.subTest(channel=channel), patch.object(sys, 'argv', ['release.py', '--channel', channel, 'prepare']), \
                     patch.object(release, 'prepare') as prepare:
                 release.main()

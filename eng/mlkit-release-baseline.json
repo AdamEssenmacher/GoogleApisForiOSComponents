@@ -1,0 +1,16 @@
+{
+  "packages": [
+    {
+      "fingerprint": "3abf52c3ffc047cb3656bbe71adb89a4c2d33f8d710fe16a3983a3757b10ff07",
+      "id": "AdamE.MLKit.iOS.Core",
+      "version": "12.0.0.3"
+    },
+    {
+      "fingerprint": "0c9c562ca32685c533b0f241ae2d89a8abed6edff8e89d52e403161444374b2a",
+      "id": "AdamE.MLKit.iOS.BarcodeScanning",
+      "version": "6.0.0.3"
+    }
+  ],
+  "published": false,
+  "schemaVersion": 1
+}

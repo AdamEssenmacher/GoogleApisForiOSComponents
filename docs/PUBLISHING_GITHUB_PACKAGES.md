@@ -2,8 +2,8 @@
 
 This repository publishes Firebase `.nupkg` files and their repository-owned dependencies
 to GitHub Packages and NuGet.org through the approved [Firebase release workflow](FIREBASE_RELEASES.md).
-The same workflow has separate channels for [Google Sign-In](SIGNIN_RELEASES.md) and for
-[Google Maps and Google Places](MAPS_PLACES_RELEASES.md).
+The same workflow has separate channels for [Google Sign-In](SIGNIN_RELEASES.md),
+[Google Maps and Google Places](MAPS_PLACES_RELEASES.md), and [ML Kit](MLKIT_RELEASES.md).
 
 ## How Publishing Works
 

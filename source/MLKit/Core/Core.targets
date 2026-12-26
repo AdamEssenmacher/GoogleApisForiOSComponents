@@ -54,6 +54,8 @@
         <Kind>Framework</Kind>
         <SmartLink>True</SmartLink>
         <ForceLoad>True</ForceLoad>
+        <!-- The SDK calls methods it defines in Objective-C categories, which the linker drops without this. -->
+        <LinkerFlags>-ObjC</LinkerFlags>
         <Frameworks>AVFoundation Accelerate CoreGraphics CoreMedia CoreVideo Foundation LocalAuthentication UIKit</Frameworks>
       </NativeReference>
       <!-- From https://dl.google.com/dl/cpdc/10ddbf30d0514f6d/MLImage-1.0.0-beta5.tar.gz -->

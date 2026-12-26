@@ -6,15 +6,17 @@ what it depends on:
 
 | Products | Built from | Why |
 | --- | --- | --- |
-| Cast, Tag Manager, ML Kit Core and Barcode Scanning | The source commit pinned in `eng/legacy-producer.json`, in an isolated workspace | They depend on packages that Firebase 13 migrated, and still need those packages as they were before the migration. |
+| Cast, Tag Manager | The source commit pinned in `eng/legacy-producer.json`, in an isolated workspace | They depend on packages that Firebase 13 migrated, and still need those packages as they were before the migration. |
 | Sign-In | Sources pinned in `tools/signin-native/`, against the Firebase 13 packages | It moved to the migrated packages in 10.1.0.3. See [SIGNIN_RELEASES.md](SIGNIN_RELEASES.md). |
 | Maps, Places, User Messaging Platform, Analytics | This checkout, with the original Cake tasks | Nothing they build against changed in the migration. |
+| ML Kit Core and Barcode Scanning | This checkout, with the original Cake tasks | They take the migrated packages from NuGet, by ranges that accept both versions. See [MLKIT_RELEASES.md](MLKIT_RELEASES.md). |
 | The 23 Firebase 13 packages | The verified archive | See [FIREBASE_13_NATIVE_DELIVERY.md](FIREBASE_13_NATIVE_DELIVERY.md). |
 
 The split is computed from the dependency graph recorded in the lock, so a product
 builds from this checkout once nothing in its closure is a migrated package. `REBUILT` in
 `tools/legacy/producer.py` names the products that moved to the migrated packages and
-the script that builds each one; the lock's record of them is no longer used.
+the script that builds each one, and `UNLOCKED` the products that no longer need the old
+versions and build from this checkout. The lock's record of both is no longer used.
 
 Maps, Places and the other products built from this checkout are built exactly
 as they were before, so a change to one is built and validated from the commit

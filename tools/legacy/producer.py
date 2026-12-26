@@ -25,6 +25,8 @@ MANIFEST='source/Firebase/native-assets.json'
 PRODUCTION={'externals','libs','nuget','build','ci'}
 # Products that moved to the Firebase 13 packages since the lock was made, and what builds them now.
 REBUILT={'Google.SignIn':'tools/signin-native/build.py'}
+# Products that since the lock was made take the migrated packages from NuGet by version range, so they build from this checkout.
+UNLOCKED={'MLKit.Core','MLKit.BarcodeScanning'}
 
 
 def run(args, root=ROOT, **kwargs):
@@ -72,7 +74,7 @@ def partition(data, manifest):
     """The keys of the migrated packages, and of the products that still build against their old versions."""
     migrated_ids={p['id'] for p in manifest['packages']}
     migrated={p['key'] for p in data['artifacts'] if p['artifactId'] in migrated_ids}
-    locked={p['key'] for p in data['artifacts'] if p['key'] not in migrated and p['key'] not in REBUILT and any(d['key'] in migrated for d in closure(data,[p['key']]))}
+    locked={p['key'] for p in data['artifacts'] if p['key'] not in migrated and p['key'] not in REBUILT and p['key'] not in UNLOCKED and any(d['key'] in migrated for d in closure(data,[p['key']]))}
     return migrated,locked
 
 
@@ -116,7 +118,7 @@ def plan(data, manifest, names, mode='auto', checkout=None):
     # The explicit legacy mode asks for the migrated packages as they were, for fixtures.
     legacy=[n for n in selected if n in locked or (mode=='legacy' and n in migrated)]
     modern=[] if mode=='legacy' else [n for n in selected if n in migrated]
-    # Nothing these products build against changed in the migration, so they have no baseline to keep.
+    # Nothing these products build against changed in the migration, or they accept both versions, so they have no baseline to keep.
     direct=[n for n in selected if n not in locked and n not in migrated and n not in REBUILT]
     rebuilt=[n for n in selected if n in REBUILT]
     return {'legacy':legacy,'firebase13':modern,'rebuilt':rebuilt,'direct':direct,'legacyPackages':closure(data,legacy)}

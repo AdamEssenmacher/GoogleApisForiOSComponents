@@ -65,7 +65,7 @@ class LegacyProducerTests(unittest.TestCase):
         self.assertEqual(build('libs','Google.GoogleUtilities,Google.SignIn'),({'Google.GoogleUtilities'},False))
 
     def test_deferred_products_keep_their_historical_closures(self):
-        for key in ('Google.Cast','Google.TagManager','MLKit.Core','MLKit.BarcodeScanning'):
+        for key in ('Google.Cast','Google.TagManager'):
             with self.subTest(key=key):
                 plan=producer.plan(self.data,self.manifest,key)
                 self.assertFalse(plan['firebase13']);self.assertFalse(plan['direct'])
@@ -77,10 +77,13 @@ class LegacyProducerTests(unittest.TestCase):
     def test_a_product_with_no_migrated_dependency_builds_from_the_checkout(self):
         # Nothing in the lock describes how these build, so an edit to one never waits on a new baseline.
         for mode in ('auto','legacy'):
-            for key in ('Google.Maps','Google.Places','Google.UserMessagingPlatform','Google.Analytics'):
+            for key in ('Google.Maps','Google.Places','Google.UserMessagingPlatform','Google.Analytics','MLKit.Core','MLKit.BarcodeScanning'):
                 with self.subTest(key=key,mode=mode):
                     plan=producer.plan(self.data,self.manifest,key,mode)
                     self.assertEqual((plan['direct'],plan['legacy'],plan['firebase13'],plan['legacyPackages']),([key],[],[],[]))
+        # The checkout's build packs whatever a product depends on in components.cake, so these may only depend on each other.
+        registry=producer.checkout_registry()
+        self.assertEqual({key:registry[key] for key in producer.UNLOCKED},{'MLKit.Core':[],'MLKit.BarcodeScanning':['MLKit.Core']})
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);data=self.git_fixture(root)
             with producer.source_tree(root) as stage:
@@ -108,7 +111,7 @@ class LegacyProducerTests(unittest.TestCase):
         self.assertEqual(len(default['firebase13']),23)
         self.assertEqual(set(default['legacy'])|set(default['firebase13'])|set(default['rebuilt'])|set(default['direct']),{p['key'] for p in self.data['artifacts']})
         self.assertEqual(len(default['legacy'])+len(default['firebase13'])+len(default['rebuilt'])+len(default['direct']),len(self.data['artifacts']))
-        self.assertEqual(default['legacy'],['Google.Cast','Google.TagManager','MLKit.Core','MLKit.BarcodeScanning'])
+        self.assertEqual(default['legacy'],['Google.Cast','Google.TagManager'])
         mixed=producer.plan(self.data,self.manifest,'Google.SignIn,Google.Cast,Firebase.Auth,Google.Maps')
         self.assertEqual(mixed['rebuilt'],['Google.SignIn']);self.assertEqual(mixed['legacy'],['Google.Cast']);self.assertEqual(mixed['firebase13'],['Firebase.Auth']);self.assertEqual(mixed['direct'],['Google.Maps'])
         modern=producer.plan(self.data,self.manifest,'Google.GoogleAppMeasurement')
@@ -126,7 +129,7 @@ class LegacyProducerTests(unittest.TestCase):
         self.assertNotIn('Google.Independent',[p['key'] for p in named['legacyPackages']])
         # One that needs packages the producer packs elsewhere is refused by name, and in an unfiltered build.
         for names in ('MLKit.FaceDetection',''):
-            with self.assertRaisesRegex(ValueError,'MLKit.FaceDetection cannot build from this checkout: it depends on Firebase.Core, Google.GoogleUtilities, MLKit.Core'):
+            with self.assertRaisesRegex(ValueError,'MLKit.FaceDetection cannot build from this checkout: it depends on Firebase.Core, Google.GoogleUtilities, which'):
                 producer.plan(self.data,self.manifest,names,checkout=checkout)
         del checkout['MLKit.FaceDetection']
         default=producer.plan(self.data,self.manifest,'',checkout=checkout)
