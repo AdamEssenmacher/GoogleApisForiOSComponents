@@ -50,7 +50,11 @@ DOWNLOAD_CHANNELS = {
                'packages': ('AdamE.Google.iOS.Places',)},
     'mlkit': {'label': 'ML Kit Barcode Scanning', 'tagPrefix': 'mlkit-barcode-scanning-v',
               'root': 'AdamE.MLKit.iOS.BarcodeScanning', 'target': 'MLKit',
-              'packages': ('AdamE.MLKit.iOS.Core', 'AdamE.MLKit.iOS.BarcodeScanning')},
+              'packages': ('AdamE.MLKit.iOS.Core', 'AdamE.MLKit.iOS.BarcodeScanning'),
+              # tests/E2E/MLKit/run.py can run fewer variants; a release needs them all.
+              'cases': {f'AdamE.MLKit.iOS.{name}-is-the-candidate' for name in ('Core', 'BarcodeScanning')}
+                       | {f'{variant}-{check}' for variant in ('alone', 'firebase12', 'firebase13')
+                          for check in ('device-build', 'simulator-build', 'scan')}},
 }
 DOWNLOAD_PACKAGE_IDS = {p for c in DOWNLOAD_CHANNELS.values() for p in c['packages']}
 # What a download-only package holds or depends on beyond its binding and its hook. ML Kit's SDK links
@@ -733,6 +737,16 @@ def download_package_files(package_id, icon):
         rf'lib/net10\.0-ios[0-9.]*/{assembly}\.({kinds})')
 
 
+def embedded_framework_files(framework):
+    """Every file an open-source framework built from its pod may hold, so no SDK can be nested inside it."""
+    name = re.escape(framework.removesuffix('.xcframework'))
+    resource = rf'Info\.plist|{name}(_\w+)?_Privacy\.bundle/(Contents/)?(Resources/)?(Info\.plist|PrivacyInfo\.xcprivacy)'
+    # A Mac Catalyst slice is versioned: its top-level Headers, Modules and Resources are links.
+    content = (rf'{name}|Headers|Modules|Resources|Headers/[^/]+\.h|Modules/module\.modulemap|'
+               rf'_CodeSignature/CodeResources|(Resources/)?({resource})')
+    return re.compile(rf'{name}\.xcframework/(Info\.plist|[^/]+/{name}\.framework/(Versions/Current|(Versions/A/)?({content})))')
+
+
 def inspect_download_package(data, package, packages=None, new_commit=None):
     """Inspect a binding whose native SDK the consumer's build downloads.
 
@@ -775,7 +789,8 @@ def inspect_download_package(data, package, packages=None, new_commit=None):
             require(bool(resources), f"Missing native resources: {info['id']}")
             for name in resources:
                 with zipfile.ZipFile(io.BytesIO(archive.read(name))) as native:
-                    others = sorted(n for n in native.namelist() if n != 'manifest' and not n.startswith(embedded + '/'))
+                    expected = embedded_framework_files(embedded)
+                    others = sorted(n for n in native.namelist() if n != 'manifest' and not n.endswith('/') and not expected.fullmatch(n))
                     require(not others, f"Unexpected native resources: {info['id']} ({', '.join(others[:5])})")
                     libraries = plistlib.loads(native.read(embedded + '/Info.plist'))['AvailableLibraries']
                     require({'', 'simulator'} <= {lib.get('SupportedPlatformVariant', '') for lib in libraries},
@@ -978,6 +993,8 @@ def collect_validation(args):
             require(result.get('Target') == DOWNLOAD_CHANNELS[CHANNEL]['target'], f'{name} evidence is for another package')
             require(version(result.get('PackageVersion') or '0.0.0') == version(root_package(manifest['packages'])['version']),
                     f'{name} evidence is for another package version')
+            missing = sorted(DOWNLOAD_CHANNELS[CHANNEL].get('cases', set()) - {c.get('Name') for c in cases})
+            require(not missing, f"{name} evidence is missing cases: {', '.join(missing)}")
         if CHANNEL == 'signin':
             require(result.get('sourceCommit') == os.environ.get('BUILD_COMMIT'), 'Consumer evidence has wrong source commit')
             require(result.get('packageHashes') and result.get('Checks'), 'Missing Sign-In consumer evidence')

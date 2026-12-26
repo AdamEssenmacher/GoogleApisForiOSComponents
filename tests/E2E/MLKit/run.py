@@ -139,7 +139,8 @@ def scan(app, device):
     bundle = next((app / 'bin').glob(f'**/{SIMULATOR}/*.app'))
     simctl('install', device, str(bundle))
     try:
-        output = run('xcrun', 'simctl', 'launch', '--console-pty', '--terminate-running-process', device, BUNDLE, timeout=90).stdout
+        # The app exits by itself; the generous limit is for a hang, on a Mac that may be busy with other work.
+        output = run('xcrun', 'simctl', 'launch', '--console-pty', '--terminate-running-process', device, BUNDLE, timeout=300).stdout
     except subprocess.TimeoutExpired as error:
         output = (error.stdout or b'').decode(errors='replace') + '\nTimed out'
     (app.parent / 'simulator.log').write_text(output)

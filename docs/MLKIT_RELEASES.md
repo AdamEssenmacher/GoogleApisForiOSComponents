@@ -11,8 +11,8 @@ environment, approval, publication queue and recovery. This page covers what dif
 
 Google's ML Kit SDK is proprietary. The packages carry the bindings and MSBuild hooks that download
 the SDK from Google during the consumer's build. `Core` also carries GoogleToolboxForMac, which is
-open source and built from its pod. Package inspection rejects any other file, any other native
-framework, and any download that is not the pinned SDK archive on `dl.google.com`.
+open source and built from its pod. Package inspection rejects any other file, including one nested
+inside that framework, and any download that is not the pinned SDK archive on `dl.google.com`.
 
 The SDK links against shared packages that Firebase releases publish. `Core` declares a version range
 for each, and inspection fails if one is missing:
@@ -56,8 +56,8 @@ python3 tests/E2E/MLKit/run.py --package-dir output
 
 The test restores the packed files, draws a QR code and reads it back with ML Kit in the iOS
 Simulator, in three apps: ML Kit alone through a class library, and ML Kit with Firebase Auth and
-Google Sign-In from the Firebase 12 and the Firebase 13 generation. A NuGet version-conflict warning
-fails the build. Each app is also linked for a device, but not run on one.
+Google Sign-In from the Firebase 12 and the Firebase 13 generation. `--variants` runs fewer of them
+while developing; a release needs all three. A NuGet version-conflict warning fails the build. Each app is also linked for a device, but not run on one.
 
 The ML Kit SDK has no arm64 simulator slice, so the test needs an installed iOS runtime that runs
 x86_64 apps, such as iOS 18.6; iOS 27 runtimes do not. It creates its own simulator with the newest

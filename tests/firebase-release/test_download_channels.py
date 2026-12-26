@@ -191,11 +191,12 @@ BARCODE = {'id': 'AdamE.MLKit.iOS.BarcodeScanning', 'version': '6.0.0.4', 'finge
            'project': 'source/MLKit/BarcodeScanning/BarcodeScanning.csproj', 'dependencies': [CORE['id']],
            'pods': [{'Name': 'MLKitBarcodeScanning', 'Version': '6.0.0'}]}
 MLKIT = {p['id']: p for p in (CORE, BARCODE)}
+CASES = release.DOWNLOAD_CHANNELS['mlkit']['cases']
 SHARED = {'GTMSessionFetcher': '[3.5.0, 6.0.0)', 'GoogleDataTransport': '[10.1.0, 11.0.0)', 'GoogleUtilities': '[8.1.0, 9.0.0)',
           'Nanopb': '[3.30910.0, 4.0.0)', 'PromisesObjC': '[2.4.0, 3.0.0)'}
 
 
-def mlkit_package(package, dependencies=None, archives=None, native=('GoogleToolboxForMac.xcframework/ios-arm64/x',), extra=(),
+def mlkit_package(package, dependencies=None, archives=None, native=('GoogleToolboxForMac.xcframework/ios-arm64/GoogleToolboxForMac.framework/GoogleToolboxForMac',), extra=(),
                   variants=('', 'simulator')):
     core, assembly = package is CORE, package['id'].replace('AdamE.', '').replace('.iOS.', '.')
     if dependencies is None:
@@ -262,7 +263,20 @@ class MLKitChannelTests(unittest.TestCase):
 
     def test_core_carries_its_open_source_framework_and_no_google_sdk(self):
         with self.assertRaisesRegex(ValueError, 'Unexpected native resources.*MLKitCommon'):
-            self.inspect(CORE, native=('GoogleToolboxForMac.xcframework/x', 'MLKitCommon.framework/MLKitCommon'))
+            self.inspect(CORE, native=('MLKitCommon.framework/MLKitCommon',))
+        # Nor nested in the framework it does carry, where nothing references it and the scan tests would still pass.
+        own = 'GoogleToolboxForMac.xcframework/ios-arm64/GoogleToolboxForMac.framework'
+        for name in ('GoogleToolboxForMac.xcframework/ios-arm64/MLKitCommon.framework/MLKitCommon',
+                     'GoogleToolboxForMac.xcframework/MLKitCommon.framework/MLKitCommon', own + '/Frameworks/MLKitCommon.framework/MLKitCommon',
+                     own + '/MLKitCommon', own + '/Resources/MLKitCommon', own + '/Headers/MLKitCommon'):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'Unexpected native resources.*MLKitCommon'):
+                self.inspect(CORE, native=(own + '/GoogleToolboxForMac', name))
+        catalyst = 'GoogleToolboxForMac.xcframework/ios-arm64_x86_64-maccatalyst/GoogleToolboxForMac.framework'
+        self.inspect(CORE, native=[own + '/' + n for n in (
+            'GoogleToolboxForMac', 'Info.plist', 'Headers/GTMNSData+zlib.h', 'Modules/module.modulemap', '_CodeSignature/CodeResources',
+            'GoogleToolboxForMac_Privacy.bundle/PrivacyInfo.xcprivacy', 'GoogleToolboxForMac_Logger_Privacy.bundle/Info.plist')] + [catalyst + '/' + n for n in (
+            'GoogleToolboxForMac', 'Headers', 'Resources', 'Versions/Current', 'Versions/A/GoogleToolboxForMac', 'Versions/A/Resources/Info.plist',
+            'Versions/A/Resources/GoogleToolboxForMac_Privacy.bundle/Contents/Resources/PrivacyInfo.xcprivacy')])
         with self.assertRaisesRegex(ValueError, 'Missing native resources'):
             self.inspect(CORE, native=())
         with self.assertRaisesRegex(ValueError, 'Missing native platform slices'):
@@ -281,13 +295,26 @@ class MLKitChannelTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, dict.fromkeys(release.DOWNLOAD_STEP_OUTCOMES.values(), 'success')):
             folder = Path(tmp)
             release.write(folder / 'manifest.json', {'channel': 'mlkit', 'packages': [{**p, 'sha256': p['id']} for p in (CORE, BARCODE)]})
-            result = {'Success': True, 'Target': 'MLKit', 'PackageVersion': '6.0.0.4', 'Cases': [{'Name': 'alone-scan', 'Success': True}]}
+            result = {'Success': True, 'Target': 'MLKit', 'PackageVersion': '6.0.0.4',
+                      'Cases': [{'Name': name, 'Success': True} for name in sorted(CASES)]}
             arguments = types.SimpleNamespace(results_dir=folder, package_dir=folder)
             release.write(folder / 'simulator.json', result)
             release.collect_validation(arguments)
             release.write(folder / 'simulator.json', {**result, 'PackageVersion': '12.0.0.4'})
             with self.assertRaisesRegex(ValueError, 'another package version'):
                 release.collect_validation(arguments)
+            for name in CASES:
+                with self.subTest(missing=name):
+                    release.write(folder / 'simulator.json', {**result, 'Cases': [c for c in result['Cases'] if c['Name'] != name]})
+                    with self.assertRaisesRegex(ValueError, 'missing cases: ' + name):
+                        release.collect_validation(arguments)
+
+    def test_the_required_cases_are_the_ones_the_consumer_test_records(self):
+        spec = importlib.util.spec_from_file_location('mlkit_run', ROOT / 'tests/E2E/MLKit/run.py')
+        run = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(run)
+        self.assertEqual(CASES, {f'{package}-is-the-candidate' for package in run.IDS}
+                         | {f'{variant}-{check}' for variant in run.VARIANTS for check in ('device-build', 'simulator-build', 'scan')})
 
     def test_only_the_channels_own_test_tooling_is_a_validation_input(self):
         files = ['tests/E2E/MLKit/run.py', 'component_publish.cake', 'source/MLKit/Core/Core.targets', 'components.cake',
