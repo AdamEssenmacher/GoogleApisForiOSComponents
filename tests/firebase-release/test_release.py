@@ -441,6 +441,25 @@ class ReleaseTests(unittest.TestCase):
                 # Stays set when nothing in this run triggered the release, so Sign-In keeps waiting.
                 self.assertTrue(result['unpublished'])
 
+    def test_a_new_support_package_holds_signin_before_a_firebase_release_is_configured(self):
+        config = {'releaseVersion': None, 'minimumFirebaseVersion': '12.12.0',
+                  'nativeBuild': {'runner': 'xcode-27.1', 'xcode': '27.1'}}
+        old = [{**self.p, 'id': name, 'version': '8.1.5.3', 'project': 'source/Firebase/Core/Core.csproj', 'firebase': False}
+               for name in ('AdamE.Google.iOS.GoogleUtilities', 'AdamE.Google.iOS.Nanopb')]
+        # Sign-In publishes only its own support packages, so a change to another package does not hold it.
+        for changed, held in ((None, False), ('AdamE.Google.iOS.Nanopb', False), ('AdamE.Google.iOS.GoogleUtilities', True)):
+            new = [{**p, 'version': '8.1.5.4', 'fingerprint': 'new'} if p['id'] == changed else p for p in old]
+            with self.subTest(changed=changed), tempfile.TemporaryDirectory() as tmp, \
+                    patch.object(release, 'snapshot', return_value=new), \
+                    patch.object(release, 'read', side_effect=[[], config, {'packages': old}, {'packages': old}]), \
+                    patch.object(release, 'git_file', side_effect=[{'packages': old}, config]), \
+                    patch.object(release, 'run', side_effect=['Readme.md', 'abc']):
+                dest = Path(tmp) / 'plan.json'
+                release.plan(types.SimpleNamespace(metadata='unused', online=False, base='base', manual=False, output=dest))
+                result = json.loads(dest.read_text())
+                self.assertFalse(result['eligible'])
+                self.assertEqual(result['unpublished'], held)
+
     def test_every_surface_lane_needs_coverage_evidence(self):
         coverage = {'Target': 'all', 'SurfaceCount': 2, 'ExercisedCount': 2, 'WaivedCount': 0, 'FailedCount': 0}
         self.assertLessEqual(release.SURFACE_VALIDATIONS, set(release.VALIDATIONS))
@@ -588,7 +607,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_prepare_reads_each_channels_packages_from_where_they_are_built(self):
         self.addCleanup(release.configure_channel, 'firebase')
-        for channel, expected in (('firebase', 'output/firebase13'), ('signin', 'output'), ('maps', 'output'), ('places', 'output')):
+        for channel, expected in (('firebase', 'output/firebase13'), ('signin', 'output/signin-packages'), ('maps', 'output'), ('places', 'output')):
             with self.subTest(channel=channel), patch.object(sys, 'argv', ['release.py', '--channel', channel, 'prepare']), \
                     patch.object(release, 'prepare') as prepare:
                 release.main()
@@ -611,8 +630,8 @@ class ReleaseTests(unittest.TestCase):
             tree(root)
             metadata = [{'id': 'AdamE.Firebase.iOS.' + name, 'version': '13.1.1', 'dependencies': [],
                          'project': f'source/{name}/{name}.csproj'} for name in ('Core', 'SignIn')]
-            def prints(config_root=None):
-                return [p['fingerprint'] for p in release.snapshot_at(metadata, root, set(), config_root)]
+            def prints():
+                return [p['fingerprint'] for p in release.snapshot_at(metadata, root, set())]
 
             # Without an ownership manifest nothing is packed from the archive.
             unpacked = prints()
@@ -638,11 +657,35 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(prints(), unpacked)
             (root / 'source/Firebase/native-assets.json').unlink()
 
-            # Sources locked at an earlier commit are still built by the checkout's runner and Xcode.
-            self.assertEqual(prints(root), unpacked)
-            checkout = Path(tmp) / 'later'
-            tree(checkout, xcode='27.4')
-            self.assertNotEqual(prints(checkout)[1], unpacked[1])
+            # The runner and Xcode are inputs of every package.
+            tree(root, xcode='27.4')
+            self.assertNotEqual(prints()[1], unpacked[1])
+
+    def test_signin_native_sources_are_inputs_of_its_own_package_only(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(release, 'build_fingerprint', return_value='normalized-cake'):
+            root = Path(tmp).resolve()
+            source = release.SIGNIN_PRODUCER + 'Package.resolved'
+            release.write(root / release.CONFIG, {'nativeBuild': {'runner': 'xcode-27.3', 'xcode': '27.3'}})
+            for name in ('Directory.Build.props', 'global.json', '.config/dotnet-tools.json', 'source/AssemblyInfo.cs', source):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text('input')
+            metadata = []
+            for name in ('GoogleUtilities', 'SignIn'):
+                (root / (name + '.csproj')).write_text(f'<Project><PropertyGroup><PackageId>AdamE.Google.iOS.{name}</PackageId>'
+                                                       '<PackageVersion>1.0.0</PackageVersion></PropertyGroup></Project>')
+                metadata.append({'id': 'AdamE.Google.iOS.' + name, 'version': '1.0.0', 'dependencies': [], 'project': name + '.csproj'})
+            def prints():
+                return [p['fingerprint'] for p in release.snapshot_at(metadata, root, {source})]
+            before = prints()
+            # A packed file that is not in the repository is left by a native build in this checkout.
+            project = root / 'SignIn.csproj'
+            project.write_text(project.read_text().replace('</Project>', '<ItemGroup><None Include="built.json" Pack="True" /></ItemGroup></Project>'))
+            (root / 'built.json').write_text('build record')
+            self.assertEqual(prints(), before)
+            (root / source).write_text('another revision')
+            after = prints()
+            self.assertEqual(before[0], after[0])
+            self.assertNotEqual(before[1], after[1])
 
     def test_publish_retry_only_writes_missing_feed(self):
         with tempfile.TemporaryDirectory() as tmp:

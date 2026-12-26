@@ -59,10 +59,12 @@ This can happen when using MSBuild solution-level targets with some .NET SDK ver
 
 ### NU1101: Unable to find package AdamE.Google.iOS.AppCheckCore
 
-Some packages depend on other packages built from this repository. The Cake script handles dependency-first packing. If restore still fails, run the component build through Cake instead of building the project directly:
+Some packages depend on other packages built from this repository. The Cake script handles dependency-first packing, so run the component build through Cake instead of building the project directly.
+
+Sign-In is the exception: on its own it restores its support packages from nuget.org. If this checkout's versions are not published yet, name the support packages too, and Sign-In is built against the ones just packed:
 
 ```sh
-dotnet tool run dotnet-cake -- --target=nuget --names=Google.SignIn
+dotnet tool run dotnet-cake -- --target=nuget --names=Google.AppCheckCore,Google.GTMSessionFetcher,Google.SignIn
 ```
 
 ### Code signing errors during xcframework build

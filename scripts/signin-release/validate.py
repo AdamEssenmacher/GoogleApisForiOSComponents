@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect the sealed Sign-In closure and retain exact CocoaPods resolution evidence."""
+"""Inspect the sealed Sign-In package against its own native build, and keep that build's record."""
 import hashlib
 import importlib.util
 import io
@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 import plistlib
 import re
-import shutil
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -15,21 +14,13 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('release', ROOT / 'scripts/firebase-release/release.py')
 release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
+spec = importlib.util.spec_from_file_location('signin_native', ROOT / 'tools/signin-native/build.py')
+native = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(native)
 
 
-def pod_versions(text):
-    versions = {}
-    section = text.split('PODS:\n', 1)[1].split('\nDEPENDENCIES:', 1)[0]
-    for name, version in re.findall(r'^  - ([^\s(]+) \(([^)]+)\)', section, re.M):
-        name = name.strip('\"\'').split('/')[0]
-        if name in versions and versions[name] != version:
-            raise ValueError('Conflicting resolved pod versions: ' + name)
-        versions[name] = version
-    return versions
-
-
-def native_libraries(libraries, framework, macos=False):
-    """Index the slices of one xcframework. macos: the framework must also carry a native macOS slice."""
+def native_libraries(libraries, framework):
+    """Index the slices of one xcframework."""
     indexed = {}
     for lib in libraries:
         key = (lib['SupportedPlatform'], lib.get('SupportedPlatformVariant', ''))
@@ -39,8 +30,6 @@ def native_libraries(libraries, framework, macos=False):
     actual = {key: set(lib['SupportedArchitectures']) for key, lib in indexed.items()}
     expected = {('ios', ''): {'arm64'}, ('ios', 'simulator'): {'arm64', 'x86_64'},
                 ('ios', 'maccatalyst'): {'arm64', 'x86_64'}}
-    if macos:
-        expected[('macos', '')] = {'arm64', 'x86_64'}
     if actual != expected:
         raise ValueError('Unexpected native slices/architectures: ' + framework)
     return indexed
@@ -87,135 +76,110 @@ def framework_error_codes(read, entries, root, managed_source):
                       prefix='kGIDAppCheck', enum_name='AppCheckErrorCode', label='App Check')
 
 
-def signin_bundle(data, platform, rid):
-    """Return exact resource bytes from the selected packed Sign-In framework slice."""
+def static_library(data):
+    """Whether every architecture in a framework binary is a static archive, not a dynamic library."""
+    if data[:4] == b'\xca\xfe\xba\xbe':
+        count = int.from_bytes(data[4:8], 'big')
+        offsets = [int.from_bytes(data[16 + 20 * i:20 + 20 * i], 'big') for i in range(count)]
+    else:
+        offsets = [0]
+    return bool(offsets) and all(data[o:o + 8] == b'!<arch>\n' for o in offsets)
+
+
+RESOURCES = 'build/native-resources/'
+
+
+def signin_bundles(data, platform, rid):
+    """The packed resource bundles an application for this runtime has to receive, as hashes by file."""
+    folder = 'maccatalyst' if platform == 'maccatalyst' else 'simulator' if rid.startswith('iossimulator') else 'ios'
+    prefix = RESOURCES + folder + '/'
+    bundles = {}
     with zipfile.ZipFile(io.BytesIO(data)) as package:
-        resource = next(n for n in package.namelist() if n.startswith('lib/net10.0-' + platform)
-                        and (n.endswith('.resources.zip') or n.endswith('.resources/manifest')))
-        native = zipfile.ZipFile(io.BytesIO(package.read(resource))) if resource.endswith('.zip') else None
-        try:
-            if native:
-                read, entries = native.read, native.namelist()
-            else:
-                prefix = resource[:-len('manifest')]
-                read = lambda n: package.read(prefix + n)
-                entries = [n[len(prefix):] for n in package.namelist() if n.startswith(prefix)]
-            libs = plistlib.loads(read('GoogleSignIn.xcframework/Info.plist'))['AvailableLibraries']
-            variant = 'maccatalyst' if platform == 'maccatalyst' else ('simulator' if rid.startswith('iossimulator') else '')
-            lib = native_libraries(libs, 'GoogleSignIn.xcframework')[('ios', variant)]
-            start = 'GoogleSignIn.xcframework/' + lib['LibraryIdentifier'] + '/'
-            bundles = {n.split('GoogleSignIn.bundle/', 1)[0] + 'GoogleSignIn.bundle/' for n in entries
-                       if n.startswith(start) and 'GoogleSignIn.bundle/' in n}
-            if len(bundles) != 1:
-                raise ValueError('Missing/ambiguous packed Sign-In resource bundle')
-            prefix = bundles.pop()
-            return {n[len(prefix):]: hashlib.sha256(read(n)).hexdigest() for n in entries
-                    if n.startswith(prefix) and not n.endswith('/')}
-        finally:
-            if native:
-                native.close()
+        for name in package.namelist():
+            if name.startswith(prefix) and not name.endswith('/'):
+                bundle, relative = name[len(prefix):].split('/', 1)
+                bundles.setdefault(bundle, {})[relative] = hashlib.sha256(package.read(name)).hexdigest()
+    if not bundles:
+        raise ValueError('Missing packed Sign-In resource bundles: ' + folder)
+    return bundles
 
 
-def inspect(data, package):
-    project = release.effective_project_tree(package,ROOT)
-    references = [e for e in project.iter() if e.tag in ('NativeReference', '_NativeReference')]
-    expected = {Path(e.attrib['Include'].replace('\\', '/')).name for e in references}
-    # Shared support packages may also target macOS; their frameworks then carry one more slice.
-    macos = {Path(e.attrib['Include'].replace('\\', '/')).name for e in references
-             if release.targets_macos(project) and release.applies_to(e, True)}
-    versions = {p['FrameworkName'] + '.xcframework': p['Version'] for p in package['pods']}
+def support_bundles(data, platform, rid):
+    """The names of the bundles a Firebase 13 support package adds to an application for this runtime."""
+    folder = 'catalyst' if platform == 'maccatalyst' else 'simulator' if rid.startswith('iossimulator') else 'device'
+    prefix = 'build/bundles/' + folder + '/'
+    with zipfile.ZipFile(io.BytesIO(data)) as package:
+        return {n[len(prefix):].split('/', 1)[0] for n in package.namelist() if n.startswith(prefix) and n != prefix}
+
+
+def packaged_path(name):
+    """Where the package holds a file of the native build, outside its frameworks."""
+    return RESOURCES + name[len('resources/'):] if name.startswith('resources/') else name
+
+
+def inspect(data, pins, frameworks, managed_source):
+    """Compare the package with the record of the native build it was packed from."""
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        names = archive.namelist()
-        if any(n.endswith(('.podspec', '/Podfile', '/Podfile.lock')) for n in names):
-            raise ValueError('Consumer package contains producer CocoaPods inputs')
+        names = {n for n in archive.namelist() if not n.endswith('/')}
+        record = json.loads(archive.read('native-provenance/NATIVE-BUILD.json'))
+        if {p['identity']: p for p in record['sources']} != pins or set(record['frameworks']) != set(frameworks):
+            raise ValueError('The package was built from other native sources than this checkout pins')
+        native = {n: h for n, h in record['files'].items() if n.split('/')[0].endswith('.xcframework')}
+        loose = {packaged_path(n): h for n, h in record['files'].items() if n not in native}
+        if {n for n in names if n.startswith((RESOURCES, 'native-notices/'))} != set(loose):
+            raise ValueError('Packed resources or notices differ from the native build')
+        for name, expected in loose.items():
+            if hashlib.sha256(archive.read(name)).hexdigest() != expected:
+                raise ValueError('Altered native file: ' + name)
+        for identity in frameworks.values():
+            repository = pins[identity]['location'].rsplit('/', 1)[-1].removesuffix('.git')
+            if not any(n.startswith('native-notices/' + repository + '-') for n in loose):
+                raise ValueError('Missing upstream licence: ' + repository)
+        assemblies = [n for n in names if n.endswith('/Google.SignIn.dll')]
+        if len(assemblies) != 2 or any(b'{BUILD_' in archive.read(n) for n in assemblies):
+            raise ValueError('Missing assemblies, or build information left unfilled')
         for platform in ('ios', 'maccatalyst'):
-            paths = [n for n in names if n.startswith('lib/net10.0-' + platform) and
-                     (n.endswith('.resources.zip') or n.endswith('.resources/manifest'))]
-            if len(paths) != 1:
-                raise ValueError('Missing/duplicate native resource package: ' + package['id'])
-            resource = paths[0]
-            if resource.endswith('.zip'):
-                native = zipfile.ZipFile(io.BytesIO(archive.read(resource)))
-                read, entries = native.read, native.namelist()
-            else:
-                native = None
-                prefix = resource[:-len('manifest')]
-                read = lambda n: archive.read(prefix + n)
-                entries = [n[len(prefix):] for n in names if n.startswith(prefix)]
-            try:
-                manifest = ET.fromstring(read('manifest'))
-                references = {r.attrib['Name'] for r in manifest.findall('NativeReference')}
-                payloads = {part for n in entries for part in n.split('/') if part.endswith('.xcframework')}
-                if references != expected or payloads != expected:
-                    raise ValueError('Native ownership differs from project: ' + package['id'])
-                for framework in expected:
-                    libraries = plistlib.loads(read(framework + '/Info.plist'))['AvailableLibraries']
-                    native_libraries(libraries, framework, framework in macos)
-                    for lib in libraries:
-                        root = framework + '/' + lib['LibraryIdentifier'] + '/' + lib['LibraryPath']
-                        framework_version(read, entries, root, versions[framework])
-                        if framework == 'GoogleSignIn.xcframework':
-                            framework_error_codes(read, entries, root,
-                                                  (ROOT / 'source/Google/SignIn/Enums.cs').read_text())
-                        binary = lib.get('BinaryPath', lib['LibraryPath'].removesuffix('.framework'))
-                        # Versioned Catalyst frameworks retain their symlink-shaped package layout.
-                        candidates = ([framework + '/' + lib['LibraryIdentifier'] + '/' + binary]
-                                      if lib.get('BinaryPath') else [root + '/' + binary, root + '/Versions/A/' + binary])
-                        if not any(n in entries and len(read(n)) > 1024 for n in candidates):
-                            raise ValueError('Missing native binary: ' + root)
-                if package['id'].endswith('.SignIn') and not any('GoogleSignIn.bundle/' in n for n in entries):
-                    raise ValueError('Missing embedded Sign-In resources')
-            finally:
-                if native is not None:
-                    native.close()
-
-
-def validate_resolution(actual, metadata):
-    expected = {}
-    for package in metadata:
-        for pod in package['pods']:
-            if pod['Name'] in expected and expected[pod['Name']] != pod['Version']:
-                raise ValueError('Conflicting metadata pod pins: ' + pod['Name'])
-            expected[pod['Name']] = pod['Version']
-    if actual != expected:
-        raise ValueError('Sign-In CocoaPods closure differs from exact metadata pins: ' + str(actual))
-    return expected
+            sidecars = [n for n in names if n.startswith('lib/net10.0-' + platform) and n.endswith('.resources.zip')]
+            if len(sidecars) != 1:
+                raise ValueError('Missing/duplicate native resources: ' + platform)
+            with zipfile.ZipFile(io.BytesIO(archive.read(sidecars[0]))) as sidecar:
+                read, entries = sidecar.read, {n for n in sidecar.namelist() if not n.endswith('/')}
+                references = {r.attrib['Name'] for r in ET.fromstring(read('manifest')).findall('NativeReference')}
+                if references != {f + '.xcframework' for f in frameworks} or entries != set(native) | {'manifest'}:
+                    raise ValueError('Packed frameworks differ from the native build: ' + platform)
+                for name, expected in native.items():
+                    if hashlib.sha256(read(name)).hexdigest() != expected:
+                        raise ValueError('Altered native file: ' + name)
+                for framework, identity in frameworks.items():
+                    bundle = framework + '.xcframework'
+                    for lib in native_libraries(plistlib.loads(read(bundle + '/Info.plist'))['AvailableLibraries'], bundle).values():
+                        root = bundle + '/' + lib['LibraryIdentifier'] + '/' + lib['LibraryPath']
+                        framework_version(read, entries, root, pins[identity]['state']['version'])
+                        if not static_library(read(root + '/' + framework)):
+                            raise ValueError('Firebase 13 needs a static library: ' + root)
+                        if framework == 'GoogleSignIn':
+                            framework_error_codes(read, entries, root, managed_source)
 
 
 def main():
     release.configure_channel('signin')
-    metadata = release.read(ROOT / 'output/signin-metadata.json')
-    release.validate_scope(metadata)
     folder = ROOT / 'output/signin-candidate'
     candidate = release.read(folder / 'manifest.json')
     release.validate_manifest_channel(candidate)
-    expected = {pod['Name']: pod['Version'] for package in metadata for pod in package['pods']}
-    root = next(p for p in metadata if p['id'] == 'AdamE.Google.iOS.SignIn')
-    native_version = '.'.join(map(str, release.version(root['version'])[:3]))
-    private_versions = {'9.0.0': ('2.0.0', '5.0.0'), '9.1.0': ('2.0.0', '5.0.0'),
-                        '9.2.0': ('2.1.0', '5.0.0'), '10.0.0': ('3.0.0', '6.0.0'), '10.1.0': ('3.0.0', '6.0.0')}
-    if native_version not in private_versions or expected['GoogleSignIn'] != native_version:
-        raise ValueError('Sign-In managed/native versions differ')
-    if (expected['AppAuth'], expected['GTMAppAuth']) != private_versions[native_version]:
-        raise ValueError('Sign-In private native dependency versions differ from the release sequence')
-    if release.version(expected['AppCheckCore'])[0] != 11:
-        raise ValueError('This release lane requires the Firebase-12-compatible AppCheckCore 11 baseline')
-    lock = ROOT / 'externals/build/Google.SignIn/Podfile.lock'
-    actual = pod_versions(lock.read_text())
-    validate_resolution(actual, metadata)
-    evidence = ROOT / 'output/signin-resolution'; evidence.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(lock, evidence / 'Podfile.lock')
-    release.write(evidence / 'native-versions.json', actual)
-    packages = {p['id']: p for p in metadata}
+    pins = native.validate_contract()
     for package in candidate['packages']:
         data = (folder / package['file']).read_bytes()
         if hashlib.sha256(data).hexdigest() != package['sha256']:
             raise ValueError('Candidate hash mismatch')
-        release.inspect_package(data, packages[package['id']], packages)
         if any(d['id'] == 'Xamarin.Build.Download' for d in release.package_info(data)['dependencies']):
             raise ValueError('Packed Sign-In closure unexpectedly depends on XBD')
-        inspect(data, packages[package['id']])
-    print('Validated five packed Sign-In packages and exact native resolution:', actual)
+        if package['id'] == release.SIGNIN_ROOT_ID:
+            inspect(data, pins, native.TARGETS, (ROOT / 'source/Google/SignIn/Enums.cs').read_text())
+            evidence = ROOT / 'output/signin-resolution'
+            evidence.mkdir(parents=True, exist_ok=True)
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                (evidence / 'NATIVE-BUILD.json').write_bytes(archive.read('native-provenance/NATIVE-BUILD.json'))
+    print('PASS packed Sign-In matches its native build')
 
 
 if __name__ == '__main__':

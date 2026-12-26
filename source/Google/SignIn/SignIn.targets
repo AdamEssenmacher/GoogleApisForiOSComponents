@@ -1,0 +1,29 @@
+<Project>
+  <!-- The packed static libraries look for these SwiftPM bundles by name in the app bundle. -->
+  <PropertyGroup>
+    <_AdamESignInPackedRoot>$(MSBuildThisFileDirectory)</_AdamESignInPackedRoot>
+  </PropertyGroup>
+  <Target Name="_AdamESignInPackedResources" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions"
+          Condition="'$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'true')">
+    <PropertyGroup>
+      <_AdamESignInPlatform>ios</_AdamESignInPlatform>
+      <_AdamESignInPlatform Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">simulator</_AdamESignInPlatform>
+      <_AdamESignInPlatform Condition="'$(TargetPlatformIdentifier)' == 'maccatalyst'">maccatalyst</_AdamESignInPlatform>
+    </PropertyGroup>
+    <ItemGroup>
+      <_AdamESignInBundle Remove="@(_AdamESignInBundle)" />
+      <_AdamESignInBundle Include="GoogleSignIn_GoogleSignIn.bundle;AppAuth_AppAuth.bundle;AppAuth_AppAuthCore.bundle;GTMAppAuth_GTMAppAuth.bundle" />
+    </ItemGroup>
+    <Error Condition="!Exists('$(_AdamESignInPackedRoot)native-resources/$(_AdamESignInPlatform)/%(_AdamESignInBundle.Identity)')"
+           Text="Missing packed Sign-In resource %(_AdamESignInBundle.Identity). Clear and restore AdamE.Google.iOS.SignIn." />
+    <ItemGroup>
+      <_AdamESignInResource Remove="@(_AdamESignInResource)" />
+      <_AdamESignInResource Include="$(_AdamESignInPackedRoot)native-resources/$(_AdamESignInPlatform)/**/*" />
+      <BundleResource Remove="@(_AdamESignInResource)" />
+      <BundleResource Include="@(_AdamESignInResource)" Visible="False">
+        <LogicalName>%(_AdamESignInResource.RecursiveDir)%(_AdamESignInResource.Filename)%(_AdamESignInResource.Extension)</LogicalName>
+        <Optimize>False</Optimize>
+      </BundleResource>
+    </ItemGroup>
+  </Target>
+</Project>
