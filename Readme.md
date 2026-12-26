@@ -159,11 +159,11 @@ If your project targets multiple platforms, keep these packages inside Apple-onl
 
 ```xml
 <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">
-  <PackageReference Include="AdamE.Firebase.iOS.Core" Version="12.19.3" />
+  <PackageReference Include="AdamE.Firebase.iOS.Core" Version="13.1.1" />
 </ItemGroup>
 ```
 
-Use the equivalent `maccatalyst` condition for Mac Catalyst targets, and `macos` for native macOS targets of packages that provide one. Native macOS needs version `12.19.3.1` or later of the Firebase packages, rather than the version shown above.
+Use the equivalent `maccatalyst` condition for Mac Catalyst targets, and `macos` for native macOS targets of packages that provide one.
 
 ### Windows and Visual Studio users should expect long-path limitations
 
@@ -181,67 +181,86 @@ Archiving can still be more reliable on macOS or from the command line.
 
 ## Package status
 
-The lists below distinguish the versions published on [nuget.org](https://www.nuget.org/profiles/adamessenmacher) under the `adamessenmacher` owner profile from the versions this checkout prepares. Prepared versions are not publication confirmation.
+The tables below list the versions published on [nuget.org](https://www.nuget.org/profiles/adamessenmacher) under the `adamessenmacher` owner profile.
 
-Firebase and GoogleAppMeasurement `12.19.3.2` are the published versions, as the tables below list. They use the `12.19.3` native SDKs. See the [12.19.3 native review and validation notes](docs/firebase-12.19.3-update.md), the [12.19 notes](docs/firebase-12.19-update.md), and the earlier [12.18 notes](docs/firebase-12.18-update.md).
+Firebase `13.1.1` is the current release. Its packages carry Google's prebuilt frameworks inside the NuGet package, so a build downloads nothing after restore. See the [Firebase 13.1.1 release](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/releases/tag/firebase-v13.1.1) and [Firebase 13 native delivery](docs/FIREBASE_13_NATIVE_DELIVERY.md).
 
-The binding-only revision `12.19.3.1`, on the same native SDKs, added a native macOS (`net10.0-macos`) target to the Firebase packages whose native SDK supports it. The binding-only revision `12.19.3.2`, published as the [Firebase 12.19.3.2 release](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/releases/tag/firebase-v12.19.3.2), rebuilds every package in the Firebase release set with the .NET 11 SDK (target frameworks stay on `net10.0`), fixes Crashlytics symbol uploads for Mac Catalyst apps, and lets `User.Link` and `User.Reauthenticate` in Auth accept any federated provider. Those two methods now take `IFederatedAuthProvider` and `IAuthUIDelegate`. Existing source compiles unchanged, but a library already compiled against the old signatures must be rebuilt against `12.19.3.2`; otherwise the call fails with `MissingMethodException` once the app upgrades Auth.
+Google Sign-In `10.1.0.3` is the revision for Firebase 13. It binds the same native Google Sign-In 10.1.0 as `10.1.0.2`, with an unchanged managed API. See [Google Sign-In releases](docs/SIGNIN_RELEASES.md).
 
-This checkout prepares Firebase `13.1.1` for the Firebase packages and the support packages they depend on, at the versions in [`components.cake`](components.cake). It is not published. These packages carry Google's prebuilt frameworks inside the NuGet package and include the binding changes above; see [Firebase 13 native delivery](docs/FIREBASE_13_NATIVE_DELIVERY.md). Publication is enabled and follows the [approved CI publishing workflow](docs/FIREBASE_RELEASES.md).
+### Choosing compatible versions
 
-The published `12.19.3.2` set is also still built here, from the source commit pinned in `eng/legacy-producer.json`, for the products that have not moved to Firebase 13: Sign-In and its integration checks depend on it. See [legacy production](docs/LEGACY_PRODUCTION.md).
+Firebase 13 moved the shared Google support packages to new versions, so take every package in an app from the same column of the tables below.
 
-### Published and prepared versions
+- **Firebase 13 with Google Sign-In** needs Sign-In `10.1.0.3`. **Firebase 12 with Google Sign-In** needs `10.1.0.2`. With any other pairing, restore can fail with `NU1107`, a version conflict on a support package such as `AppCheckCore` or `GTMSessionFetcher`.
+- **ML Kit** packages are built for the Firebase 12 versions, and there is no revision for Firebase 13 yet. ML Kit Core `12.0.0.3` accepts `GTMSessionFetcher` below `4.0.0` only, and Sign-In `10.1.0.3` and Firebase 13 Auth, CloudFunctions and Storage need `5.3.1`. An app that uses ML Kit should stay on the Firebase 12 versions.
+- **Do not ignore `NU1608`** (package version outside of dependency constraint) on these packages. Mixing Firebase 12 and 13 packages, or adding ML Kit to Firebase 13, can restore with only that warning. Those combinations are not tested.
+- **Maps and Places** share no support packages with Firebase and work with either version.
+
+### Upgrading from Firebase 12
+
+Upgrade all Firebase packages and Google Sign-In together. The managed API of `13.1.1` keeps everything in `12.19.3.2` and adds Firestore types. Behavior changes in the native SDKs are described in the [Firebase release notes](https://firebase.google.com/support/release-notes/ios).
+
+If the app comes from a version earlier than `12.19.3.2`, these changes also apply:
+
+- `User.Link` and `User.Reauthenticate` in Auth accept any federated provider and take `IFederatedAuthProvider` and `IAuthUIDelegate` since `12.19.3.2`. Existing source compiles unchanged, but a library already compiled against the old signatures must be rebuilt against `12.19.3.2` or later; otherwise the call fails with `MissingMethodException` once the app upgrades Auth.
+- Crashlytics symbol uploads for Mac Catalyst apps work since `12.19.3.2`.
+- The Firebase packages whose native SDK supports it have a native macOS (`net10.0-macos`) target since `12.19.3.1`.
+
+Notes on the Firebase 12 releases are in the [12.19.3](docs/firebase-12.19.3-update.md), [12.19](docs/firebase-12.19-update.md) and [12.18](docs/firebase-12.18-update.md) reviews and the [Firebase 12.19.3.2 release](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/releases/tag/firebase-v12.19.3.2).
+
+### Published versions
 
 #### Firebase packages (`AdamE.Firebase.iOS.*`)
 
-| Package | Published | Prepared for Firebase 13 (unpublished) |
+| Package | Firebase 13 | Firebase 12 |
 | --- | --- | --- |
-| `ABTesting` | `12.19.3.2` | `13.1.1` |
-| `Analytics` | `12.19.3.2` | `13.1.1` |
-| `AppCheck` | `12.19.3.2` | `13.1.1` |
-| `AppDistribution` | `12.19.3.2` | `13.1.1` |
-| `Auth` | `12.19.3.2` | `13.1.1` |
-| `CloudFirestore` | `12.19.3.2` | `13.1.1` |
-| `CloudFunctions` | `12.19.3.2` | `13.1.1` |
-| `CloudMessaging` | `12.19.3.2` | `13.1.1` |
-| `Core` | `12.19.3.2` | `13.1.1` |
-| `Crashlytics` | `12.19.3.2` | `13.1.1` |
-| `Database` | `12.19.3.2` | `13.1.1` |
-| `InAppMessaging` | `12.19.3.2` | `13.1.1` |
-| `Installations` | `12.19.3.2` | `13.1.1` |
-| `PerformanceMonitoring` | `12.19.3.2` | `13.1.1` |
-| `RemoteConfig` | `12.19.3.2` | `13.1.1` |
-| `Storage` | `12.19.3.2` | `13.1.1` |
+| `ABTesting` | `13.1.1` | `12.19.3.2` |
+| `Analytics` | `13.1.1` | `12.19.3.2` |
+| `AppCheck` | `13.1.1` | `12.19.3.2` |
+| `AppDistribution` | `13.1.1` | `12.19.3.2` |
+| `Auth` | `13.1.1` | `12.19.3.2` |
+| `CloudFirestore` | `13.1.1` | `12.19.3.2` |
+| `CloudFunctions` | `13.1.1` | `12.19.3.2` |
+| `CloudMessaging` | `13.1.1` | `12.19.3.2` |
+| `Core` | `13.1.1` | `12.19.3.2` |
+| `Crashlytics` | `13.1.1` | `12.19.3.2` |
+| `Database` | `13.1.1` | `12.19.3.2` |
+| `InAppMessaging` | `13.1.1` | `12.19.3.2` |
+| `Installations` | `13.1.1` | `12.19.3.2` |
+| `PerformanceMonitoring` | `13.1.1` | `12.19.3.2` |
+| `RemoteConfig` | `13.1.1` | `12.19.3.2` |
+| `Storage` | `13.1.1` | `12.19.3.2` |
 
 #### Google packages (`AdamE.Google.iOS.*`)
 
-| Package | Published version | Prepared version |
+| Package | Firebase 13 | Firebase 12 |
 | --- | --- | --- |
-| `Maps` | `9.2.0.10` | `9.2.0.11` |
-| `Places` | `7.4.0.4` | `7.4.0.5` |
-| `SignIn` | `10.1.0.2` | `10.1.0.2` |
+| `Maps` | `9.2.0.10` | `9.2.0.10` |
+| `Places` | `7.4.0.4` | `7.4.0.4` |
+| `SignIn` | `10.1.0.3` | `10.1.0.2` |
+
+This checkout already contains newer package revisions of Maps (`9.2.0.11`) and Places (`7.4.0.5`), which are not published. Their bindings and native SDK versions are unchanged.
 
 #### Google support packages (`AdamE.Google.iOS.*`)
 
 These packages are usually consumed transitively rather than referenced directly.
 
-| Package | Published | Prepared for Firebase 13 (unpublished) |
+| Package | Firebase 13 | Firebase 12 |
 | --- | --- | --- |
-| `AppCheckCore` | `11.3.2.2` | `12.0.0` |
-| `GoogleAppMeasurement` | `12.19.3.2` | `13.1.1` |
-| `GoogleDataTransport` | `10.1.0.8` | `10.1.1` |
-| `GoogleUtilities` | `8.1.5.2` | `8.1.5.3` |
-| `GTMSessionFetcher` | `3.5.0.10` | `5.3.1` |
-| `Nanopb` | `3.30910.0.8` | `3.30910.0.9` |
-| `PromisesObjC` | `2.4.0.10` | `2.4.1` |
+| `AppCheckCore` | `12.0.0` | `11.3.2.2` |
+| `GoogleAppMeasurement` | `13.1.1` | `12.19.3.2` |
+| `GoogleDataTransport` | `10.1.1` | `10.1.0.8` |
+| `GoogleUtilities` | `8.1.5.3` | `8.1.5.2` |
+| `GTMSessionFetcher` | `5.3.1` | `3.5.0.10` |
+| `Nanopb` | `3.30910.0.9` | `3.30910.0.8` |
+| `PromisesObjC` | `2.4.1` | `2.4.0.10` |
 
 #### ML Kit packages (`AdamE.MLKit.iOS.*`)
 
-| Package | Version |
-| --- | --- |
-| `BarcodeScanning` | `6.0.0.3` |
-| `Core` | `12.0.0.3` |
+| Package | Firebase 13 | Firebase 12 |
+| --- | --- | --- |
+| `BarcodeScanning` | none yet | `6.0.0.3` |
+| `Core` | none yet | `12.0.0.3` |
 
 ### Published on nuget.org, but older / legacy package lines
 
@@ -266,7 +285,7 @@ These projects exist in this repository, but I could not confirm current nuget.o
 
 Google, Firebase, and ML Kit SDKs share native xcframework dependencies. Avoid mixing these packages with other independent binding libraries that ship their own copies of the same native Google/Firebase frameworks, or you can end up with duplicate symbols, linker failures, or runtime issues.
 
-In practice, it is safest to make sure all Google/Firebase/ML Kit dependencies in an app come from one compatible binding set.
+In practice, it is safest to make sure all Google/Firebase/ML Kit dependencies in an app come from one compatible binding set. See [Choosing compatible versions](#choosing-compatible-versions).
 
 ### Windows / Visual Studio restore and archive failures
 
