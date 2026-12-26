@@ -232,6 +232,7 @@ class ReviewRegressionTests(unittest.TestCase):
                 z.writestr('native-provenance/NATIVE-BUILD.json', json.dumps(record))
                 for platform in ('ios', 'maccatalyst'):
                     z.writestr(f'lib/net10.0-{platform}26.0/Google.SignIn.resources.zip', sidecar.getvalue())
+                    z.writestr(f'lib/net10.0-{platform}26.0/Google.SignIn.dll', b'{BUILD_COMMIT}' if fault == 'placeholder' else b'abc')
                 for n, b in files.items():
                     if '.xcframework/' not in n:
                         z.writestr(validation.packaged_path(n), b)
@@ -239,7 +240,8 @@ class ReviewRegressionTests(unittest.TestCase):
 
         validation.inspect(package(), pins, native.TARGETS, managed)
         for fault, message in (('sources', 'other native sources'), ('framework', 'Altered native file'), ('resource', 'Altered native file'),
-                               ('missing', 'resources or notices differ'), ('extra', 'frameworks differ'), ('dynamic', 'static library')):
+                               ('missing', 'resources or notices differ'), ('extra', 'frameworks differ'), ('dynamic', 'static library'),
+                               ('placeholder', 'left unfilled')):
             with self.subTest(fault=fault), self.assertRaisesRegex(ValueError, message):
                 validation.inspect(package(fault), pins, native.TARGETS, managed)
 

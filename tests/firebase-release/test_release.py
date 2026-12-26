@@ -644,7 +644,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_signin_native_sources_are_inputs_of_its_own_package_only(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(release, 'build_fingerprint', return_value='normalized-cake'):
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             source = release.SIGNIN_PRODUCER + 'Package.resolved'
             release.write(root / release.CONFIG, {'nativeBuild': {'runner': 'xcode-27.3', 'xcode': '27.3'}})
             for name in ('Directory.Build.props', 'global.json', '.config/dotnet-tools.json', 'source/AssemblyInfo.cs', source):
@@ -658,6 +658,11 @@ class ReleaseTests(unittest.TestCase):
             def prints():
                 return [p['fingerprint'] for p in release.snapshot_at(metadata, root, {source})]
             before = prints()
+            # A packed file that is not in the repository is left by a native build in this checkout.
+            project = root / 'SignIn.csproj'
+            project.write_text(project.read_text().replace('</Project>', '<ItemGroup><None Include="built.json" Pack="True" /></ItemGroup></Project>'))
+            (root / 'built.json').write_text('build record')
+            self.assertEqual(prints(), before)
             (root / source).write_text('another revision')
             after = prints()
             self.assertEqual(before[0], after[0])

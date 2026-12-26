@@ -135,6 +135,9 @@ def inspect(data, pins, frameworks, managed_source):
             repository = pins[identity]['location'].rsplit('/', 1)[-1].removesuffix('.git')
             if not any(n.startswith('native-notices/' + repository + '-') for n in loose):
                 raise ValueError('Missing upstream licence: ' + repository)
+        assemblies = [n for n in names if n.endswith('/Google.SignIn.dll')]
+        if len(assemblies) != 2 or any(b'{BUILD_' in archive.read(n) for n in assemblies):
+            raise ValueError('Missing assemblies, or build information left unfilled')
         for platform in ('ios', 'maccatalyst'):
             sidecars = [n for n in names if n.startswith('lib/net10.0-' + platform) and n.endswith('.resources.zip')]
             if len(sidecars) != 1:

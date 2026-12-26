@@ -319,8 +319,10 @@ def snapshot_at(metadata, input_root, tracked):
                     if include and '$(' not in include and '*' not in include:
                         path = (base / include.replace('\\', '/')).resolve()
                         require(path.is_relative_to(input_root), f'Input outside repository: {include}')
-                        if path.is_file():
-                            files.add(path.relative_to(input_root).as_posix())
+                        name = path.relative_to(input_root).as_posix()
+                        # A native build in the checkout leaves packed files behind; they are outputs.
+                        if name in tracked and path.is_file():
+                            files.add(name)
                             # An imported file can declare packed files of its own; they are inputs too.
                             if element.tag == 'Import' and not imported:
                                 add_inputs(ET.parse(path), path.parent, True)

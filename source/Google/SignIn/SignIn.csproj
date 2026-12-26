@@ -29,7 +29,8 @@
     <PackageVersion>10.1.0.3</PackageVersion>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\AssemblyInfo.cs" />
+    <Compile Include="..\..\AssemblyInfo.cs" Condition="'$(SignInBuildInfoPath)' == ''" />
+    <Compile Include="$(SignInBuildInfoPath)" Condition="'$(SignInBuildInfoPath)' != ''" />
   </ItemGroup>
   <ItemGroup>
     <Folder Include="Resources\" />

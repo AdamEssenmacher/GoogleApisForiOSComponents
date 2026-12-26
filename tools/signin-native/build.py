@@ -7,6 +7,7 @@ only to build against; they are left out of the output, because the packages tha
 them. Everything runs on the producer's Mac. Consumers get ordinary packed frameworks.
 """
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -244,9 +245,14 @@ def pack(feed):
     # where products built from the locked baseline put their own, older ones.
     shutil.rmtree(CLOSURE, ignore_errors=True)
     CLOSURE.mkdir(parents=True)
+    info = WORK / 'AssemblyInfo.cs'
+    info.write_text((ROOT / 'source/AssemblyInfo.cs').read_text()
+                    .replace('{BUILD_COMMIT}', commit)
+                    .replace('{BUILD_NUMBER}', os.environ.get('BUILD_NUMBER', 'LOCAL'))
+                    .replace('{BUILD_TIMESTAMP}', datetime.now(timezone.utc).isoformat()))
     run(['dotnet', 'pack', PROJECT, '-c', 'Release', '-o', CLOSURE, '-p:RestoreConfigFile=' + str(config),
          '-p:RestorePackagesPath=' + str(packages), '-p:RestoreForce=true', '-p:RepositoryCommit=' + commit,
-         '-p:UseSharedCompilation=false'], cwd=ROOT)
+         '-p:SignInBuildInfoPath=' + str(info), '-p:UseSharedCompilation=false'], cwd=ROOT)
     for package in SHARED:
         restored = list((packages / package.lower()).glob('*/*.nupkg'))
         require(len(restored) == 1, 'Expected one restored version of ' + package)
