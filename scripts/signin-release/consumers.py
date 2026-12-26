@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Secret-free consumers of the sealed Sign-In package candidate."""
 import argparse
+import atexit
 from collections import Counter
 import hashlib
 import importlib.util
@@ -160,6 +161,20 @@ def probe_source(combined, transitive, package_version):
             .replace('EXTRA_PROBE', extra).replace('INTEGRATION_RESULT', marker))
 
 
+def open_workspace(runner_temp, at_exit=atexit.register):
+    """The folder a run restores and builds in: tens of gigabytes.
+
+    A runner empties RUNNER_TEMP only when the job ends, and one job runs both lanes, so there each
+    run removes its own workspace as it exits, pass or fail; its logs and results are in
+    output/signin-results. A cancelled run is killed before it can, and leaves it to the runner.
+    Elsewhere the workspace is kept to inspect.
+    """
+    work = Path(tempfile.mkdtemp(prefix='signin-consumers-', dir=runner_temp or None)).resolve()
+    if runner_temp:
+        at_exit(shutil.rmtree, work, ignore_errors=True)
+    return work
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--candidate', type=Path, default=ROOT / 'output/signin-candidate')
@@ -188,7 +203,7 @@ def main():
     simulator_rid = 'iossimulator-' + architecture
     catalyst_rid = 'maccatalyst-' + architecture
     evidence = results / (kind + '.json'); evidence.unlink(missing_ok=True)
-    work = Path(tempfile.mkdtemp(prefix='signin-consumers-')).resolve()
+    work = open_workspace(os.environ.get('RUNNER_TEMP'))
     bundle = 'com.googleapisforioscomponents.tests.signin.' + work.name.removeprefix('signin-consumers-').replace('_', '-')
     shutil.copy2(ROOT / 'global.json', work / 'global.json')
     (results / (kind + '-workspace.txt')).write_text(str(work) + '\n')
