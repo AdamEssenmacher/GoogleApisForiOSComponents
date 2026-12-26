@@ -183,6 +183,27 @@ class ReviewRegressionTests(unittest.TestCase):
                             build()
                     self.assertEqual(calls, ['probe', 'probe-rebuild'])
 
+    def test_a_consumer_run_on_a_runner_removes_its_own_workspace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp, registered = Path(tmp).resolve(), []
+
+            def record(function, *args, **kwargs):
+                registered.append((function, args, kwargs))
+            work = consumers.open_workspace(str(tmp), record)
+            self.assertEqual(work.parent, tmp)
+            (work / 'obj').mkdir()
+            (work / 'obj/large').write_text('x')
+            self.assertEqual(len(registered), 1)
+            function, args, kwargs = registered.pop()
+            function(*args, **kwargs)
+            self.assertFalse(work.exists())
+            self.assertTrue(tmp.is_dir())
+            # Off a runner the workspace is kept to inspect.
+            with patch.object(tempfile, 'tempdir', str(tmp)):
+                local = consumers.open_workspace(None, record)
+            self.assertTrue(local.is_dir())
+            self.assertFalse(registered)
+
     def test_package_must_match_the_native_build_it_records(self):
         native = validation.native
         pins = native.source_pins()
