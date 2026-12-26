@@ -21,9 +21,8 @@ Automatic validation uses three workflows:
   `Xamarin.Build.Download`. The release workflow's Maps and Places channels run
   the same checks against the candidate they would publish.
 - `Firebase 13 packed delivery` runs its hosted `schema` job on pull requests that
-  touch the packed producer, the legacy producer or their inputs. Its two Mac jobs,
-  the packed-package consumer matrix and the locked Sign-In production, run only
-  when a maintainer runs the workflow manually on a branch.
+  touch the packed producer, the legacy producer or their inputs. Its Mac job,
+  the packed-package consumer matrix, runs only when a maintainer runs the workflow manually on a branch.
 
 The `CI` workflow is an explicit `workflow_dispatch` component build. Its `names`
 input and package artifact remain available; it no longer automatically repeats

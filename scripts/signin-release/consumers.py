@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Secret-free consumers of the sealed CocoaPods-produced Sign-In package candidate."""
+"""Secret-free consumers of the sealed Sign-In package candidate."""
 import argparse
 from collections import Counter
 import hashlib
@@ -27,28 +27,33 @@ def files(root):
             for p in root.rglob('*') if p.is_file()}
 
 
-def inspect_application(project, rid, expected_bundle):
+NATIVE_NAMES = ('GoogleSignIn', 'AppAuth', 'AppCheckCore', 'GTMAppAuth', 'GTMSessionFetcher', 'GoogleUtilities',
+                'FBLPromises', 'PromisesObjC')
+
+
+def inspect_application(project, rid, expected_bundles):
     apps = list(project.parent.glob('bin/**/' + rid + '/Probe.app'))
     if len(apps) != 1:
         raise ValueError('Missing consumer application: ' + str(project))
-    bundles = list(apps[0].rglob('GoogleSignIn.bundle'))
-    if len(bundles) != 1 or not any(p.is_file() for p in bundles[0].rglob('*')):
-        raise ValueError('Missing/duplicate Sign-In resource bundle: ' + str(project))
-    if files(bundles[0]) != expected_bundle:
-        raise ValueError('Altered Sign-In resource bundle: ' + str(project))
-    counts = Counter(p.name for p in apps[0].rglob('*.bundle') if p.name.startswith(
-        ('GoogleSignIn', 'AppAuth', 'AppCheckCore', 'GTMAppAuth', 'GoogleUtilities', 'FBLPromises', 'PromisesObjC')))
+    resources = apps[0] / 'Contents/Resources' if rid.startswith('maccatalyst') else apps[0]
+    for name, expected in expected_bundles.items():
+        # The static libraries look for the bundle here and nowhere else.
+        if not expected or files(resources / name) != expected:
+            raise ValueError('Missing or altered Sign-In resource bundle ' + name + ': ' + str(project))
+    counts = Counter(p.name for p in apps[0].rglob('*.bundle') if p.name.startswith(NATIVE_NAMES))
     if any(count > 1 for count in counts.values()):
-        raise ValueError('Duplicate shared native resource bundle: ' + str(counts))
+        raise ValueError('Duplicate native resource bundle: ' + str(counts))
+    if any(p.name.startswith(NATIVE_NAMES) for p in apps[0].rglob('*.framework')):
+        raise ValueError('A static framework was embedded in the application: ' + str(project))
     return apps[0]
 
 
-def build_application(run, name, command, project, rid, expected_bundle, rebuild=False):
+def build_application(run, name, command, project, rid, expected_bundles, rebuild=False):
     run(name, command, offline=True)
-    app = inspect_application(project, rid, expected_bundle)
+    app = inspect_application(project, rid, expected_bundles)
     if rebuild:
         run(name + '-rebuild', command + ['-t:Rebuild'], offline=True)
-        app = inspect_application(project, rid, expected_bundle)
+        app = inspect_application(project, rid, expected_bundles)
     return app
 
 
@@ -146,9 +151,9 @@ def probe_source(combined, transitive, package_version):
     if combined:
         extra += '''foreach (var n in new[] { "FIRAuth", "FIRAnalytics", "FIRFirestore" })
             if (objc_getClass(n) == IntPtr.Zero) throw new Exception("Missing Firebase class " + n);
-            if (!Firebase.Core.App.FirebaseVersion.StartsWith("12.", StringComparison.Ordinal))
-                throw new Exception("Expected Firebase 12 runtime");'''
-    marker = ' firebase12=FIRAuth,FIRAnalytics,FIRFirestore' if combined else ''
+            if (!Firebase.Core.App.FirebaseVersion.StartsWith("13.", StringComparison.Ordinal))
+                throw new Exception("Expected Firebase 13 runtime");'''
+    marker = ' firebase13=FIRAuth,FIRAnalytics,FIRFirestore' if combined else ''
     return (PROBE.replace('CLAIMS_PROBE', claims_probe)
             .replace('SELECTOR_FLOOR', '73' if wrapper else '71' if amr else '67')
             .replace('CLAIM_NAMES', ('auth_time,amr' if amr else 'auth_time') + (' wrapper=wrapperIdentifier' if wrapper else ''))
@@ -193,7 +198,9 @@ def main():
     (tools / 'pod').chmod(0o755)
     env = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ['PATH'],
                NUGET_PACKAGES=str(work / 'nuget'), NUGET_HTTP_CACHE_PATH=str(work / 'http'),
-               XamarinBuildDownloadDir=str(work / 'xbd') + '/')
+               XamarinBuildDownloadDir=str(work / 'xbd') + '/',
+               # A shared build server keeps the proxy settings of whoever started it.
+               DOTNET_CLI_USE_MSBUILD_SERVER='0', MSBUILDDISABLENODEREUSE='1')
     blocked = dict(env, NO_PROXY='localhost,127.0.0.1', no_proxy='localhost,127.0.0.1', NUGET_CERT_REVOCATION_MODE='offline')
     for key in ('HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy'):
         blocked[key] = 'http://127.0.0.1:9'
@@ -263,9 +270,15 @@ def main():
                 command += ['-p:Platform=' + ('iPhone' if rid == 'ios-arm64' else 'iPhoneSimulator'),
                             '-p:SdkIsSimulator=' + ('false' if rid == 'ios-arm64' else 'true')]
             source = next(p for p in manifest['packages'] if p['id'] == 'AdamE.Google.iOS.SignIn')
-            expected_bundle = validation.signin_bundle((feed / source['file']).read_bytes(), platform, rid)
+            expected_bundles = validation.signin_bundles((feed / source['file']).read_bytes(), platform, rid)
             rebuild = platform == 'ios' and not transitive and rid.startswith('iossimulator')
-            app = build_application(run, name, command, path, rid, expected_bundle, rebuild)
+            app = build_application(run, name, command, path, rid, expected_bundles, rebuild)
+            for package in manifest['packages']:
+                if package['id'] != release.SIGNIN_ROOT_ID:
+                    missing = {b for b in validation.support_bundles((feed / package['file']).read_bytes(), platform, rid)
+                               if not list(app.rglob(b))}
+                    if missing:
+                        raise ValueError(f"{package['id']} resources did not reach the application: {sorted(missing)}")
             if rebuild:
                 simulator = app
     if pod_marker.exists():
@@ -289,8 +302,8 @@ def main():
         time.sleep(1)
     if not result.exists() or not result.read_text().startswith('PASS '):
         raise ValueError('Sign-In runtime probe failed: ' + (result.read_text() if result.exists() else 'timeout'))
-    if args.combined and ' firebase12=FIRAuth,FIRAnalytics,FIRFirestore' not in result.read_text():
-        raise ValueError('Missing Firebase 12 runtime probe evidence')
+    if args.combined and ' firebase13=FIRAuth,FIRAnalytics,FIRFirestore' not in result.read_text():
+        raise ValueError('Missing Firebase 13 runtime probe evidence')
     checks.append(result.read_text())
     release.write(evidence, {'Success': True, 'FatalError': None,
         'Cases': [{'Success': True, 'Name': name} for name in checks],

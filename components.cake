@@ -23,7 +23,7 @@ Artifact GOOGLE_MAPS_ARTIFACT                      = new Artifact ("Google.Maps"
 Artifact GOOGLE_UMP_ARTIFACT                       = new Artifact ("Google.UserMessagingPlatform",    "1.1.0.1",   "15.0", ComponentGroup.Google, csprojName: "UserMessagingPlatform");
 Artifact GOOGLE_PLACES_ARTIFACT                    = new Artifact ("Google.Places",                   "7.4.0.5",   "15.0", ComponentGroup.Google, csprojName: "Places");
 Artifact GOOGLE_APP_CHECK_CORE_ARTIFACT            = new Artifact ("Google.AppCheckCore",             "12.0.0.0",  "15.0", ComponentGroup.Google, csprojName: "AppCheckCore");
-Artifact GOOGLE_SIGN_IN_ARTIFACT                   = new Artifact ("Google.SignIn",                   "10.1.0.2",  "15.0", ComponentGroup.Google, csprojName: "SignIn");
+Artifact GOOGLE_SIGN_IN_ARTIFACT                   = new Artifact ("Google.SignIn",                   "10.1.0.3",  "15.0", ComponentGroup.Google, csprojName: "SignIn");
 Artifact GOOGLE_TAG_MANAGER_ARTIFACT               = new Artifact ("Google.TagManager",               "9.2.0.0",   "15.0", ComponentGroup.Google, csprojName: "TagManager");
 
 Artifact GOOGLE_GOOGLE_APP_MEASUREMENT_ARTIFACT    = new Artifact ("Google.AppMeasurement",           "13.1.1.0",      "15.0", ComponentGroup.Google, csprojName: "GoogleAppMeasurement");
@@ -204,11 +204,8 @@ void SetArtifactsPodSpecs ()
 	GOOGLE_PLACES_ARTIFACT.PodSpecs = new [] {
 		PodSpec.Create ("GooglePlaces", "7.4.0")
 	};
-	GOOGLE_SIGN_IN_ARTIFACT.PodSpecs = new [] {
-		PodSpec.Create ("GoogleSignIn", "10.1.0", frameworkSource: FrameworkSource.Pods),
-		PodSpec.Create ("AppAuth",      "3.0.0",  frameworkSource: FrameworkSource.Pods),
-		PodSpec.Create ("GTMAppAuth",   "6.0.0",  frameworkSource: FrameworkSource.Pods),
-	};
+	// Built from source with SwiftPM: tools/signin-native/Package.swift.
+	GOOGLE_SIGN_IN_ARTIFACT.PodSpecs = Array.Empty<PodSpec>();
 	GOOGLE_APP_CHECK_CORE_ARTIFACT.PodSpecs = Array.Empty<PodSpec>();
 	GOOGLE_TAG_MANAGER_ARTIFACT.PodSpecs = new [] {
 		PodSpec.Create ("GoogleTagManager", "9.2.0")

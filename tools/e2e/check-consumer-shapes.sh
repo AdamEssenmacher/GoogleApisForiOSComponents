@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: tools/e2e/check-consumer-shapes.sh --target <Maps|Places|SignIn> [options]
+Usage: tools/e2e/check-consumer-shapes.sh --target <Maps|Places> [options]
 
   --package-dir <dir>        Local NuGet feed (default: output)
   --package-version <ver>    Exact package version (required when the feed contains multiple)
@@ -20,10 +20,9 @@ Shapes covered:
 A binding package's .targets historically gated its items on OutputType != 'Library', so the
 library shape is where transitive delivery quietly breaks.
 
-Targets differ in how the native payload arrives, and the assertions follow that:
+Targets differ in how the resource bundle arrives, and the assertions follow that:
   Maps    static xcframework  -- verified upstream bundle at app root, symbol linked into app
   Places  static xcframework  -- bundle unpacked to the app root, symbol linked into the app binary
-  SignIn  dynamic xcframework -- .framework copied to App.app/Frameworks with its bundle inside
 EOF
 }
 
@@ -51,7 +50,6 @@ case "$target" in
     package_id="AdamE.Google.iOS.Maps"
     # GoogleMaps.xcframework is static. Its resource bundle is distributed beside the framework in
     # the upstream archive and must arrive exactly once at the app root.
-    delivery="static"
     resource_bundle="GoogleMaps.bundle"
     managed_probe_expression='Google.Maps.GeometryUtils.Distance(new CoreLocation.CLLocationCoordinate2D(0, 0), new CoreLocation.CLLocationCoordinate2D(1, 1))'
     lib_project="MapsLib"
@@ -69,7 +67,6 @@ case "$target" in
     package_id="AdamE.Google.iOS.Places"
     # GooglePlaces.xcframework is a static framework: the SDK links it into the app binary and
     # does not copy any .framework directory, so the package has to place the bundle at the app root.
-    delivery="static"
     resource_bundle="GooglePlaces.bundle"
     managed_probe_expression="typeof(Google.Places.AutocompleteFilter).FullName!"
     lib_project="PlacesLib"
@@ -85,30 +82,6 @@ case "$target" in
     native_probe_decl='[System.Runtime.InteropServices.DllImport("__Internal", EntryPoint = "GMSPlaceRectangularLocationOption")]
     static extern System.IntPtr NativeProbe(CoreLocation.CLLocationCoordinate2D ne, CoreLocation.CLLocationCoordinate2D sw);'
     native_probe_call='System.Console.WriteLine(NativeProbe(new CoreLocation.CLLocationCoordinate2D(1, 1), new CoreLocation.CLLocationCoordinate2D(0, 0)));'
-    ;;
-  SignIn)
-    package_id="AdamE.Google.iOS.SignIn"
-    # GoogleSignIn.xcframework is a dynamic framework (MH_DYLIB, install name
-    # @rpath/GoogleSignIn.framework/GoogleSignIn). The SDK copies the whole .framework into
-    # App.app/Frameworks, and GoogleSignIn.bundle rides along inside it -- so the bundle is never
-    # expected at the app root, and the native code is never linked into the app binary.
-    delivery="dynamic"
-    framework_dir="GoogleSignIn.framework"
-    framework_binary="GoogleSignIn"
-    resource_bundle="GoogleSignIn.bundle"
-    managed_probe_expression="typeof(Google.SignIn.SignIn).FullName!"
-    lib_project="SignInLib"
-    # Touching the managed type is enough here: the framework is a native reference, so the SDK
-    # copies it whenever the binding assembly survives the linker. There is no DllImport probe
-    # because a dynamic framework's symbols live in the dylib, not in "__Internal".
-    native_probe_decl=""
-    native_probe_call=""
-    expected_resource_file_count=""
-    probe_symbol=""
-    probe_symbol_exact=""
-    compare_expected_bundle="false"
-    forbidden_dynamic_framework=""
-    source_targets=""
     ;;
   *) echo "Unknown target: $target" >&2; exit 1 ;;
 esac
@@ -376,49 +349,6 @@ assert_app() {
     return
   fi
 
-  if [[ "$delivery" == "dynamic" ]]; then
-    # The framework is copied whole into App.app/Frameworks, so the bundle is expected inside it
-    # rather than at the app root, and the native symbols stay in the dylib.
-    local fw="$app_path/Frameworks/$framework_dir"
-
-    if [[ -d "$fw" ]]; then
-      pass "$shape: $framework_dir present in App.app/Frameworks"
-    else
-      $report "$shape: $framework_dir missing from App.app/Frameworks"
-      return
-    fi
-
-    if [[ -f "$fw/$framework_binary" ]]; then
-      pass "$shape: $framework_dir/$framework_binary delivered ($(file -b "$fw/$framework_binary" | head -1))"
-    else
-      $report "$shape: $framework_dir/$framework_binary missing"
-    fi
-
-    if [[ -d "$fw/$resource_bundle" ]]; then
-      local count
-      count="$(find "$fw/$resource_bundle" -type f | wc -l | tr -d ' ')"
-      pass "$shape: $resource_bundle present inside $framework_dir ($count files)"
-    else
-      $report "$shape: $resource_bundle missing from $framework_dir"
-    fi
-
-    # A copied framework that the app never links is still a delivery failure at runtime.
-    local link_count
-    link_count="$(otool -L "$binary" 2>/dev/null | grep -c "$framework_dir/$framework_binary" || true)"
-    if [[ "${link_count:-0}" -gt 0 ]]; then
-      pass "$shape: app binary links @rpath/$framework_dir/$framework_binary"
-    else
-      $report "$shape: app binary has no load command for $framework_dir/$framework_binary"
-    fi
-
-    # The bundle must not also be dropped at the app root -- that would mean something is copying
-    # it a second time, which is what the dead SignIn.targets used to attempt.
-    if [[ -d "$app_path/$resource_bundle" ]]; then
-      $report "$shape: $resource_bundle unexpectedly duplicated at the app root"
-    fi
-    return
-  fi
-
   local app_resource_bundle="$app_path/$resource_bundle"
   if [[ "$compare_expected_bundle" == "true" ]]; then
     local bundle_matches bundle_count actual_manifest expected_manifest content_mismatches relative_file
@@ -581,7 +511,7 @@ EOF
 # integration could not reach an app consuming it through a ProjectReference. That was an artefact
 # of the scaffold rather than a packaging defect: mktemp -d handed back a symlinked /var path, NuGet
 # dropped the ProjectReference edge, and the app silently never referenced the package at all. With
-# the scaffold path canonicalised above, Maps, Places and SignIn all deliver correctly through a class
+# the scaffold path canonicalised above, Maps and Places both deliver correctly through a class
 # library, so this is a strict check.
 if dotnet build "$lib_root/App/LibraryApp.csproj" -c Debug "${msbuild_args[@]}" > "$work/library.log" 2>&1; then
   if [[ "$target" == "Maps" ]]; then

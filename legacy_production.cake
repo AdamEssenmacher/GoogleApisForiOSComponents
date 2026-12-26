@@ -1,6 +1,6 @@
 // Compatibility dispatcher. The producer builds a product from the isolated locked source tree, the
-// verified Firebase 13 archive, or this checkout, according to what the product depends on.
-void RunLegacyProductionCommand(string command, string target, string names, string mode, string channel = "signin", string output = "")
+// verified Firebase 13 archive, its own native build, or this checkout, according to what it depends on.
+void RunLegacyProductionCommand(string command, string target, string names, string mode, string channel = "firebase", string output = "")
 {
     var args = new ProcessArgumentBuilder();
     args.AppendQuoted("tools/legacy/producer.py").Append(command);

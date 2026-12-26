@@ -8,8 +8,8 @@
     <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
     <RootNamespace>Google.SignIn</RootNamespace>
     <AssemblyName>Google.SignIn</AssemblyName>
-    <AssemblyVersion>10.1.0.2</AssemblyVersion>
-    <FileVersion>10.1.0.2</FileVersion>
+    <AssemblyVersion>10.1.0.3</AssemblyVersion>
+    <FileVersion>10.1.0.3</FileVersion>
     <IPhoneResourcePrefix>Resources</IPhoneResourcePrefix>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
@@ -26,10 +26,11 @@
     <PackageLicenseFile>License.md</PackageLicenseFile>
     <PackageReadmeFile>NUGET_README.md</PackageReadmeFile>
     <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
-    <PackageVersion>10.1.0.2</PackageVersion>
+    <PackageVersion>10.1.0.3</PackageVersion>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\AssemblyInfo.cs" />
+    <Compile Include="..\..\AssemblyInfo.cs" Condition="'$(SignInBuildInfoPath)' == ''" />
+    <Compile Include="$(SignInBuildInfoPath)" Condition="'$(SignInBuildInfoPath)' != ''" />
   </ItemGroup>
   <ItemGroup>
     <Folder Include="Resources\" />
@@ -40,28 +41,53 @@
     <None Include="../../../docs/NUGET_README.md" Pack="True" PackagePath="NUGET_README.md" />
     <None Include="../../../icons/googleiossignin_128x128.png" Pack="True" PackagePath="googleiossignin_128x128.png" />
   </ItemGroup>
+  <!-- Built from the pinned sources by tools/signin-native/build.py. -->
   <ItemGroup>
-      <NativeReference Include="..\..\..\externals\AppAuth.xcframework">
-          <Kind>Framework</Kind>
-          <SmartLink>True</SmartLink>
-          <ForceLoad>True</ForceLoad>
-          <Frameworks>SafariServices</Frameworks>
-          <WeakFrameworks>AuthenticationServices</WeakFrameworks>
-      </NativeReference>
-      <NativeReference Include="..\..\..\externals\GTMAppAuth.xcframework">
-          <Kind>Framework</Kind>
-          <SmartLink>True</SmartLink>
-          <ForceLoad>True</ForceLoad>
-          <Frameworks>Security SystemConfiguration SafariServices</Frameworks>
-      </NativeReference>
-      <NativeReference Include="..\..\..\externals\GoogleSignIn.xcframework">
-          <Kind>Framework</Kind>
-          <SmartLink>True</SmartLink>
-          <ForceLoad>True</ForceLoad>
-          <LinkerFlags>-ObjC -lsqlite3</LinkerFlags>
-          <Frameworks>CoreGraphics CoreText Foundation LocalAuthentication Security UIKit</Frameworks>
-          <WeakFrameworks>SafariServices</WeakFrameworks>
-      </NativeReference>
+    <NativeReference Include="..\..\..\externals\signin-native\AppAuth.xcframework">
+      <Kind>Framework</Kind>
+      <SmartLink>True</SmartLink>
+      <ForceLoad>True</ForceLoad>
+      <IsCxx>True</IsCxx>
+      <LinkWithSwiftSystemLibraries>True</LinkWithSwiftSystemLibraries>
+      <LinkerFlags>-ObjC -lc++ -lsqlite3</LinkerFlags>
+      <Frameworks>SafariServices</Frameworks>
+      <WeakFrameworks>AuthenticationServices</WeakFrameworks>
+    </NativeReference>
+    <NativeReference Include="..\..\..\externals\signin-native\AppAuthCore.xcframework">
+      <Kind>Framework</Kind>
+      <SmartLink>True</SmartLink>
+      <ForceLoad>True</ForceLoad>
+      <IsCxx>True</IsCxx>
+      <LinkWithSwiftSystemLibraries>True</LinkWithSwiftSystemLibraries>
+      <LinkerFlags>-ObjC -lc++ -lsqlite3</LinkerFlags>
+      <Frameworks>Foundation Security</Frameworks>
+    </NativeReference>
+    <NativeReference Include="..\..\..\externals\signin-native\GTMAppAuth.xcframework">
+      <Kind>Framework</Kind>
+      <SmartLink>True</SmartLink>
+      <ForceLoad>True</ForceLoad>
+      <IsCxx>True</IsCxx>
+      <LinkWithSwiftSystemLibraries>True</LinkWithSwiftSystemLibraries>
+      <LinkerFlags>-ObjC -lc++ -lsqlite3</LinkerFlags>
+      <Frameworks>Security SystemConfiguration SafariServices</Frameworks>
+    </NativeReference>
+    <NativeReference Include="..\..\..\externals\signin-native\GoogleSignIn.xcframework">
+      <Kind>Framework</Kind>
+      <SmartLink>True</SmartLink>
+      <ForceLoad>True</ForceLoad>
+      <IsCxx>True</IsCxx>
+      <LinkWithSwiftSystemLibraries>True</LinkWithSwiftSystemLibraries>
+      <LinkerFlags>-ObjC -lc++ -lsqlite3</LinkerFlags>
+      <Frameworks>CoreGraphics CoreText Foundation LocalAuthentication Security UIKit</Frameworks>
+      <WeakFrameworks>SafariServices</WeakFrameworks>
+    </NativeReference>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="SignIn.targets" Pack="True" PackagePath="build/$(PackageId).targets" />
+    <None Include="SignIn.buildTransitive.targets" Pack="True" PackagePath="buildTransitive/$(PackageId).targets" />
+    <None Include="..\..\..\externals\signin-native\resources\**\*" Pack="True" PackagePath="build/native-resources/%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="..\..\..\externals\signin-native\native-notices\**\*" Pack="True" PackagePath="native-notices/%(RecursiveDir)" />
+    <None Include="..\..\..\externals\signin-native\NATIVE-BUILD.json" Pack="True" PackagePath="native-provenance/NATIVE-BUILD.json" />
   </ItemGroup>
   <ItemGroup>
     <ObjcBindingCoreSource Include="Enums.cs" />
@@ -70,9 +96,9 @@
     <ObjcBindingApiDefinition Include="ApiDefinition.cs" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="AdamE.Google.iOS.GTMSessionFetcher" Version="[3.5.0.6,4.0.0)" />
-    <PackageReference Include="AdamE.Google.iOS.PromisesObjC" Version="[2.4.0.6,3.0.0)" />
-    <PackageReference Include="AdamE.Google.iOS.GoogleUtilities" Version="[8.1.0.4,9.0.0)" />
-    <PackageReference Include="AdamE.Google.iOS.AppCheckCore" Version="[11.2.0.1,12.0.0)" />
+    <PackageReference Include="AdamE.Google.iOS.GTMSessionFetcher" Version="[5.3.1,6.0.0)" />
+    <PackageReference Include="AdamE.Google.iOS.PromisesObjC" Version="[2.4.1,3.0.0)" />
+    <PackageReference Include="AdamE.Google.iOS.GoogleUtilities" Version="[8.1.5.3,9.0.0)" />
+    <PackageReference Include="AdamE.Google.iOS.AppCheckCore" Version="[12.0.0,13.0.0)" />
   </ItemGroup>
 </Project>

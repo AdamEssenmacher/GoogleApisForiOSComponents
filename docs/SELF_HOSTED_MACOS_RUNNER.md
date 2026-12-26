@@ -22,7 +22,7 @@ Ubuntu after environment approval.
 
 Pull requests never run on the self-hosted Mac. Native validation runs after merge, on each push
 to `main`, and when a maintainer manually runs **Firebase CI and release** or **Google Foundation
-Validation** on a branch. **Firebase 13 packed delivery** runs its two Mac jobs only when run
+Validation** on a branch. **Firebase 13 packed delivery** runs its Mac job only when run
 manually; on pull requests it runs its hosted `schema` job alone. On pull requests the **Firebase validation** and **Google Sign-In
 validation** checks only run the hosted planners. When native validation would be required, they
 pass with a notice instead of waiting on the Mac. Updating a PR branch after another merge
@@ -50,8 +50,8 @@ outside collaborators**, and only approve fork runs after reading their workflow
   `xcode-select` setting.
 - An iOS simulator runtime for that Xcode, and a simulator named `GoogleApisCI-iPhone` that only
   these jobs use (see [Dedicated simulator](#dedicated-simulator)).
-- A Ruby on `PATH` that can install gems (for example Homebrew Ruby), and CocoaPods (`pod`).
-  The Sign-In job installs its pinned CocoaPods into a job-local `GEM_HOME`.
+- A Ruby on `PATH` that can install gems (for example Homebrew Ruby), and CocoaPods (`pod`). Manual
+  component builds install the version pinned in `eng/legacy-producer.json` into a job-local `GEM_HOME`.
 - Python 3 and Git. .NET, Node.js, and Java are installed per job by their setup actions.
 
 The runner keeps the job's `.env` and `.path` from registration. Set `DOTNET_INSTALL_DIR` in the

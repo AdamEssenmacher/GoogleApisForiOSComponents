@@ -35,3 +35,7 @@ __pycache__/
 *.pyc
 
 !tools/legacy/
+
+!tools/signin-native/
+tools/signin-native/.build/
+tools/signin-native/.swiftpm/

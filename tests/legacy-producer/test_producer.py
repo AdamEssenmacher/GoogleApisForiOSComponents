@@ -14,7 +14,6 @@ def load(name,path):
     spec=importlib.util.spec_from_file_location(name,ROOT/path)
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 producer=load('legacy_producer_tests','tools/legacy/producer.py')
-release=load('legacy_release_tests','scripts/firebase-release/release.py')
 
 
 class LegacyProducerTests(unittest.TestCase):
@@ -22,15 +21,48 @@ class LegacyProducerTests(unittest.TestCase):
         self.data=producer.lock()
         self.manifest=json.loads((ROOT/'source/Firebase/native-assets.json').read_text())
 
-    def test_signin_uses_unchanged_five_package_baseline(self):
-        plan=producer.plan(self.data,self.manifest,'Google.SignIn')
-        self.assertEqual(plan['firebase13'],[])
-        self.assertEqual(plan['legacy'],['Google.SignIn'])
-        records={p['key']:p for p in plan['legacyPackages']}
-        self.assertEqual(len(records),5)
-        self.assertEqual(records['Google.SignIn']['version'],'10.1.0.2')
-        self.assertTrue(records['Google.AppCheckCore']['version'].startswith('11.'))
-        self.assertTrue(records['Google.GTMSessionFetcher']['version'].startswith('3.'))
+    def test_signin_builds_from_its_own_producer(self):
+        for mode in ('auto','legacy'):
+            with self.subTest(mode=mode):
+                plan=producer.plan(self.data,self.manifest,'Google.SignIn',mode)
+                self.assertEqual((plan['rebuilt'],plan['legacy'],plan['firebase13'],plan['direct']),(['Google.SignIn'],[],[],[]))
+        # The lock still records it, but neither compares it with the checkout nor builds it.
+        self.assertNotIn('Google.SignIn',producer.partition(self.data,self.manifest)[1])
+        for target,command in (('externals','externals'),('nuget','nuget'),('libs','nuget')):
+            with self.subTest(target=target),mock.patch('sys.argv',['producer.py','build','--target',target,'--names','Google.SignIn']),\
+                 mock.patch.object(producer,'run') as run,mock.patch.object(producer,'source_tree') as source:
+                producer.main()
+                run.assert_called_once_with(['python3','tools/signin-native/build.py',command]);source.assert_not_called()
+
+    def test_signin_is_built_against_support_packages_packed_in_the_same_command(self):
+        shared={'Google.AppCheckCore','Google.GTMSessionFetcher','Google.GoogleUtilities','Google.PromisesObjC'}
+        files={p['id']:p['package']+'.'+p['version'].removesuffix('.0')+'.nupkg' for p in self.manifest['packages']}
+        def build(target,names):
+            with tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);packed=root/'output/firebase13';calls=[]
+                (root/'eng').mkdir();(root/'source/Firebase').mkdir(parents=True);packed.mkdir(parents=True)
+                (root/producer.MANIFEST).write_text(json.dumps(self.manifest))
+                (packed/'AdamE.Google.iOS.GoogleUtilities.8.1.5.2.nupkg').write_text('left by an earlier build')
+                def run(args,*rest,**kwargs):
+                    calls.append(args)
+                    if args[1].endswith('native.py') and args[2]=='nuget':
+                        for key in args[4].replace('Google.GoogleAppMeasurement','Google.AppMeasurement').split(','):(packed/files[key]).write_text(key)
+                    if '--feed' in args:
+                        self.assertEqual({p.name for p in Path(args[-1]).iterdir()},{files[key] for key in shared})
+                registry=producer.checkout_registry()
+                with mock.patch.object(producer,'ROOT',root),mock.patch.object(producer,'run',run),\
+                     mock.patch.object(producer,'lock',lambda:self.data),mock.patch.object(producer,'checkout_registry',lambda:registry),\
+                     mock.patch('sys.argv',['producer.py','build','--target',target,'--names',names]):
+                    producer.main()
+                native,signin=calls
+                return set(native[4].split(',')),'--feed' in signin
+        # Naming one of them, or a package that depends on one, packs all four.
+        self.assertEqual(build('nuget','Google.GoogleUtilities,Google.SignIn'),(shared,True))
+        self.assertEqual(build('nuget','Firebase.Core,Google.SignIn'),(shared|{'Firebase.Core'},True))
+        self.assertEqual(build('nuget','Google.GoogleAppMeasurement,Google.SignIn'),(shared|{'Google.GoogleAppMeasurement'},True))
+        # Otherwise nothing it needs was packed here, and it restores from nuget.org.
+        self.assertEqual(build('nuget','Google.Nanopb,Google.SignIn'),({'Google.Nanopb'},False))
+        self.assertEqual(build('libs','Google.GoogleUtilities,Google.SignIn'),({'Google.GoogleUtilities'},False))
 
     def test_deferred_products_keep_their_historical_closures(self):
         for key in ('Google.Cast','Google.TagManager','MLKit.Core','MLKit.BarcodeScanning'):
@@ -57,19 +89,12 @@ class LegacyProducerTests(unittest.TestCase):
                 # The fixture has no declaration normalizer to run; only its input list matters here.
                 with mock.patch.object(producer,'run',lambda *a,**k:(root/'output/legacy-components.json').write_text('same')):
                     producer.verify_nonfirebase_inputs(root,stage,data,self.MIGRATED)
-                self.assertEqual(json.loads((root/'output/legacy-selected.json').read_text()),['Google.SignIn'])
+                self.assertEqual(json.loads((root/'output/legacy-selected.json').read_text()),['Google.Cast'])
         build=(ROOT/'build.cake').read_text()
         self.assertIn('Argument("producer", "auto") != "direct"',build)
         # Cake accepts a target in any case; one the dispatch did not recognise would build from this checkout.
         self.assertIn('.Contains(TARGET, StringComparer.OrdinalIgnoreCase) && Argument("producer", "auto") != "direct"',build)
         self.assertNotIn('TARGET ==',build)
-        # Release fingerprints and inspection follow the source that builds the package.
-        records={p['key']:{'id':p['id'],'version':p['version']} for p in self.data['artifacts']}
-        self.assertFalse(producer.matches_metadata([records['Google.Maps']]))
-        self.assertFalse(producer.matches_metadata([records['Google.Places']]))
-        self.assertTrue(producer.matches_metadata([records['Google.SignIn'],records['Google.GoogleUtilities']]))
-        self.assertTrue(producer.matches_metadata([records['Firebase.Core']]))
-
     def test_a_baseline_from_after_the_migration_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);data=self.git_fixture(root)
@@ -81,11 +106,11 @@ class LegacyProducerTests(unittest.TestCase):
     def test_default_and_mixed_selections_partition_without_mutating_the_manifest(self):
         default=producer.plan(self.data,self.manifest,'')
         self.assertEqual(len(default['firebase13']),23)
-        self.assertEqual(set(default['legacy'])|set(default['firebase13'])|set(default['direct']),{p['key'] for p in self.data['artifacts']})
-        self.assertEqual(len(default['legacy'])+len(default['firebase13'])+len(default['direct']),len(self.data['artifacts']))
-        self.assertEqual(default['legacy'],['Google.Cast','Google.SignIn','Google.TagManager','MLKit.Core','MLKit.BarcodeScanning'])
-        mixed=producer.plan(self.data,self.manifest,'Google.SignIn,Firebase.Auth,Google.Maps')
-        self.assertEqual(mixed['legacy'],['Google.SignIn']);self.assertEqual(mixed['firebase13'],['Firebase.Auth']);self.assertEqual(mixed['direct'],['Google.Maps'])
+        self.assertEqual(set(default['legacy'])|set(default['firebase13'])|set(default['rebuilt'])|set(default['direct']),{p['key'] for p in self.data['artifacts']})
+        self.assertEqual(len(default['legacy'])+len(default['firebase13'])+len(default['rebuilt'])+len(default['direct']),len(self.data['artifacts']))
+        self.assertEqual(default['legacy'],['Google.Cast','Google.TagManager','MLKit.Core','MLKit.BarcodeScanning'])
+        mixed=producer.plan(self.data,self.manifest,'Google.SignIn,Google.Cast,Firebase.Auth,Google.Maps')
+        self.assertEqual(mixed['rebuilt'],['Google.SignIn']);self.assertEqual(mixed['legacy'],['Google.Cast']);self.assertEqual(mixed['firebase13'],['Firebase.Auth']);self.assertEqual(mixed['direct'],['Google.Maps'])
         modern=producer.plan(self.data,self.manifest,'Google.GoogleAppMeasurement')
         self.assertEqual(modern['firebase13'],['Google.GoogleAppMeasurement'])
         self.assertEqual(self.manifest,json.loads((ROOT/'source/Firebase/native-assets.json').read_text()))
@@ -96,8 +121,8 @@ class LegacyProducerTests(unittest.TestCase):
         self.assertLessEqual(set(locked),set(producer.checkout_components()))
         self.assertIn('Google.GoogleUtilities',producer.checkout_registry()['Google.SignIn'])
         checkout={**{key:[] for key in locked},'Google.Independent':[],'MLKit.FaceDetection':['Firebase.Core','Google.GoogleUtilities','MLKit.Core']}
-        named=producer.plan(self.data,self.manifest,'Google.Independent,Google.SignIn',checkout=checkout)
-        self.assertEqual(named['direct'],['Google.Independent']);self.assertEqual(named['legacy'],['Google.SignIn'])
+        named=producer.plan(self.data,self.manifest,'Google.Independent,Google.Cast',checkout=checkout)
+        self.assertEqual(named['direct'],['Google.Independent']);self.assertEqual(named['legacy'],['Google.Cast'])
         self.assertNotIn('Google.Independent',[p['key'] for p in named['legacyPackages']])
         # One that needs packages the producer packs elsewhere is refused by name, and in an unfiltered build.
         for names in ('MLKit.FaceDetection',''):
@@ -106,7 +131,7 @@ class LegacyProducerTests(unittest.TestCase):
         del checkout['MLKit.FaceDetection']
         default=producer.plan(self.data,self.manifest,'',checkout=checkout)
         self.assertIn('Google.Independent',default['direct'])
-        self.assertEqual(len(default['legacy'])+len(default['firebase13'])+len(default['direct']),len(locked)+1)
+        self.assertEqual(len(default['legacy'])+len(default['firebase13'])+len(default['rebuilt'])+len(default['direct']),len(locked)+1)
         with self.assertRaisesRegex(ValueError,'Unknown component'):producer.plan(self.data,self.manifest,'MLKit.NotRegistered',checkout=checkout)
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp)/'components.cake').write_text(
@@ -122,12 +147,11 @@ class LegacyProducerTests(unittest.TestCase):
         def source():yield Path('/locked-source')
         with tempfile.TemporaryDirectory() as tmp,mock.patch.object(producer,'checkout_registry',lambda:registry),\
              mock.patch.object(producer,'source_tree',source),mock.patch.object(producer,'verify_nonfirebase_inputs',lambda *a:calls.append('inputs')),\
-             mock.patch.object(producer,'cake',lambda stage,target,names='',output=None,channel=None:calls.append((str(stage),channel))):
-            for channel in ('signin','firebase'):
-                with self.subTest(channel=channel),mock.patch('sys.argv',['producer.py','metadata','--mode','legacy','--channel',channel,'--output',tmp+'/'+channel+'.json']):
-                    calls.clear();producer.main()
-                    # The pinned source and its input check still run; only the registration check is left out.
-                    self.assertEqual(calls,['inputs',('/locked-source',channel)])
+             mock.patch.object(producer,'cake',lambda stage,target,names='',output=None:calls.append((str(stage),target))):
+            with mock.patch('sys.argv',['producer.py','metadata','--mode','legacy','--channel','firebase','--output',tmp+'/firebase.json']):
+                producer.main()
+                # The pinned source and its input check still run; only the registration check is left out.
+                self.assertEqual(calls,['inputs',('/locked-source','firebase-publish-metadata')])
             # Building or planning everything does meet the registration, and stops there.
             for command in ('build','plan'):
                 with self.subTest(command=command),mock.patch('sys.argv',['producer.py',command]):
@@ -169,11 +193,11 @@ class LegacyProducerTests(unittest.TestCase):
                 'tree':subprocess.check_output(['git','rev-parse','HEAD^{tree}'],cwd=root,text=True).strip()}
 
     def git_fixture(self,root):
-        """A repository whose lock holds Sign-In, which depends on a migrated package, and Maps, which does not."""
+        """A repository whose lock holds Cast, which depends on a migrated package, and Maps, which does not."""
         subprocess.run(['git','init','--quiet',str(root)],check=True)
         (root/'tracked.txt').write_text('baseline')
         (root/'.gitignore').write_text('secret\noutput\n')
-        path=root/'source/Google/SignIn/SignIn.csproj';path.parent.mkdir(parents=True)
+        path=root/'source/Google/Cast/Cast.csproj';path.parent.mkdir(parents=True)
         path.write_text('<Project><ItemGroup><None Include="../../../README.md" Pack="true" /></ItemGroup></Project>')
         for name in ('GoogleUtilities','Maps'):
             (root/'source/Google'/name).mkdir();(root/'source/Google'/name/(name+'.csproj')).write_text('<Project />')
@@ -182,7 +206,7 @@ class LegacyProducerTests(unittest.TestCase):
             target=root/name;target.parent.mkdir(parents=True,exist_ok=True);target.write_text('fixture input')
         def artifact(name,dependencies):
             return dict(key='Google.'+name,artifactId='Google.'+name,id='AdamE.Google.iOS.'+name,version='10.1.0.0',project='source/Google/'+name+'/'+name+'.csproj',dependencies=dependencies)
-        data={'schema':1,**self.commit(root,'fixture'),'artifacts':[artifact('SignIn',['Google.GoogleUtilities']),artifact('GoogleUtilities',[]),artifact('Maps',[])]}
+        data={'schema':1,**self.commit(root,'fixture'),'artifacts':[artifact('Cast',['Google.GoogleUtilities']),artifact('GoogleUtilities',[]),artifact('Maps',[])]}
         (root/'eng').mkdir();(root/producer.LOCK).write_text(json.dumps(data));return data
 
     def test_future_product_edits_fail_instead_of_silently_using_stale_source(self):
@@ -199,10 +223,10 @@ class LegacyProducerTests(unittest.TestCase):
     def test_a_deleted_product_file_is_a_change(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);data=self.git_fixture(root)
-            loader=root/'source/Google/SignIn/Loader.cs';loader.write_text('class Loader {}')
+            loader=root/'source/Google/Cast/Loader.cs';loader.write_text('class Loader {}')
             data.update(self.commit(root,'add'));(root/producer.LOCK).write_text(json.dumps(data))
             with producer.source_tree(root) as stage:
-                subprocess.run(['git','rm','--quiet','source/Google/SignIn/Loader.cs'],cwd=root,check=True)
+                subprocess.run(['git','rm','--quiet','source/Google/Cast/Loader.cs'],cwd=root,check=True)
                 subprocess.run(['git','-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','--quiet','-m','delete'],cwd=root,check=True)
                 with self.assertRaisesRegex(ValueError,'Loader.cs was removed'):
                     producer.verify_nonfirebase_inputs(root,stage,data,self.MIGRATED)
@@ -210,7 +234,7 @@ class LegacyProducerTests(unittest.TestCase):
     def test_a_product_gets_its_dependencies_frameworks_back_too(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)/'root';stage=Path(tmp)/'stage';selected=[]
-            for name,framework in (('SignIn','GoogleSignIn'),('GTMSessionFetcher','GTMSessionFetcher')):
+            for name,framework in (('Cast','GoogleCast'),('GTMSessionFetcher','GTMSessionFetcher')):
                 project=stage/'source/Google'/name/(name+'.csproj');project.parent.mkdir(parents=True)
                 project.write_text('<Project><ItemGroup><NativeReference Include="..\\..\\..\\externals\\'+framework+'.xcframework" /></ItemGroup></Project>')
                 (stage/'externals'/(framework+'.xcframework')).mkdir(parents=True)
@@ -218,7 +242,7 @@ class LegacyProducerTests(unittest.TestCase):
                 selected.append({'project':str(project.relative_to(stage))})
             (stage/'externals/Unrelated.xcframework').mkdir()
             producer.copy_product_externals(root,stage,selected)
-            self.assertEqual({p.name for p in (root/'externals').iterdir()},{'GoogleSignIn.xcframework','GTMSessionFetcher.xcframework'})
+            self.assertEqual({p.name for p in (root/'externals').iterdir()},{'GoogleCast.xcframework','GTMSessionFetcher.xcframework'})
 
     def test_packed_readme_edits_are_not_silently_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -231,26 +255,17 @@ class LegacyProducerTests(unittest.TestCase):
     def test_wrong_missing_or_extra_package_outputs_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);stage=root/'stage';(stage/'output').mkdir(parents=True)
-            item=next(p for p in self.data['artifacts'] if p['key']=='Google.SignIn')
+            item=next(p for p in self.data['artifacts'] if p['key']=='Google.Cast')
             with self.assertRaisesRegex(ValueError,'Missing legacy output'):producer.copy_outputs(root,stage,[item],True)
             file=stage/'output/fixture.nupkg'
             def package(id,version):
                 with zipfile.ZipFile(file,'w') as z:z.writestr('fixture.nuspec',f'<package><metadata><id>{id}</id><version>{version}</version></metadata></package>')
-            package(item['id'],'10.1.0.1')  # An earlier revision is not the locked one.
+            package(item['id'],'1.0.0.1')  # An earlier revision is not the locked one.
             with self.assertRaisesRegex(ValueError,'version changed'):producer.copy_outputs(root,stage,[item],True)
             package('AdamE.Unrelated','10.1.0')
             with self.assertRaisesRegex(ValueError,'Unexpected legacy output'):producer.copy_outputs(root,stage,[item],True)
             package(item['id'],item['version']);producer.copy_outputs(root,stage,[item],True)
             self.assertEqual((root/'output/fixture.nupkg').read_bytes(),file.read_bytes())
-
-    def test_effective_inputs_match_the_published_fingerprints(self):
-        fixture=json.loads((ROOT/'tests/fixtures/legacy-producer/signin-10.1.0.2.json').read_text())
-        release.configure_channel('signin')
-        try:
-            actual=release.snapshot(fixture['metadata'])
-            self.assertEqual([{k:p[k] for k in ('id','version','fingerprint')} for p in actual],fixture['expected'])
-        finally:release.configure_channel('firebase')
-
 
 
 CAKE=['dotnet','tool','run','dotnet-cake','--']
@@ -288,8 +303,7 @@ class CakeEntryPointTests(unittest.TestCase):
                                   # The task Cake lists for these targets can be named itself, and then packs.
                                   (('--target=producer-build','--names=Firebase.Core'),'build --target nuget --names Firebase.Core'),
                                   (('--target=producer-firebase-publish-metadata',metadata),'metadata --mode legacy --channel firebase'),
-                                  (('legacy.cake','--target=plan'),'plan --target nuget'),
-                                  (('signin_publish.cake',metadata),'metadata --mode legacy --channel signin')):
+                                  (('legacy.cake','--target=plan'),'plan --target nuget')):
                 with self.subTest(args=args):
                     record.unlink(missing_ok=True)
                     self.assertEqual(run(*args).returncode,0)

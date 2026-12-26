@@ -51,7 +51,7 @@ class RelevanceTests(unittest.TestCase):
         packages = self.signin if channel == 'signin' else self.firebase
         config = {'releaseVersion': ('9.1.0' if channel == 'signin' else '12.14.0') if eligible else None,
                   'minimumFirebaseVersion': '12.12.0',
-                  'nativeBuild': {'runner': 'xcode-27.1', 'xcode': '27.1', 'cocoapods': '1.17.0'}}
+                  'nativeBuild': {'runner': 'xcode-27.1', 'xcode': '27.1'}}
         baseline = {'packages': packages}
         release.write(self.root / release.CONFIG, config)
         release.write(self.root / release.BASELINE, baseline)
@@ -76,6 +76,7 @@ class RelevanceTests(unittest.TestCase):
             ('source/Google/SignIn/ApiDefinition.cs', {'signin'}),
             ('scripts/signin-release/consumers.py', {'signin'}),
             ('signin_publish.cake', {'signin'}),
+            ('tools/signin-native/Package.resolved', {'signin'}),
             ('source/Firebase/Crashlytics/ApiDefinition.cs', {'firebase'}),
             ('eng/firebase-release.json', {'firebase'}),
             ('firebase_publish.cake', both),
@@ -87,7 +88,7 @@ class RelevanceTests(unittest.TestCase):
             ('tools/e2e/run-firebase-foundation.sh', {'firebase'}),
             ('tools/firebase13/native.py', {'firebase'}), ('tests/firebase13/test_native.py', {'firebase'}),
             ('firebase13.cake', {'firebase'}), ('firebase13_common.cake', {'firebase'}),
-            ('source/Firebase/native-assets.json', {'firebase'}),
+            ('source/Firebase/native-assets.json', both),
             ('source/Firebase/native/AdamE.Firebase.iOS.Core.targets', {'firebase'}),
             ('eng/legacy-producer.json', both), ('tools/legacy/producer.py', both),
             ('source/Firebase/Auth/ApiDefinition.cs', both),

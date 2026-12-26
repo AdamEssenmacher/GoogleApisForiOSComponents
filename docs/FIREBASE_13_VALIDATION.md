@@ -130,9 +130,9 @@ been published by this work.
   enough to pack without long-path warnings, but restore and remote build on
   Windows are unproven.
 - **Authenticated service flows** and the compatibility of existing non-Firebase
-  packages with the new shared native baseline are not established. Current
-  Sign-In dependency bounds are incompatible; see
-  [FIREBASE_13_NATIVE_DELIVERY.md](FIREBASE_13_NATIVE_DELIVERY.md).
+  packages with the new shared native baseline are not established. Sign-In
+  10.1.0.2 is incompatible; 10.1.0.3 is built for this baseline, see
+  [SIGNIN_RELEASES.md](SIGNIN_RELEASES.md).
 - **Publication.** The release version and the manifest's publication switch are set
   for 13.1.1; nothing has been published from this delivery before. The release tool's
   candidate inspection
