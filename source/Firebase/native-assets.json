@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "releaseVersion": "13.1.1",
+  "releaseVersion": "13.2.0",
   "publicationEnabled": true,
   "source": {
-    "id": "FirebaseiOSSDK-13.1.1",
-    "version": "13.1.1",
-    "url": "https://github.com/firebase/firebase-ios-sdk/releases/download/13.1.1/Firebase.zip",
-    "sha256": "eab04111b6b6ebd2bbd9264b452b2eec5be13703207f32f7cf10d9040e246b70",
+    "id": "FirebaseiOSSDK-13.2.0",
+    "version": "13.2.0",
+    "url": "https://github.com/firebase/firebase-ios-sdk/releases/download/13.2.0/Firebase.zip",
+    "sha256": "528356de371830b3bbd0c32dbb649c080c8d36a6ef3d057590739eff6deaefcb",
     "kind": "Zip",
     "extractionRoot": "Firebase"
   },
@@ -31,7 +31,7 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.2.0"
         },
         {
           "id": "firebase-ab-testing-FirebaseABTesting_Privacy.bundle-device",
@@ -66,7 +66,7 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
-      "version": "13.1.1.0",
+      "version": "13.2.0.0",
       "dependencies": [
         "AdamE.Firebase.iOS.Core"
       ]
@@ -91,10 +91,10 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.0.1"
+          "binaryVersion": "13.2.0"
         }
       ],
-      "version": "13.1.1.0",
+      "version": "13.2.0.0",
       "dependencies": [
         "AdamE.Firebase.iOS.Core",
         "AdamE.Firebase.iOS.Installations",
@@ -121,7 +121,7 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1",
+          "binaryVersion": "13.2.0",
           "platformMetadata": {
             "macos": {
               "Frameworks": "Security"
@@ -164,7 +164,7 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
-      "version": "13.1.1.0",
+      "version": "13.2.0.0",
       "dependencies": [
         "AdamE.Firebase.iOS.Core",
         "AdamE.Google.iOS.GTMSessionFetcher"
@@ -190,7 +190,7 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1",
+          "binaryVersion": "13.2.0",
           "platformMetadata": {
             "macos": {
               "Frameworks": "SystemConfiguration"
@@ -244,7 +244,7 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1",
+          "binaryVersion": "13.2.0",
           "platformMetadata": {
             "macos": {
               "Frameworks": "SystemConfiguration Network"
@@ -345,7 +345,7 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "1.83.1"
+          "binaryVersion": "1.83.2"
         },
         {
           "id": "firebase-firestore-grpc-grpc.bundle-device",
@@ -393,7 +393,7 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "1.83.1"
+          "binaryVersion": "1.83.2"
         },
         {
           "id": "firebase-firestore-grpcpp-grpcpp.bundle-device",
@@ -476,7 +476,7 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
-      "version": "13.1.1.0",
+      "version": "13.2.0.0",
       "dependencies": [
         "AdamE.Firebase.iOS.Core"
       ]
@@ -500,13 +500,13 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1",
+          "binaryVersion": "13.2.0",
           "symbols": [
             "FirebaseFunctionsVersionString"
           ]
         }
       ],
-      "version": "13.1.1.0",
+      "version": "13.2.0.0",
       "dependencies": [
         "AdamE.Firebase.iOS.Core",
         "AdamE.Google.iOS.GTMSessionFetcher"
@@ -533,7 +533,7 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.2.0"
         },
         {
           "id": "firebase-messaging-FirebaseMessaging_Privacy.bundle-device",
@@ -568,7 +568,7 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
-      "version": "13.1.1.0",
+      "version": "13.2.0.0",
       "dependencies": [
         "AdamE.Firebase.iOS.Core",
         "AdamE.Firebase.iOS.Installations"
@@ -594,7 +594,7 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1",
+          "binaryVersion": "13.2.0",
           "platformMetadata": {
             "macos": {
               "Frameworks": "Foundation AppKit"
@@ -647,7 +647,7 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.2.0"
         },
         {
           "id": "firebase-core-internal-FirebaseCoreInternal_Privacy.bundle-device",
@@ -743,7 +743,7 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.2.0"
         },
         {
           "id": "firebase-auth-interop",
@@ -759,7 +759,7 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.2.0"
         },
         {
           "id": "firebase-core-extension",
@@ -775,7 +775,7 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.2.0"
         },
         {
           "id": "firebase-core-extension-FirebaseCoreExtension_Privacy.bundle-device",
@@ -823,7 +823,7 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.2.0"
         },
         {
           "id": "firebase-remote-config-interop",
@@ -839,7 +839,7 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.2.0"
         },
         {
           "id": "firebase-shared-swift",
@@ -855,10 +855,10 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.2.0"
         }
       ],
-      "version": "13.1.1.0",
+      "version": "13.2.0.0",
       "dependencies": [
         "AdamE.Google.iOS.AppCheckCore",
         "AdamE.Google.iOS.GoogleDataTransport",
@@ -887,7 +887,7 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.2.0"
         },
         {
           "id": "firebase-crashlytics-FirebaseCrashlytics_Privacy.bundle-device",
@@ -940,7 +940,7 @@
           "sha256": "ad9cd5816b9abe1f746ff37b073d3b3cf3a2dc835f1a1476bc30ba5bf66e2822"
         }
       ],
-      "version": "13.1.1.0",
+      "version": "13.2.0.0",
       "dependencies": [
         "AdamE.Firebase.iOS.Core",
         "AdamE.Firebase.iOS.Installations"
@@ -966,10 +966,10 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.2.0"
         }
       ],
-      "version": "13.1.1.0",
+      "version": "13.2.0.0",
       "dependencies": [
         "AdamE.Firebase.iOS.Core"
       ]
@@ -994,7 +994,7 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1",
+          "binaryVersion": "13.2.0",
           "platforms": [
             "ios",
             "maccatalyst"
@@ -1025,7 +1025,7 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'maccatalyst'"
         }
       ],
-      "version": "13.1.1.0",
+      "version": "13.2.0.0",
       "dependencies": [
         "AdamE.Firebase.iOS.ABTesting",
         "AdamE.Firebase.iOS.Core",
@@ -1052,7 +1052,7 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.2.0"
         },
         {
           "id": "firebase-installations-FirebaseInstallations_Privacy.bundle-device",
@@ -1100,10 +1100,10 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.2.0"
         }
       ],
-      "version": "13.1.1.0",
+      "version": "13.2.0.0",
       "dependencies": [
         "AdamE.Firebase.iOS.Core"
       ]
@@ -1128,14 +1128,14 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1",
+          "binaryVersion": "13.2.0",
           "platforms": [
             "ios",
             "maccatalyst"
           ]
         }
       ],
-      "version": "13.1.1.0",
+      "version": "13.2.0.0",
       "dependencies": [
         "AdamE.Firebase.iOS.ABTesting",
         "AdamE.Firebase.iOS.Core",
@@ -1163,7 +1163,7 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.2.0"
         },
         {
           "id": "firebase-remote-config-FirebaseRemoteConfig_Privacy.bundle-device",
@@ -1198,7 +1198,7 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
-      "version": "13.1.1.0",
+      "version": "13.2.0.0",
       "dependencies": [
         "AdamE.Firebase.iOS.ABTesting",
         "AdamE.Firebase.iOS.Core",
@@ -1224,10 +1224,10 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.2.0"
         }
       ],
-      "version": "13.1.1.0",
+      "version": "13.2.0.0",
       "dependencies": [
         "AdamE.Firebase.iOS.Core",
         "AdamE.Google.iOS.GTMSessionFetcher"
@@ -1253,14 +1253,14 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1",
+          "binaryVersion": "13.2.0",
           "platforms": [
             "ios",
             "maccatalyst"
           ]
         }
       ],
-      "version": "13.1.1.0",
+      "version": "13.2.0.0",
       "dependencies": [
         "AdamE.Firebase.iOS.Core",
         "AdamE.Firebase.iOS.Installations"
@@ -1286,10 +1286,10 @@
             "ForceLoad": "True",
             "LinkWithSwiftSystemLibraries": "true"
           },
-          "binaryVersion": "13.1.1"
+          "binaryVersion": "13.2.0"
         }
       ],
-      "version": "13.1.1.0",
+      "version": "13.2.0.0",
       "dependencies": [
         "AdamE.Firebase.iOS.Core",
         "AdamE.Google.iOS.AppCheckCore"
@@ -1316,7 +1316,7 @@
             "LinkerFlags": "-ObjC -lc++",
             "WeakFrameworks": "DeviceCheck"
           },
-          "binaryVersion": "12.0.0"
+          "binaryVersion": "12.1.0"
         },
         {
           "id": "recaptcha-interop",
@@ -1339,7 +1339,7 @@
           ]
         }
       ],
-      "version": "12.0.0.0",
+      "version": "12.1.0.0",
       "dependencies": [
         "AdamE.Google.iOS.GoogleUtilities",
         "AdamE.Google.iOS.PromisesObjC"
@@ -1366,7 +1366,7 @@
             "LinkerFlags": "-ObjC -lc++ -lsqlite3 -lz",
             "Frameworks": "StoreKit"
           },
-          "binaryVersion": "13.0.1"
+          "binaryVersion": "13.2.0"
         },
         {
           "id": "google-app-measurement-identity",
@@ -1384,7 +1384,7 @@
             "LinkerFlags": "-ObjC -lc++ -lsqlite3 -lz",
             "Frameworks": "StoreKit"
           },
-          "binaryVersion": "13.0.1"
+          "binaryVersion": "13.2.0"
         },
         {
           "id": "google-ads-on-device-conversion",
@@ -1404,10 +1404,10 @@
             "LinkWithSwiftSystemLibraries": "true",
             "LinkerFlags": "-ObjC -lc++"
           },
-          "binaryVersion": "3.7.0"
+          "binaryVersion": "3.8.0"
         }
       ],
-      "version": "13.1.1.0",
+      "version": "13.2.0.0",
       "dependencies": [
         "AdamE.Google.iOS.GoogleUtilities",
         "AdamE.Google.iOS.Nanopb"
@@ -1468,7 +1468,7 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
-      "version": "2.4.1.0",
+      "version": "2.4.1.1",
       "dependencies": []
     },
     {
@@ -1526,7 +1526,7 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
-      "version": "5.3.1.0",
+      "version": "5.3.1.1",
       "dependencies": []
     },
     {
@@ -1584,7 +1584,7 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
-      "version": "3.30910.0.9",
+      "version": "3.30910.0.10",
       "dependencies": []
     },
     {
@@ -1643,7 +1643,7 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
-      "version": "8.1.5.3",
+      "version": "8.1.5.4",
       "dependencies": []
     },
     {
@@ -1707,7 +1707,7 @@
           "condition": "'$(TargetPlatformIdentifier)' == 'macos'"
         }
       ],
-      "version": "10.1.1.0",
+      "version": "10.1.1.1",
       "dependencies": [
         "AdamE.Google.iOS.Nanopb",
         "AdamE.Google.iOS.PromisesObjC"

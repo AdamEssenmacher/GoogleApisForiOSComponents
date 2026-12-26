@@ -33,6 +33,14 @@ namespace Firebase.CloudFirestore
 		}
 	}
 
+	public partial class AddWindowFieldsStageBridge
+	{
+		public AddWindowFieldsStageBridge (WindowSpecBridge window, NSDictionary<NSString, AggregateFunctionBridge> fields, NSDictionary<NSString, ExprBridge>? options)
+			: this (window, (NSDictionary) (fields ?? throw new ArgumentNullException (nameof (fields))), (NSDictionary?) options)
+		{
+		}
+	}
+
 	public partial class CollectionSourceStageBridge
 	{
 		// Preserve the pre-12.14 managed overload using the new native initializer.

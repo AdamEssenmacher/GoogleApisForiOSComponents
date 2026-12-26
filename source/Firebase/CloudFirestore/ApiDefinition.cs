@@ -455,6 +455,10 @@ namespace Firebase.CloudFirestore
 		// - (id)initWithName:(NSString *)name Args:(NSArray<FIRExprBridge *> *)args;
 		[Export ("initWithName:Args:")]
 		NativeHandle Constructor (string name, ExprBridge [] args);
+
+		// - (id)initWithName:(NSString *)name Args:(NSArray<__FIRExprBridge *> *)args Window:(__FIRWindowSpecBridge *_Nullable)window;
+		[Export ("initWithName:Args:Window:")]
+		NativeHandle Constructor (string name, ExprBridge [] args, [NullAllowed] WindowSpecBridge window);
 	}
 
 	// @interface FIROrderingBridge : NSObject
@@ -465,6 +469,16 @@ namespace Firebase.CloudFirestore
 		// - (id)initWithExpr:(FIRExprBridge *)expr Direction:(NSString *)direction;
 		[Export ("initWithExpr:Direction:")]
 		NativeHandle Constructor (ExprBridge expr, string direction);
+	}
+
+	// @interface __FIRWindowSpecBridge : NSObject
+	[DisableDefaultCtor]
+	[BaseType (typeof (NSObject), Name = "__FIRWindowSpecBridge")]
+	interface WindowSpecBridge
+	{
+		// - (id)initWithGroups:(NSArray<__FIRExprBridge *> *)groups sort:(NSArray<__FIROrderingBridge *> *_Nullable)sort preceding:(id _Nullable)preceding following:(id _Nullable)following type:(NSString *_Nullable)type unit:(id _Nullable)unit;
+		[Export ("initWithGroups:sort:preceding:following:type:unit:")]
+		NativeHandle Constructor (ExprBridge [] groups, [NullAllowed] OrderingBridge [] sort, [NullAllowed] NSObject preceding, [NullAllowed] NSObject following, [NullAllowed] string type, [NullAllowed] NSObject unit);
 	}
 
 	// @interface FIRStageBridge : NSObject
@@ -579,6 +593,17 @@ namespace Firebase.CloudFirestore
 		// - (id)initWithFields:(NSDictionary<NSString *, FIRExprBridge *> *)fields;
 		[Export ("initWithFields:")]
 		NativeHandle Constructor (NSDictionary<NSString, NSObject> fields);
+	}
+
+	// @interface __FIRAddWindowFieldsStageBridge : __FIRStageBridge
+	[DisableDefaultCtor]
+	[BaseType (typeof (StageBridge), Name = "__FIRAddWindowFieldsStageBridge")]
+	interface AddWindowFieldsStageBridge
+	{
+		// - (id)initWithWindow:(__FIRWindowSpecBridge *)window fields:(NSDictionary<NSString *, __FIRAggregateFunctionBridge *> *)fields options:(NSDictionary<NSString *, __FIRExprBridge *> *_Nullable)options;
+		[Internal]
+		[Export ("initWithWindow:fields:options:")]
+		NativeHandle Constructor (WindowSpecBridge window, NSDictionary fields, [NullAllowed] NSDictionary options);
 	}
 
 	// @interface FIRRemoveFieldsStageBridge : FIRStageBridge
@@ -1890,7 +1915,7 @@ namespace Firebase.CloudFirestore
 		[Export ("commitWithCompletion:")]
 		void Commit ([NullAllowed] CommitCompletionHandler completion);
 	}
-	// Additional BSON value types exported by FirebaseFirestoreInternal 13.1.1.
+	// Additional BSON value types exported by FirebaseFirestoreInternal 13.2.0.
 	[DisableDefaultCtor]
 	[BaseType (typeof (NSObject), Name = "FIRBSONObjectId")]
 	interface BsonObjectId : INSCopying

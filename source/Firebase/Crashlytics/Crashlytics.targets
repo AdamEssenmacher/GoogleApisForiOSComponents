@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <_FirebaseCrashlyticsAssemblyName>Firebase.Crashlytics, Version=13.1.1.0, Culture=neutral, PublicKeyToken=null</_FirebaseCrashlyticsAssemblyName>
+    <_FirebaseCrashlyticsAssemblyName>Firebase.Crashlytics, Version=13.2.0.0, Culture=neutral, PublicKeyToken=null</_FirebaseCrashlyticsAssemblyName>
     <!-- The upload tool ships in this package, beside this file. -->
     <_FirebaseCrashlyticsSDKBaseFolder>$(MSBuildThisFileDirectory)tools/</_FirebaseCrashlyticsSDKBaseFolder>
     <_FirebaseCrashlyticsToolRecovery>Remove this package's folder from the NuGet global packages folder and restore again.</_FirebaseCrashlyticsToolRecovery>
