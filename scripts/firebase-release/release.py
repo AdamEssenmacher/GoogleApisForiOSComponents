@@ -39,13 +39,30 @@ SIGNIN_CHECKS = {f'restore-{p}-{shape}' for p in ('ios', 'maccatalyst') for shap
 SIGNIN_CHECKS |= {f'ios-{shape}-{rid}' for shape in ('direct', 'transitive') for rid in ('iossimulator-arm64', 'ios-arm64')}
 SIGNIN_CHECKS |= {f'maccatalyst-{shape}-maccatalyst-arm64' for shape in ('direct', 'transitive')}
 SIGNIN_CHECKS.add('ios-direct-iossimulator-arm64-rebuild')
-# Channels that publish one binding whose native SDK the consumer's build downloads. Google's Maps
-# and Places SDKs are proprietary, so these packages carry a download hook and no SDK binaries.
+# Channels that publish bindings whose native SDKs the consumer's build downloads. Google's Maps,
+# Places and ML Kit SDKs are proprietary, so these packages carry a download hook and no SDK binaries.
+# 'packages' lists a channel's packages in dependency order. The root is the last: it changes whenever
+# one it depends on does, so its version can name every release.
 DOWNLOAD_CHANNELS = {
-    'maps': {'label': 'Google Maps', 'tagPrefix': 'google-maps-v', 'root': 'AdamE.Google.iOS.Maps', 'target': 'Maps'},
-    'places': {'label': 'Google Places', 'tagPrefix': 'google-places-v', 'root': 'AdamE.Google.iOS.Places', 'target': 'Places'},
+    'maps': {'label': 'Google Maps', 'tagPrefix': 'google-maps-v', 'root': 'AdamE.Google.iOS.Maps', 'target': 'Maps',
+             'packages': ('AdamE.Google.iOS.Maps',)},
+    'places': {'label': 'Google Places', 'tagPrefix': 'google-places-v', 'root': 'AdamE.Google.iOS.Places', 'target': 'Places',
+               'packages': ('AdamE.Google.iOS.Places',)},
+    'mlkit': {'label': 'ML Kit Barcode Scanning', 'tagPrefix': 'mlkit-barcode-scanning-v',
+              'root': 'AdamE.MLKit.iOS.BarcodeScanning', 'target': 'MLKit',
+              'packages': ('AdamE.MLKit.iOS.Core', 'AdamE.MLKit.iOS.BarcodeScanning')},
 }
-DOWNLOAD_ROOT_IDS = {c['root'] for c in DOWNLOAD_CHANNELS.values()}
+DOWNLOAD_PACKAGE_IDS = {p for c in DOWNLOAD_CHANNELS.values() for p in c['packages']}
+# What a download-only package holds or depends on beyond its binding and its hook. ML Kit's SDK links
+# against these shared packages, which Firebase releases publish, and against GoogleToolboxForMac,
+# which is open source and built from its pod.
+DOWNLOAD_EXTRAS = {
+    'AdamE.MLKit.iOS.Core': {
+        'framework': 'GoogleToolboxForMac.xcframework',
+        'dependencies': {'AdamE.Google.iOS.' + name for name in
+                         ('GTMSessionFetcher', 'GoogleDataTransport', 'GoogleUtilities', 'Nanopb', 'PromisesObjC')}},
+    'AdamE.MLKit.iOS.BarcodeScanning': {'dependencies': {'AdamE.MLKit.iOS.Core'}},
+}
 DOWNLOAD_VALIDATIONS = ['unit-tests', 'package-structure', 'consumers', 'simulator']
 # Validations proven by a workflow step's outcome. The others are proven by a result file.
 STEP_OUTCOMES = {'unit-tests': 'UNIT_TEST_OUTCOME', 'package-structure': 'PACKAGE_INSPECTION_OUTCOME'}
@@ -88,8 +105,13 @@ def validate_scope(packages):
                 'Sign-In metadata must contain exactly its five owned packages')
         require(all(not p.get('firebase', False) for p in packages), 'Firebase cannot enter the Sign-In publication channel')
     if CHANNEL in DOWNLOAD_CHANNELS:
-        require([p['id'] for p in packages] == [root_package_id()],
-                f'{LABEL} metadata must contain exactly its one package')
+        expected = list(DOWNLOAD_CHANNELS[CHANNEL]['packages'])
+        require([p['id'] for p in packages] == expected,
+                f'{LABEL} metadata must contain exactly its own packages, in dependency order: ' + ', '.join(expected))
+
+
+def root_package(packages):
+    return next(p for p in packages if p['id'] == root_package_id())
 
 
 def reused_support_package(package_id):
@@ -300,7 +322,7 @@ def snapshot_at(metadata, input_root, tracked):
     records = []
     seen = set()
     for package in metadata:
-        require(package['id'].startswith(('AdamE.Firebase.iOS.', 'AdamE.Google.iOS.')), 'Unexpected package scope')
+        require(package['id'].startswith(('AdamE.Firebase.iOS.', 'AdamE.Google.iOS.', 'AdamE.MLKit.iOS.')), 'Unexpected package scope')
         require(set(package['dependencies']) <= seen, 'Metadata is not in dependency order')
         seen.add(package['id'])
         project = input_root / package['project']
@@ -437,6 +459,9 @@ def validation_reasons(files, packages, channel, integration_metadata=()):
     elif channel == 'signin':
         exact.update(('signin_publish.cake', 'source/Firebase/native-assets.json'))
         prefixes.extend(('scripts/signin-release/', SIGNIN_PRODUCER))
+    elif channel == 'mlkit':
+        exact.add('component_publish.cake')
+        prefixes.append('tests/E2E/MLKit/')
     else:
         exact.update(('component_publish.cake', 'tools/e2e/run-google-foundation.sh',
                       'tools/e2e/check-consumer-shapes.sh'))
@@ -459,7 +484,7 @@ def validation_reasons(files, packages, channel, integration_metadata=()):
 def requires_new_channel_release(changed):
     # Shared dependencies have their own package versions and may advance through
     # Firebase while the published Sign-In root is reused byte-for-byte.
-    return bool(changed) if CHANNEL == 'firebase' else 'AdamE.Google.iOS.SignIn' in changed
+    return SIGNIN_ROOT_ID in changed if CHANNEL == 'signin' else bool(changed)
 
 
 def plan(args):
@@ -487,7 +512,7 @@ def plan(args):
             require(normalized(release_version).split('.')[:3] in [v.split('.') for v in SIGNIN_VERSIONS], 'Unexpected Sign-In release version')
             require(version(root['version']) == version(release_version), 'Sign-In root/release versions differ')
         elif CHANNEL in DOWNLOAD_CHANNELS:
-            require(version(packages[0]['version']) == version(release_version), f'{LABEL} package/release versions differ')
+            require(version(root_package(packages)['version']) == version(release_version), f'{LABEL} package/release versions differ')
         else:
             require(version(release_version) >= version(config['minimumFirebaseVersion']), 'Release predates 12.12')
         for p in packages:
@@ -691,27 +716,42 @@ def read_following_links(archive, name):
     raise ValueError(f'Too many symbolic links: {name}')
 
 
+def binding_assembly(package_id):
+    return package_id.removeprefix('AdamE.').replace('.iOS.', '.')
+
+
 def download_package_files(package_id, icon):
     """Every file a download-only package may hold: the binding, its hook, and NuGet's own metadata."""
-    assembly = re.escape(package_id.replace('AdamE.Google.iOS.', 'Google.'))
+    assembly = re.escape(binding_assembly(package_id))
     name = re.escape(package_id)
+    # A package with a framework of its own also carries it, and the notices for it.
+    kinds = 'dll|xml|pdb' + (r'|resources\.zip' if DOWNLOAD_EXTRAS.get(package_id, {}).get('framework') else '')
+    notices = r'THIRD-PARTY-NOTICES\.txt|' if package_id in DOWNLOAD_EXTRAS else ''
     return re.compile(
-        rf'{name}\.nuspec|_rels/\.rels|\[Content_Types\]\.xml|\.signature\.p7s|License\.md|{re.escape(icon)}|'
+        rf'{notices}{name}\.nuspec|_rels/\.rels|\[Content_Types\]\.xml|\.signature\.p7s|License\.md|{re.escape(icon)}|'
         rf'package/services/metadata/core-properties/[^/]+\.psmdcp|(build|buildTransitive)/{name}\.targets|'
-        rf'lib/net10\.0-ios[0-9.]*/{assembly}\.(dll|xml|pdb)')
+        rf'lib/net10\.0-ios[0-9.]*/{assembly}\.({kinds})')
 
 
-def inspect_download_package(data, package, new_commit=None):
+def inspect_download_package(data, package, packages=None, new_commit=None):
     """Inspect a binding whose native SDK the consumer's build downloads.
 
-    The package has to carry the binding and the download hook for the pinned SDK version, and
+    The package has to carry the binding and the download hook for the pinned SDK versions, and
     none of the SDK itself.
     """
     info = package_info(data)
+    extras = DOWNLOAD_EXTRAS.get(package['id'], {})
     require(info['id'] == package['id'] and version(info['version']) == version(package['version']), 'Package identity mismatch')
     if new_commit:
         require(info['commit'] == new_commit, f"Wrong repository commit: {info['id']}")
-    require(not any(d['id'].startswith('AdamE.') for d in info['dependencies']), f"Out-of-scope dependency: {info['id']}")
+    shared = {d['id'] for d in info['dependencies'] if d['id'].startswith('AdamE.')}
+    require(shared <= extras.get('dependencies', set()), f"Out-of-scope dependency: {info['id']}")
+    missing = sorted(extras.get('dependencies', set()) - shared)
+    require(not missing, f"Missing dependency: {info['id']} ({', '.join(missing)})")
+    for dependency in info['dependencies']:
+        if dependency['id'] in (packages or {}):
+            require(contains_version(dependency['version'], packages[dependency['id']]['version']),
+                    f"Unsatisfied dependency: {info['id']} -> {dependency}")
     require(any(d['id'] == 'Xamarin.Build.Download' for d in info['dependencies']),
             f"Missing Xamarin.Build.Download dependency: {info['id']}")
     names = info['files']
@@ -721,28 +761,40 @@ def inspect_download_package(data, package, new_commit=None):
     allowed = download_package_files(info['id'], icon)
     unexpected = sorted(n for n in names if not n.endswith('/') and not allowed.fullmatch(n))
     require(not unexpected, f"Unexpected files in a download-only package: {info['id']} ({', '.join(unexpected[:5])})")
-    assembly = info['id'].replace('AdamE.Google.iOS.', 'Google.') + '.dll'
+    assembly = binding_assembly(info['id']) + '.dll'
     require(any(re.fullmatch(r'lib/net10\.0-ios[0-9.]*/' + re.escape(assembly), n) for n in names),
             f"Missing net10.0-ios assembly {assembly}: {info['id']}")
-    pods = package.get('pods') or []
-    require(len(pods) == 1, f"Expected exactly one native pod: {info['id']}")
-    archive_name = f"{pods[0]['Name']}-{pods[0]['Version']}.tar.gz"
+    # A pod is downloaded by the consumer unless it is the framework this package builds and carries.
+    embedded = extras.get('framework')
+    downloaded = [p for p in package.get('pods') or [] if f"{p['Name']}.xcframework" != embedded]
+    require(bool(downloaded), f"Expected a native pod to download: {info['id']}")
+    archive_names = sorted(f"{p['Name']}-{p['Version']}.tar.gz" for p in downloaded)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        if embedded:
+            resources = [n for n in names if n.endswith('.resources.zip')]
+            require(bool(resources), f"Missing native resources: {info['id']}")
+            for name in resources:
+                with zipfile.ZipFile(io.BytesIO(archive.read(name))) as native:
+                    others = sorted(n for n in native.namelist() if n != 'manifest' and not n.startswith(embedded + '/'))
+                    require(not others, f"Unexpected native resources: {info['id']} ({', '.join(others[:5])})")
+                    libraries = plistlib.loads(native.read(embedded + '/Info.plist'))['AvailableLibraries']
+                    require({'', 'simulator'} <= {lib.get('SupportedPlatformVariant', '') for lib in libraries},
+                            f'Missing native platform slices: {embedded}')
         for folder in ('build', 'buildTransitive'):
             name = f"{folder}/{info['id']}.targets"
             require(name in names, f"Missing {name}: {info['id']}")
             items = [e for e in ET.fromstring(archive.read(name)).iter('XamarinBuildDownload') if e.get('Include')]
             urls = [e.findtext('Url') or '' for e in items]
-            require(len(urls) == 1, f'Expected exactly one XamarinBuildDownload item in {name}')
-            url = urllib.parse.urlsplit(urls[0])
-            require(url.scheme == 'https' and url.netloc == 'dl.google.com' and url.path.endswith('/' + archive_name),
-                    f'{name} does not download {archive_name} from dl.google.com')
+            require(len(urls) == len(archive_names), f'Expected exactly {len(archive_names)} XamarinBuildDownload item(s) in {name}')
+            found = sorted(url.path.rsplit('/', 1)[-1] for url in map(urllib.parse.urlsplit, urls)
+                           if url.scheme == 'https' and url.netloc == 'dl.google.com')
+            require(found == archive_names, f"{name} does not download {', '.join(archive_names)} from dl.google.com")
     return info['dependencies']
 
 
 def inspect_package(data, package, packages, new_commit=None):
-    if package['id'] in DOWNLOAD_ROOT_IDS:
-        return inspect_download_package(data, package, new_commit)
+    if package['id'] in DOWNLOAD_PACKAGE_IDS:
+        return inspect_download_package(data, package, packages, new_commit)
     info = package_info(data)
     require(info['id'] == package['id'] and version(info['version']) == version(package['version']), 'Package identity mismatch')
     if new_commit:
@@ -895,7 +947,7 @@ def finalize(args):
         pods = sorted({(pod['Name'], pod['Version']) for p in manifest['packages'] for pod in p['pods']})
         lines += ['', 'Native CocoaPods versions: ' + ', '.join(f'{name} {value}' for name, value in pods)]
     if CHANNEL in DOWNLOAD_CHANNELS:
-        lines += ['', "The package contains the binding only. The consumer's build downloads the native SDK from Google."]
+        lines += ['', "These packages contain no Google SDK. The consumer's build downloads it from Google."]
     (folder / 'release-notes.md').write_text('\n'.join(lines) + '\n')
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
@@ -924,7 +976,7 @@ def collect_validation(args):
             manifest = read(Path(args.package_dir) / 'manifest.json')
             validate_manifest_channel(manifest)
             require(result.get('Target') == DOWNLOAD_CHANNELS[CHANNEL]['target'], f'{name} evidence is for another package')
-            require(version(result.get('PackageVersion') or '0.0.0') == version(manifest['packages'][0]['version']),
+            require(version(result.get('PackageVersion') or '0.0.0') == version(root_package(manifest['packages'])['version']),
                     f'{name} evidence is for another package version')
         if CHANNEL == 'signin':
             require(result.get('sourceCommit') == os.environ.get('BUILD_COMMIT'), 'Consumer evidence has wrong source commit')

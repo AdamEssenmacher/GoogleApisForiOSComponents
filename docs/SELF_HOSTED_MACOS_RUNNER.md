@@ -115,6 +115,10 @@ The jobs boot it when needed and leave it booted. Do not use it for anything els
 xcrun simctl delete GoogleApisCI-iPhone
 ```
 
+The ML Kit job is the exception: Google's SDK only runs on simulators that support x86_64 apps, which
+iOS 27 runtimes do not. It creates and deletes a simulator of its own, and needs an older runtime such
+as iOS 18.6 installed. See [MLKIT_RELEASES.md](MLKIT_RELEASES.md).
+
 Register one runner per repository on a Mac: two runners for this repository would share the
 dedicated simulator. Local runs without `E2E_SIMULATOR_NAME` or `E2E_SIMULATOR_UDID` use the first
 available simulator whose name starts with `iPhone`, so they never pick `GoogleApisCI-iPhone`.

@@ -2,6 +2,7 @@ import importlib.util
 import io
 import os
 from pathlib import Path
+import plistlib
 import tempfile
 import types
 import unittest
@@ -53,11 +54,17 @@ class DownloadChannelTests(unittest.TestCase):
         self.assertEqual((release.BASELINE, release.TAG_PREFIX), ('eng/places-release-baseline.json', 'google-places-v'))
         self.assertEqual(release.root_package_id(), 'AdamE.Google.iOS.Places')
 
+    def test_the_workflow_names_each_validation_job_as_the_planner_looks_it_up(self):
+        workflow = (ROOT / '.github/workflows/firebase-release.yml').read_text()
+        for channel in ('firebase', 'signin', *release.DOWNLOAD_CHANNELS):
+            release.configure_channel(channel)
+            self.assertIn(f'\n    name: {release.LABEL} validation\n', workflow)
+
     def test_scope_is_exactly_the_channels_package(self):
         release.validate_scope([MAPS])
         places = {**MAPS, 'id': 'AdamE.Google.iOS.Places'}
         for packages in ([], [places], [MAPS, places], [MAPS, MAPS]):
-            with self.assertRaisesRegex(ValueError, 'exactly its one package'):
+            with self.assertRaisesRegex(ValueError, 'exactly its own packages'):
                 release.validate_scope(packages)
 
     def test_artifacts_of_another_channel_are_rejected(self):
@@ -91,7 +98,7 @@ class DownloadChannelTests(unittest.TestCase):
             release.inspect_package(package(assembly=None), MAPS, {MAPS['id']: MAPS})
 
     def test_the_url_has_to_sit_on_a_download_item(self):
-        with self.assertRaisesRegex(ValueError, 'exactly one XamarinBuildDownload item'):
+        with self.assertRaisesRegex(ValueError, 'exactly 1 XamarinBuildDownload item'):
             release.inspect_package(package(item='None'), MAPS, {MAPS['id']: MAPS})
 
     def test_download_must_be_the_pinned_sdk_from_google(self):
@@ -174,6 +181,118 @@ class DownloadChannelTests(unittest.TestCase):
         self.assertEqual(release.validation_reasons(files, [MAPS], 'maps'), sorted(files[:5]))
         places = {**MAPS, 'project': 'source/Google/Places/Places.csproj'}
         self.assertEqual(release.validation_reasons(files, [places], 'places'), sorted(files[:3] + files[5:6]))
+
+
+CORE = {'id': 'AdamE.MLKit.iOS.Core', 'version': '12.0.0.4', 'fingerprint': 'c', 'firebase': False,
+        'project': 'source/MLKit/Core/Core.csproj', 'dependencies': [],
+        'pods': [{'Name': 'MLKitCommon', 'Version': '12.0.0'}, {'Name': 'MLImage', 'Version': '1.0.0-beta6'},
+                 {'Name': 'GoogleToolboxForMac', 'Version': '4.2.1'}]}
+BARCODE = {'id': 'AdamE.MLKit.iOS.BarcodeScanning', 'version': '6.0.0.4', 'fingerprint': 'b', 'firebase': False,
+           'project': 'source/MLKit/BarcodeScanning/BarcodeScanning.csproj', 'dependencies': [CORE['id']],
+           'pods': [{'Name': 'MLKitBarcodeScanning', 'Version': '6.0.0'}]}
+MLKIT = {p['id']: p for p in (CORE, BARCODE)}
+SHARED = {'GTMSessionFetcher': '[3.5.0, 6.0.0)', 'GoogleDataTransport': '[10.1.0, 11.0.0)', 'GoogleUtilities': '[8.1.0, 9.0.0)',
+          'Nanopb': '[3.30910.0, 4.0.0)', 'PromisesObjC': '[2.4.0, 3.0.0)'}
+
+
+def mlkit_package(package, dependencies=None, archives=None, native=('GoogleToolboxForMac.xcframework/ios-arm64/x',), extra=(),
+                  variants=('', 'simulator')):
+    core, assembly = package is CORE, package['id'].replace('AdamE.', '').replace('.iOS.', '.')
+    if dependencies is None:
+        dependencies = {'AdamE.Google.iOS.' + k: v for k, v in SHARED.items()} if core else {CORE['id']: CORE['version']}
+    if archives is None:
+        archives = ['MLKitCommon-12.0.0', 'MLImage-1.0.0-beta6'] if core else ['MLKitBarcodeScanning-6.0.0']
+    dependencies = {'Xamarin.Build.Download': '0.11.4', **dependencies}
+    items = ''.join(f'<XamarinBuildDownload Include="{a}"><Url>https://dl.google.com/dl/cpdc/0/{a}.tar.gz</Url></XamarinBuildDownload>'
+                    for a in archives)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w') as archive:
+        archive.writestr(package['id'] + '.nuspec', f"<package><metadata><id>{package['id']}</id><version>{package['version']}</version>"
+                         '<icon>icon.png</icon><repository type="git" commit="abc" /><dependencies>'
+                         + ''.join(f'<dependency id="{i}" version="{v}" />' for i, v in dependencies.items())
+                         + '</dependencies></metadata></package>')
+        for name in ('icon.png', 'THIRD-PARTY-NOTICES.txt', f'lib/net10.0-ios26.0/{assembly}.dll', *extra):
+            archive.writestr(name, b'x')
+        for folder in ('build', 'buildTransitive'):
+            archive.writestr(f"{folder}/{package['id']}.targets", f'<Project><ItemGroup>{items}</ItemGroup></Project>')
+        if core and native:
+            resources = io.BytesIO()
+            with zipfile.ZipFile(resources, 'w') as inner:
+                libraries = [{'SupportedPlatform': 'ios', **({'SupportedPlatformVariant': v} if v else {})} for v in variants]
+                inner.writestr('manifest', '<BindingAssembly />')
+                inner.writestr('GoogleToolboxForMac.xcframework/Info.plist', plistlib.dumps({'AvailableLibraries': libraries}))
+                for name in native:
+                    inner.writestr(name, b'x')
+            archive.writestr(f'lib/net10.0-ios26.0/{assembly}.resources.zip', resources.getvalue())
+    return buffer.getvalue()
+
+
+class MLKitChannelTests(unittest.TestCase):
+    def setUp(self):
+        release.configure_channel('mlkit')
+        self.addCleanup(release.configure_channel, 'firebase')
+
+    def inspect(self, package, **changes):
+        return release.inspect_package(mlkit_package(package, **changes), package, MLKIT, 'abc')
+
+    def test_the_channel_publishes_only_core_and_barcode_scanning(self):
+        self.assertEqual((release.CONFIG, release.TAG_PREFIX), ('eng/mlkit-release.json', 'mlkit-barcode-scanning-v'))
+        release.validate_scope([CORE, BARCODE])
+        for packages in ([CORE], [BARCODE], [BARCODE, CORE], [CORE, BARCODE, {**CORE, 'id': 'AdamE.MLKit.iOS.Vision'}]):
+            with self.assertRaisesRegex(ValueError, 'exactly its own packages'):
+                release.validate_scope(packages)
+        # The release is named after the package that changes in every release.
+        self.assertIs(release.root_package([CORE, BARCODE]), BARCODE)
+        self.assertTrue(release.requires_new_channel_release([CORE['id']]))
+
+    def test_both_packages_pass(self):
+        self.assertEqual({d['id'] for d in self.inspect(CORE)} - {'Xamarin.Build.Download'},
+                         {'AdamE.Google.iOS.' + name for name in SHARED})
+        self.assertIn(CORE['id'], [d['id'] for d in self.inspect(BARCODE)])
+
+    def test_core_declares_each_shared_package_its_sdk_links_against(self):
+        for name in SHARED:
+            kept = {'AdamE.Google.iOS.' + k: v for k, v in SHARED.items() if k != name}
+            with self.assertRaisesRegex(ValueError, f'Missing dependency.*{name}'):
+                self.inspect(CORE, dependencies=kept)
+        with self.assertRaisesRegex(ValueError, 'Out-of-scope dependency'):
+            self.inspect(BARCODE, dependencies={CORE['id']: '12.0.0.4', 'AdamE.Firebase.iOS.Core': '13.1.1'})
+        with self.assertRaisesRegex(ValueError, 'Unsatisfied dependency'):
+            self.inspect(BARCODE, dependencies={CORE['id']: '12.0.0.5'})
+
+    def test_core_carries_its_open_source_framework_and_no_google_sdk(self):
+        with self.assertRaisesRegex(ValueError, 'Unexpected native resources.*MLKitCommon'):
+            self.inspect(CORE, native=('GoogleToolboxForMac.xcframework/x', 'MLKitCommon.framework/MLKitCommon'))
+        with self.assertRaisesRegex(ValueError, 'Missing native resources'):
+            self.inspect(CORE, native=())
+        with self.assertRaisesRegex(ValueError, 'Missing native platform slices'):
+            self.inspect(CORE, variants=('',))
+        # Barcode Scanning has no framework of its own.
+        with self.assertRaisesRegex(ValueError, 'Unexpected files'):
+            self.inspect(BARCODE, extra=['lib/net10.0-ios26.0/MLKit.BarcodeScanning.resources.zip'])
+
+    def test_every_pinned_sdk_archive_is_downloaded(self):
+        for archives in (['MLKitCommon-12.0.0'], ['MLKitCommon-12.0.0', 'MLImage-1.0.0-beta5'],
+                         ['MLKitCommon-12.0.0', 'MLImage-1.0.0-beta6', 'MLKitVision-8.0.0']):
+            with self.assertRaisesRegex(ValueError, 'XamarinBuildDownload item|does not download'):
+                self.inspect(CORE, archives=archives)
+
+    def test_evidence_is_tied_to_the_barcode_scanning_version(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, dict.fromkeys(release.DOWNLOAD_STEP_OUTCOMES.values(), 'success')):
+            folder = Path(tmp)
+            release.write(folder / 'manifest.json', {'channel': 'mlkit', 'packages': [{**p, 'sha256': p['id']} for p in (CORE, BARCODE)]})
+            result = {'Success': True, 'Target': 'MLKit', 'PackageVersion': '6.0.0.4', 'Cases': [{'Name': 'alone-scan', 'Success': True}]}
+            arguments = types.SimpleNamespace(results_dir=folder, package_dir=folder)
+            release.write(folder / 'simulator.json', result)
+            release.collect_validation(arguments)
+            release.write(folder / 'simulator.json', {**result, 'PackageVersion': '12.0.0.4'})
+            with self.assertRaisesRegex(ValueError, 'another package version'):
+                release.collect_validation(arguments)
+
+    def test_only_the_channels_own_test_tooling_is_a_validation_input(self):
+        files = ['tests/E2E/MLKit/run.py', 'component_publish.cake', 'source/MLKit/Core/Core.targets', 'components.cake',
+                 'tests/E2E/Google.Foundation/README.md', 'tools/e2e/run-google-foundation.sh', 'source/MLKit/Vision/Vision.csproj']
+        self.assertEqual(release.validation_reasons(files, [CORE, BARCODE], 'mlkit'), sorted(files[:4]))
 
 
 if __name__ == '__main__':

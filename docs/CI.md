@@ -2,10 +2,11 @@
 
 Automatic validation uses three workflows:
 
-- `Firebase CI and release` plans the Firebase, Google Sign-In, Google Maps and
-  Google Places channels on pull requests and validates them on main, including
+- `Firebase CI and release` plans the Firebase, Google Sign-In, Google Maps,
+  Google Places and ML Kit channels on pull requests and validates them on main, including
   package inspection and consumer/runtime checks. Maps and Places are described
-  in [MAPS_PLACES_RELEASES.md](MAPS_PLACES_RELEASES.md). The required `Firebase validation` check and approval-gated main
+  in [MAPS_PLACES_RELEASES.md](MAPS_PLACES_RELEASES.md), and ML Kit in
+  [MLKIT_RELEASES.md](MLKIT_RELEASES.md). The required `Firebase validation` check and approval-gated main
   publication remain part of that workflow. It cancels superseded runs for the
   same pull request. On main, a push's Firebase native validation replaces an
   earlier-queued one that is still waiting behind another, never one that is
