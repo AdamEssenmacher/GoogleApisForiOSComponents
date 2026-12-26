@@ -1104,8 +1104,9 @@ jobs:
       # The remaining checks restore the staged candidate, which is the exact file that would publish.
       - name: Consumer builds and barcode scans
         id: consumers
+        # exec, because cancelling the job signals only the step's own process, and the test has to clean up.
         run: >-
-          python3 tests/E2E/MLKit/run.py --package-dir output/mlkit-candidate
+          exec python3 tests/E2E/MLKit/run.py --package-dir output/mlkit-candidate
           --output output/mlkit-results/simulator.json --logs output/mlkit-logs
       - name: Seal ML Kit validation evidence and approval summary
         env:

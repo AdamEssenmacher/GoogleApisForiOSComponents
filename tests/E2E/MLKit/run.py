@@ -33,8 +33,44 @@ VARIANTS = {
 SIMULATOR, DEVICE = 'iossimulator-x64', 'ios-arm64'
 
 
-def run(*args, **kwargs):
-    return subprocess.run(args, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kwargs)
+running, cancelled = set(), False
+
+
+def stop(process):
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def cancel(*_):
+    """Stop every build at once, so that leaving the thread pool does not wait for them and the cleanup runs."""
+    global cancelled
+    cancelled = True
+    # A CI runner sends SIGINT and, seconds later, SIGTERM. The second must not interrupt the cleanup.
+    for name in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(name, signal.SIG_IGN)
+    for process in list(running):
+        stop(process)
+    sys.exit(1)
+
+
+def run(*args, timeout=None, **kwargs):
+    # A session of its own, so that stopping it also stops the compilers and linkers it started.
+    process = subprocess.Popen(args, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True, **kwargs)
+    running.add(process)
+    try:
+        if cancelled:  # It may have started after cancel() went through the others.
+            stop(process)
+        output, _ = process.communicate(timeout=timeout)
+        if cancelled:
+            raise SystemExit(1)
+        return subprocess.CompletedProcess(args, process.returncode, output)
+    finally:
+        if process.poll() is None:
+            stop(process)
+            process.wait()
+        running.discard(process)
 
 
 def simctl(*args):
@@ -134,8 +170,8 @@ def main():
         cases.append({'Name': name, 'Success': bool(success), 'Message': message})
         print(('PASS ' if success else 'FAIL ') + name + (': ' + message if message else ''), flush=True)
 
-    # A cancelled CI job sends SIGTERM, which would otherwise skip the cleanup below.
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+    for name in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(name, cancel)
     # NuGet drops project references below a symlinked folder, which /var is.
     work = Path(tempfile.mkdtemp(prefix='mlkit-e2e-')).resolve()
     device = None
@@ -179,7 +215,7 @@ def main():
                 args.logs.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(log, args.logs / f'{log.parent.name}-{log.name}')
         if device:
-            run('xcrun', 'simctl', 'delete', device)
+            subprocess.run(['xcrun', 'simctl', 'delete', device], check=False)
         shutil.rmtree(work, ignore_errors=True)
     success = all(c['Success'] for c in cases)
     if args.output:
