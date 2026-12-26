@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -133,6 +134,8 @@ def main():
         cases.append({'Name': name, 'Success': bool(success), 'Message': message})
         print(('PASS ' if success else 'FAIL ') + name + (': ' + message if message else ''), flush=True)
 
+    # A cancelled CI job sends SIGTERM, which would otherwise skip the cleanup below.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     # NuGet drops project references below a symlinked folder, which /var is.
     work = Path(tempfile.mkdtemp(prefix='mlkit-e2e-')).resolve()
     device = None
@@ -170,11 +173,11 @@ def main():
             record(f'{name}-simulator-build', *simulator)
             if simulator[0]:
                 record(f'{name}-scan', *scan(apps[name], device))
+    finally:
         if args.logs:
             for log in work.glob('*/*.log'):
                 args.logs.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(log, args.logs / f'{log.parent.name}-{log.name}')
-    finally:
         if device:
             run('xcrun', 'simctl', 'delete', device)
         shutil.rmtree(work, ignore_errors=True)

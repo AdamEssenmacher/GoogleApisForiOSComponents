@@ -25,9 +25,9 @@ for each, and inspection fails if one is missing:
 | `AdamE.Google.iOS.Nanopb` | `[3.30910.0, 4.0.0)` | 3.30910.0 | 3.30910.0 |
 | `AdamE.Google.iOS.PromisesObjC` | `[2.4.0, 3.0.0)` | 2.4.0 | 2.4.1 |
 
-Google's own podspec keeps GTMSessionFetcher below 4.0. The range here is wider because the parts of
-it that ML Kit uses are unchanged in 5.3.1, and the tests below scan a barcode with it. Before
-widening a range again, run them with the new version.
+Google's own podspec keeps GTMSessionFetcher below 4.0. The range here is wider because 5.3.1 still has
+the classes ML Kit's SDK links against, and the tests below scan a barcode with it. They cover the
+versions Firebase 12 and 13 use, not 4.x. Before widening a range again, run them with the new version.
 
 ## Configuration
 
