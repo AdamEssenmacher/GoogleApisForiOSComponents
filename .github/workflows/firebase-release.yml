@@ -500,14 +500,14 @@ jobs:
           needs.plan.result == 'success' &&
           needs.plan.outputs.unpublished == 'true'
         run: >-
-          echo "::notice::Sign-In publication is waiting for the configured Firebase release.
+          echo "::notice::Sign-In publication is waiting for a Firebase release to publish the configured version or new support packages.
           After Firebase publishes, manually dispatch this workflow on main if it still points to this commit.
           If main has advanced, review the release inputs before dispatching.
           See ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/docs/SIGNIN_RELEASES.md#releasing-together-with-firebase"
 
   # Firebase publishes first. Both channels build the shared support packages, and two builds of
   # one version are not byte-identical, so Sign-In never publishes while the configured Firebase
-  # release is unpublished, whichever run or commit that release was first planned in. Run the
+  # release or a new support package version is unpublished, whichever run or commit first planned it. Run the
   # workflow again once the Firebase release exists: the Sign-In candidate then reuses the
   # published shared packages (docs/SIGNIN_RELEASES.md).
   signin-publish:

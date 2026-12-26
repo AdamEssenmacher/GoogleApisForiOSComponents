@@ -519,6 +519,10 @@ def plan(args):
     # Unlike eligible, this ignores what triggered the run: a configured release that has not shipped
     # stays unpublished across later commits, including after a denied or failed deployment.
     unpublished = bool(release_version and (not latest or version(release_version) > version(latest['releaseVersion'])))
+    if CHANNEL == 'firebase':
+        # A new support package is Firebase's to publish, even before a release version is configured for it.
+        # Published by Sign-In, it would carry a commit that the Firebase release then refuses.
+        unpublished = unpublished or not SIGNIN_SHARED_IDS.isdisjoint(changed)
     result = {'schemaVersion': 1, 'sourceCommit': run('git', 'rev-parse', 'HEAD'),
               'releaseVersion': release_version, 'packages': packages, 'changed': changed,
               'eligible': eligible, 'unpublished': unpublished, 'relevant': bool(reasons), 'reasons': reasons, 'nativeBuild': native_build(config)}

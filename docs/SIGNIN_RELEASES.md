@@ -9,7 +9,9 @@ separately approves its deployment; merging alone does not authorize publication
 
 Firebase publishes first. `signin-publish` is skipped whenever the Firebase release configured in
 `eng/firebase-release.json` has not been published yet, including in later runs and after a denied
-or failed Firebase deployment. Until then a Sign-In run packs the shared support packages itself,
+or failed Firebase deployment. It is also skipped while this checkout has a new version of a shared
+support package that no Firebase release has published, even with no Firebase `releaseVersion` set.
+Until then a Sign-In run packs the shared support packages itself,
 and two builds of the same version are not byte-identical, so the second publication would stop
 with `Existing package conflict`. After the Firebase release completes, run the workflow manually on the
 same main commit: the Sign-In candidate reuses the published shared packages, and `signin-publish`

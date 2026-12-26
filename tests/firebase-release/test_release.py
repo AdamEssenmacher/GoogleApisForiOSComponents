@@ -441,6 +441,25 @@ class ReleaseTests(unittest.TestCase):
                 # Stays set when nothing in this run triggered the release, so Sign-In keeps waiting.
                 self.assertTrue(result['unpublished'])
 
+    def test_a_new_support_package_holds_signin_before_a_firebase_release_is_configured(self):
+        config = {'releaseVersion': None, 'minimumFirebaseVersion': '12.12.0',
+                  'nativeBuild': {'runner': 'xcode-27.1', 'xcode': '27.1'}}
+        old = [{**self.p, 'id': name, 'version': '8.1.5.3', 'project': 'source/Firebase/Core/Core.csproj', 'firebase': False}
+               for name in ('AdamE.Google.iOS.GoogleUtilities', 'AdamE.Google.iOS.Nanopb')]
+        # Sign-In publishes only its own support packages, so a change to another package does not hold it.
+        for changed, held in ((None, False), ('AdamE.Google.iOS.Nanopb', False), ('AdamE.Google.iOS.GoogleUtilities', True)):
+            new = [{**p, 'version': '8.1.5.4', 'fingerprint': 'new'} if p['id'] == changed else p for p in old]
+            with self.subTest(changed=changed), tempfile.TemporaryDirectory() as tmp, \
+                    patch.object(release, 'snapshot', return_value=new), \
+                    patch.object(release, 'read', side_effect=[[], config, {'packages': old}, {'packages': old}]), \
+                    patch.object(release, 'git_file', side_effect=[{'packages': old}, config]), \
+                    patch.object(release, 'run', side_effect=['Readme.md', 'abc']):
+                dest = Path(tmp) / 'plan.json'
+                release.plan(types.SimpleNamespace(metadata='unused', online=False, base='base', manual=False, output=dest))
+                result = json.loads(dest.read_text())
+                self.assertFalse(result['eligible'])
+                self.assertEqual(result['unpublished'], held)
+
     def test_every_surface_lane_needs_coverage_evidence(self):
         coverage = {'Target': 'all', 'SurfaceCount': 2, 'ExercisedCount': 2, 'WaivedCount': 0, 'FailedCount': 0}
         self.assertLessEqual(release.SURFACE_VALIDATIONS, set(release.VALIDATIONS))
