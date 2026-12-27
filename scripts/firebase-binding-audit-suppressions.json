@@ -3755,6 +3755,64 @@
       ]
     },
     {
+      "id": "auth-type-action-code-settings-member-link-domain-generator-omission",
+      "target": "Auth",
+      "category": "stale-baseline-binding",
+      "typeName": "Firebase.Auth.ActionCodeSettings",
+      "memberName": "LinkDomain",
+      "selector": "linkDomain",
+      "comparisonTypeKey": "FIRActionCodeSettings",
+      "comparisonMemberKey": "export|linkDomain",
+      "reason": "The Firebase 13.3.0 Auth header declares this symbol, but swift-dotnet-bindings currently emits a sparse FirebaseAuth surface for this target. The binding was written from the header.",
+      "evidence": [
+        "externals/firebase13/AdamE.Firebase.iOS.Auth/frameworks/ios/FirebaseAuth.xcframework/ios-arm64/FirebaseAuth.framework/Headers/FirebaseAuth-Swift.h#L365-L366"
+      ]
+    },
+    {
+      "id": "auth-type-totp-multi-factor-assertion-generator-omission",
+      "target": "Auth",
+      "category": "stale-baseline-binding",
+      "typeName": "Firebase.Auth.TotpMultiFactorAssertion",
+      "comparisonTypeKey": "FIRTOTPMultiFactorAssertion",
+      "reason": "The Firebase 13.3.0 Auth header declares this symbol, but swift-dotnet-bindings currently emits a sparse FirebaseAuth surface for this target. The binding was written from the header.",
+      "evidence": [
+        "externals/firebase13/AdamE.Firebase.iOS.Auth/frameworks/ios/FirebaseAuth.xcframework/ios-arm64/FirebaseAuth.framework/Headers/FirebaseAuth-Swift.h#L1903-L1908"
+      ]
+    },
+    {
+      "id": "auth-type-totp-multi-factor-generator-generator-omission",
+      "target": "Auth",
+      "category": "stale-baseline-binding",
+      "typeName": "Firebase.Auth.TotpMultiFactorGenerator",
+      "comparisonTypeKey": "FIRTOTPMultiFactorGenerator",
+      "reason": "The Firebase 13.3.0 Auth header declares this symbol, but swift-dotnet-bindings currently emits a sparse FirebaseAuth surface for this target. The binding was written from the header.",
+      "evidence": [
+        "externals/firebase13/AdamE.Firebase.iOS.Auth/frameworks/ios/FirebaseAuth.xcframework/ios-arm64/FirebaseAuth.framework/Headers/FirebaseAuth-Swift.h#L1911-L1946"
+      ]
+    },
+    {
+      "id": "auth-type-totp-secret-generator-omission",
+      "target": "Auth",
+      "category": "stale-baseline-binding",
+      "typeName": "Firebase.Auth.TotpSecret",
+      "comparisonTypeKey": "FIRTOTPSecret",
+      "reason": "The Firebase 13.3.0 Auth header declares this symbol, but swift-dotnet-bindings currently emits a sparse FirebaseAuth surface for this target. The binding was written from the header.",
+      "evidence": [
+        "externals/firebase13/AdamE.Firebase.iOS.Auth/frameworks/ios/FirebaseAuth.xcframework/ios-arm64/FirebaseAuth.framework/Headers/FirebaseAuth-Swift.h#L1949-L1985"
+      ]
+    },
+    {
+      "id": "auth-delegate-totp-secret-handler-generator-omission",
+      "target": "Auth",
+      "category": "stale-baseline-binding",
+      "typeName": "Firebase.Auth.TotpSecretHandler",
+      "comparisonTypeKey": "TotpSecretHandler",
+      "reason": "The Firebase 13.3.0 Auth header declares this callback as an inline completion block of generateSecretWithMultiFactorSession:completion:, but swift-dotnet-bindings currently emits a sparse FirebaseAuth surface for this target. The binding was written from the header.",
+      "evidence": [
+        "externals/firebase13/AdamE.Firebase.iOS.Auth/frameworks/ios/FirebaseAuth.xcframework/ios-arm64/FirebaseAuth.framework/Headers/FirebaseAuth-Swift.h#L1924-L1924"
+      ]
+    },
+    {
       "id": "cloudfirestore-cache-settings-sharpie-protocol-composition",
       "target": "CloudFirestore",
       "category": "signature-drift",
