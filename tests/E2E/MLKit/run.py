@@ -27,7 +27,7 @@ BUNDLE = 'com.googleapisforioscomponents.tests.mlkit'
 VARIANTS = {
     'alone': {'library': True, 'packages': {}},
     'firebase12': {'packages': {'AdamE.Firebase.iOS.Auth': '12.19.3.2', 'AdamE.Google.iOS.SignIn': '10.1.0.2'}},
-    'firebase13': {'packages': {'AdamE.Firebase.iOS.Auth': '13.2.0', 'AdamE.Google.iOS.SignIn': '10.1.0.3'}},
+    'firebase13': {'packages': {'AdamE.Firebase.iOS.Auth': '13.3.0', 'AdamE.Google.iOS.SignIn': '10.1.0.3'}},
 }
 # ML Kit's SDK has no arm64 simulator slice.
 SIMULATOR, DEVICE = 'iossimulator-x64', 'ios-arm64'
