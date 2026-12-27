@@ -46,6 +46,10 @@ the release. If only Barcode Scanning changes, the published `Core` is reused.
    a separate PR, after the one that adds the baseline.
 3. Merge, review the run summary, and approve the `firebase-release` deployment for `mlkit-publish`.
 
+The NuGet Trusted Publishing policy described in [FIREBASE_RELEASES.md](FIREBASE_RELEASES.md) has to
+list both package IDs. If one is missing, the login step still succeeds and the job ends with
+"Publication incomplete"; its log shows a 403 for the upload. Add the ID, then choose **Re-run failed jobs**.
+
 ## Consumer tests
 
 ```sh
