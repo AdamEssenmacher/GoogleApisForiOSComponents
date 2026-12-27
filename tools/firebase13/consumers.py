@@ -121,7 +121,7 @@ def main():
                 refs='<ProjectReference Include="Library/Library.csproj"/>'
             minimum_os=MINIMUM_OS[platform]
             (project/'Probe.csproj').write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0-{platform}</TargetFramework><RuntimeIdentifiers Condition="&apos;$(RuntimeIdentifier)&apos; == &apos;&apos;">{";".join(RIDS[platform])}</RuntimeIdentifiers><OutputType>Exe</OutputType><SupportedOSPlatformVersion>{minimum_os}</SupportedOSPlatformVersion><EnableCodeSigning>false</EnableCodeSigning><EnableDefaultCompileItems>false</EnableDefaultCompileItems><MtouchLink>None</MtouchLink><LinkMode>None</LinkMode></PropertyGroup><ItemGroup>{refs}<Compile Include="Main.cs"/></ItemGroup><Target Name="ReportFirebaseAssets" AfterTargets="_BeforeCoreCompileInterfaceDefinitions"><WriteLinesToFile File="$(MSBuildProjectDirectory)/native-assets.txt" Lines="@(NativeReference)" Overwrite="true"/><WriteLinesToFile File="$(MSBuildProjectDirectory)/bundle-assets.txt" Lines="@(BundleResource -&gt; &apos;%(Identity)|%(LogicalName)&apos;)" Overwrite="true"/></Target></Project>')
-            classes=['FIRApp']+([] if args.scope=='core' else ['FIRAnalytics','FIRAuth','FIRFirestore','__FIRExprBridge','__FIRSortStageBridge'])
+            classes=['FIRApp']+([] if args.scope=='core' else ['FIRAnalytics','FIRAuth','FIRTOTPSecret','FIRFirestore','__FIRExprBridge','__FIRSortStageBridge'])
             extra=''
             if args.scope!='core':
                 extra='''var sortType=typeof(Firebase.CloudFirestore.SortStageBridge);
@@ -154,6 +154,10 @@ def main():
                 using var windowStageWithOptions=new Firebase.CloudFirestore.AddWindowFieldsStageBridge(emptyWindow,windowFields,fields);
                 if(string.IsNullOrEmpty(windowStage.Name) || typeof(Firebase.CloudFirestore.AddWindowFieldsStageBridge).GetConstructor(new[]{typeof(Firebase.CloudFirestore.WindowSpecBridge),typeof(NSDictionary),typeof(NSDictionary)})!=null)
                     throw new Exception("Firestore window stage failed");
+                using var totp=Firebase.Auth.TotpMultiFactorGenerator.GetAssertionForSignIn("enrollment","123456");
+                using var actionCode=new Firebase.Auth.ActionCodeSettings { LinkDomain="links.example.com" };
+                if(totp.FactorId!=(string)Firebase.Auth.MultiFactor.TotpMultiFactorId || totp.FactorId!="totp" || actionCode.LinkDomain!="links.example.com" || (string)Firebase.Auth.EmailAuthProvider.LinkSignInMethod!="emailLink")
+                    throw new Exception("Auth TOTP or email link API failed");
                 using var databaseStage=new Firebase.CloudFirestore.DatabaseSourceStageBridge();
                 using var deleteStage=new Firebase.CloudFirestore.DeleteStageBridge();
                 if(objectId.Value!="507f1f77bcf86cd799439011" || timestamp.Seconds!=7 || timestamp.Increment!=2 || integer.Value!=42 || number.Value!="1.25" || regex.Pattern!="a" || regex.Options!="i" || blob.Subtype!=128 || blob.Bytes.Length!=2 || Firebase.CloudFirestore.MinKey.SharedInstance is null || Firebase.CloudFirestore.MaxKey.SharedInstance is null)

@@ -406,7 +406,7 @@ class NativeTests(unittest.TestCase):
             path=Path(tmp)/'missing.zip'
             with zipfile.ZipFile(path,'w') as z:
                 z.writestr('Firebase/NOTICES',(ROOT/'source/Firebase/native/UPSTREAM-NOTICES.txt').read_bytes())
-                z.writestr('Firebase/METADATA.md',(ROOT/'tests/fixtures/firebase13/13.2.0/METADATA.md').read_bytes())
+                z.writestr('Firebase/METADATA.md',(ROOT/'tests/fixtures/firebase13/13.3.0/METADATA.md').read_bytes())
             m['source']['sha256']=native.digest(path)
             with self.assertRaisesRegex(ValueError,'Missing payload'):
                 native.archive_validate(m,path)

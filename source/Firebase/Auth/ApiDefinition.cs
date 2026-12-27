@@ -27,6 +27,11 @@ namespace Firebase.Auth
 		[Export ("iOSBundleID")]
 		string IOSBundleId { get; set; }
 
+		// @property (nonatomic, copy) NSString * _Nullable linkDomain;
+		[NullAllowed]
+		[Export ("linkDomain")]
+		string LinkDomain { get; set; }
+
 		// @property (nonatomic, copy) NSString * _Nullable androidPackageName;
 		[NullAllowed]
 		[Export ("androidPackageName")]
@@ -513,6 +518,10 @@ namespace Firebase.Auth
 		[Field ("FIREmailPasswordAuthSignInMethod", "__Internal")]
 		NSString PasswordSignInMethod { get; }
 
+		// extern NSString *const _Nonnull FIREmailLinkAuthSignInMethod;
+		[Field ("FIREmailLinkAuthSignInMethod", "__Internal")]
+		NSString LinkSignInMethod { get; }
+
 		// +(FIRAuthCredential * _Nonnull)credentialWithEmail:(NSString * _Nonnull)email password:(NSString * _Nonnull)password;
 		[Static]
 		[Export ("credentialWithEmail:password:")]
@@ -631,6 +640,10 @@ namespace Firebase.Auth
 		// extern NSString *const _Nonnull FIRPhoneMultiFactorID __attribute__((swift_name("PhoneMultiFactorID")));
 		[Field ("FIRPhoneMultiFactorID", "__Internal")]
 		NSString PhoneMultiFactorId { get; }
+
+		// extern NSString *const _Nonnull FIRTOTPMultiFactorID __attribute__((swift_name("TOTPMultiFactorID")));
+		[Field ("FIRTOTPMultiFactorID", "__Internal")]
+		NSString TotpMultiFactorId { get; }
 
 		// @property (nonatomic, copy) NSArray<FIRMultiFactorInfo *> * _Nonnull enrolledFactors;
 		[Export ("enrolledFactors")]
@@ -862,6 +875,74 @@ namespace Firebase.Auth
 		// @property (nonatomic, copy) NSString * _Nonnull phoneNumber;
 		[Export ("phoneNumber")]
 		string PhoneNumber { get; }
+	}
+
+	// @interface FIRTOTPMultiFactorAssertion : FIRMultiFactorAssertion
+	[DisableDefaultCtor]
+	[BaseType (typeof(MultiFactorAssertion), Name = "FIRTOTPMultiFactorAssertion")]
+	interface TotpMultiFactorAssertion
+	{
+	}
+
+	// void (^ _Nonnull)(FIRTOTPSecret * _Nullable, NSError * _Nullable)
+	delegate void TotpSecretHandler ([NullAllowed] TotpSecret secret, [NullAllowed] NSError error);
+
+	// @interface FIRTOTPMultiFactorGenerator : NSObject
+	[DisableDefaultCtor]
+	[BaseType (typeof(NSObject), Name = "FIRTOTPMultiFactorGenerator")]
+	interface TotpMultiFactorGenerator
+	{
+		// +(void)generateSecretWithMultiFactorSession:(FIRMultiFactorSession * _Nonnull)session completion:(void (^ _Nonnull)(FIRTOTPSecret * _Nullable, NSError * _Nullable))completion;
+		[Static]
+		[Async]
+		[Export ("generateSecretWithMultiFactorSession:completion:")]
+		void GenerateSecret (MultiFactorSession session, TotpSecretHandler completion);
+
+		// +(FIRTOTPMultiFactorAssertion * _Nonnull)assertionForEnrollmentWithSecret:(FIRTOTPSecret * _Nonnull)secret oneTimePassword:(NSString * _Nonnull)oneTimePassword;
+		[Static]
+		[Export ("assertionForEnrollmentWithSecret:oneTimePassword:")]
+		TotpMultiFactorAssertion GetAssertionForEnrollment (TotpSecret secret, string oneTimePassword);
+
+		// +(FIRTOTPMultiFactorAssertion * _Nonnull)assertionForSignInWithEnrollmentID:(NSString * _Nonnull)enrollmentID oneTimePassword:(NSString * _Nonnull)oneTimePassword;
+		[Static]
+		[Export ("assertionForSignInWithEnrollmentID:oneTimePassword:")]
+		TotpMultiFactorAssertion GetAssertionForSignIn (string enrollmentId, string oneTimePassword);
+	}
+
+	// @interface FIRTOTPSecret : NSObject
+	[DisableDefaultCtor]
+	[BaseType (typeof(NSObject), Name = "FIRTOTPSecret")]
+	interface TotpSecret
+	{
+		// -(NSString * _Nonnull)sharedSecretKey;
+		[Export ("sharedSecretKey")]
+		string SharedSecretKey { get; }
+
+		// @property (nonatomic, readonly, copy) NSString * _Nullable hashingAlgorithm;
+		[NullAllowed]
+		[Export ("hashingAlgorithm")]
+		string HashingAlgorithm { get; }
+
+		// @property (nonatomic, readonly) NSInteger codeLength;
+		[Export ("codeLength")]
+		nint CodeLength { get; }
+
+		// @property (nonatomic, readonly) NSInteger codeIntervalSeconds;
+		[Export ("codeIntervalSeconds")]
+		nint CodeIntervalSeconds { get; }
+
+		// @property (nonatomic, readonly, copy) NSDate * _Nullable enrollmentCompletionDeadline;
+		[NullAllowed]
+		[Export ("enrollmentCompletionDeadline", ArgumentSemantic.Copy)]
+		NSDate EnrollmentCompletionDeadline { get; }
+
+		// -(NSString * _Nonnull)generateQRCodeURLWithAccountName:(NSString * _Nonnull)accountName issuer:(NSString * _Nonnull)issuer;
+		[Export ("generateQRCodeURLWithAccountName:issuer:")]
+		string GenerateQRCodeUrl (string accountName, string issuer);
+
+		// -(void)openInOTPAppWithQRCodeURL:(NSString * _Nonnull)qrCodeURL;
+		[Export ("openInOTPAppWithQRCodeURL:")]
+		void OpenInOtpApp (string qrCodeUrl);
 	}
 
 	// @interface FIRTwitterAuthProvider : NSObject
