@@ -4,6 +4,41 @@ This records local validation passes on a development Mac, newest first. A pass 
 not a sealed release manifest or a claim of GitHub CI completion; the release workflow
 repeats the checks on the exact release commit.
 
+## Firebase 13.3.0
+
+The toolchain is the one listed under [Environment](#environment) below.
+
+- **Archive.** The producer's checks pass against the committed 13.3.0 pin. The archive has
+  the same file list, notices and Crashlytics tools as 13.2.0.
+- **Packages.** All 23 packages pack with no warnings and pass inspection. They total
+  211.3 MB; CloudFirestore is the largest at 158.2 MB.
+- **Symbols.** All 182 explicit Objective-C class registrations match exports on every
+  platform their package targets, across 154 slices.
+- **Binding audit.** All 16 Firebase products pass with no failures: 231 dispositions matched,
+  and 115 matched nothing, as for 13.2.0. Five are new and cover Auth members that the
+  public header declares and the primary generator omits.
+- **Consumers.** Every scope and shape in the 13.1.1 table below built offline. The iOS
+  simulator and macOS apps launched and reported Firebase 13.3.0. The probe now also covers
+  Auth's sign-in TOTP assertion, its factor ID, `LinkDomain` and `LinkSignInMethod`.
+- **TOTP.** An iOS simulator app enrolled a TOTP factor, signed out, was asked for the second
+  factor and signed in with a code, using a local stand-in for the Auth REST API. The stand-in
+  received the expected codes, session and `LinkDomain`, and the app read every `TotpSecret`
+  property. The same app created OAuth credentials with a null nonce and access token.
+- **Release lanes.** All eight lanes of the release workflow pass against these packages.
+  The binding-surface lanes call every bound member: 1,811 on iOS and 1,631 on macOS, none
+  failed or waived.
+- **Google Sign-In.** An iOS simulator app with Auth, App Check and Storage 13.3.0 and the
+  published Sign-In 10.1.0.3 restored without version warnings, linked and launched with
+  the new support packages. It did not sign in to an account.
+- **Unit tests.** 20 manifest/delivery/archive tests, 15 Crashlytics upload tests, 107
+  release-tool tests, 6 CI-plan tests, 17 legacy-producer tests, 12 emulator-runner tests and
+  149 binding-audit tests pass.
+
+Not covered: TOTP against the hosted Auth service, and `OpenInOtpApp` with an authenticator
+app installed. The other limits listed for 13.1.1 under
+[Not run, and limits](#not-run-and-limits) apply here too, apart from those about publication
+and the self-hosted workflow.
+
 ## Firebase 13.2.0
 
 The toolchain is the one listed under [Environment](#environment) below.
