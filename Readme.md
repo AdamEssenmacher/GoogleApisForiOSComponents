@@ -194,7 +194,7 @@ ML Kit Barcode Scanning `6.0.0.4` works with Firebase 12 and Firebase 13. It bin
 Firebase 13 moved the shared Google support packages to new versions, so take every package in an app from the same column of the tables below.
 
 - **Firebase 13 with Google Sign-In** needs Sign-In `10.1.0.3`. **Firebase 12 with Google Sign-In** needs `10.1.0.2`. With any other pairing, restore can fail with `NU1107`, a version conflict on a support package such as `AppCheckCore` or `GTMSessionFetcher`.
-- **ML Kit** Barcode Scanning `6.0.0.4`, with ML Kit Core `12.0.0.4`, works with either version. It needs .NET 10. `6.0.0.3` works with Firebase 12 only, and it is the version for apps still on .NET 9.
+- **ML Kit** Barcode Scanning `6.0.0.4`, with ML Kit Core `12.0.0.4`, works with either version. It needs .NET 10. `6.0.0.3` works with Firebase 12 only, and it is the version for apps still on .NET 9. Those apps also need Firebase `12.10.0` or earlier, because later versions, including those in the tables below, have no .NET 9 target.
 - **Do not ignore `NU1608`** (package version outside of dependency constraint) on these packages. Mixing Firebase 12 and 13 packages, or adding ML Kit Barcode Scanning `6.0.0.3` or earlier to Firebase 13, can restore with only that warning, or with no warning at all, so check the versions against the tables below. Those combinations are not tested.
 - **Maps and Places** share no support packages with Firebase and work with either version.
 
