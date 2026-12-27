@@ -33,7 +33,7 @@ Artifact GOOGLE_NANOPB_ARTIFACT                    = new Artifact ("Google.Nanop
 Artifact GOOGLE_GOOGLE_UTILITIES_ARTIFACT          = new Artifact ("Google.GoogleUtilities",          "8.1.6.0",     "15.0", ComponentGroup.Google, csprojName: "GoogleUtilities");
 Artifact GOOGLE_GOOGLE_DATA_TRANSPORT_ARTIFACT     = new Artifact ("Google.GoogleDataTransport",      "10.1.1.2",    "15.0", ComponentGroup.Google, csprojName: "GoogleDataTransport");
 // MLKit artifacts available to be built. These artifacts generate NuGets.
-Artifact MLKIT_CORE_ARTIFACT                     = new Artifact ("MLKit.Core",                        "12.0.0.4",  "16.0", ComponentGroup.MLKit, csprojName: "Core");
+Artifact MLKIT_CORE_ARTIFACT                     = new Artifact ("MLKit.Core",                        "13.0.0",    "16.0", ComponentGroup.MLKit, csprojName: "Core");
 Artifact MLKIT_TEXT_RECOGNITION                  = new Artifact ("MLKit.TextRecognition",             "1.0.0.3",   "15.0", ComponentGroup.MLKit, csprojName: "TextRecognition");
 Artifact MLKIT_VISION                            = new Artifact ("MLKit.Vision",                      "3.0.0",     "15.0", ComponentGroup.MLKit, csprojName: "Vision");
 Artifact MLKIT_TEXT_RECOGNITION_LATIN            = new Artifact ("MLKit.TextRecognition.Latin",       "1.4.0.3",   "15.0", ComponentGroup.MLKit, csprojName: "TextRecognitionLatin");
@@ -42,7 +42,7 @@ Artifact MLKIT_TEXT_RECOGNITION_DEVANAGARI       = new Artifact ("MLKit.TextReco
 Artifact MLKIT_TEXT_RECOGNITION_JAPANESE         = new Artifact ("MLKit.TextRecognition.Japanese",    "1.0.0.3",   "15.0", ComponentGroup.MLKit, csprojName: "TextRecognitionJapanese");
 Artifact MLKIT_TEXT_RECOGNITION_KOREAN           = new Artifact ("MLKit.TextRecognition.Korean",      "1.0.0.3",   "15.0", ComponentGroup.MLKit, csprojName: "TextRecognitionKorean");
 Artifact MLKIT_FACE_DETECTION                    = new Artifact ("MLKit.FaceDetection",               "1.5.0",     "15.0", ComponentGroup.MLKit, csprojName: "FaceDetection");
-Artifact MLKIT_BARCODE_SCANNING                  = new Artifact ("MLKit.BarcodeScanning",             "6.0.0.4",   "16.0", ComponentGroup.MLKit, csprojName: "BarcodeScanning");
+Artifact MLKIT_BARCODE_SCANNING                  = new Artifact ("MLKit.BarcodeScanning",             "7.0.0",     "16.0", ComponentGroup.MLKit, csprojName: "BarcodeScanning");
 Artifact MLKIT_DIGITAL_INK_RECOGNITION           = new Artifact ("MLKit.DigitalInkRecognition",       "1.5.0",     "15.0", ComponentGroup.MLKit, csprojName: "DigitalInkRecognition");
 Artifact MLKIT_IMAGE_LABELING                    = new Artifact ("MLKit.ImageLabeling",               "1.5.0",     "15.0", ComponentGroup.MLKit, csprojName: "ImageLabeling");
 Artifact MLKIT_OBJECT_DETECTION                  = new Artifact ("MLKit.ObjectDetection",             "1.5.0",     "15.0", ComponentGroup.MLKit, csprojName: "ObjectDetection");
@@ -220,9 +220,9 @@ void SetArtifactsPodSpecs ()
 
 	// MLKit components
 	MLKIT_CORE_ARTIFACT.PodSpecs = new [] { 
-		PodSpec.Create ("MLKitCommon",                     "12.0.0"),
-		PodSpec.Create ("MLKitVision",                     "8.0.0"),
-		PodSpec.Create ("MLImage",                         "1.0.0-beta6"),
+		PodSpec.Create ("MLKitCommon",                     "13.0.0"),
+		PodSpec.Create ("MLKitVision",                     "9.0.0"),
+		PodSpec.Create ("MLImage",                         "1.0.0-beta7"),
 		//PodSpec.Create ("MLKitImageLabelingCommon",        "7.0.0"),
 		//PodSpec.Create ("MLKitObjectDetectionCommon",      "7.0.0"),
 		PodSpec.Create ("GoogleToolboxForMac",             "4.2.1", frameworkSource: FrameworkSource.Pods, subSpecs: new [] { "Core", "Defines", "Logger", "NSData+zlib"}),
@@ -253,7 +253,7 @@ void SetArtifactsPodSpecs ()
 		PodSpec.Create ("MLKitFaceDetection",              "1.5.0")
 	};
 	MLKIT_BARCODE_SCANNING.PodSpecs = new [] { 
-		PodSpec.Create ("MLKitBarcodeScanning",            "6.0.0")
+		PodSpec.Create ("MLKitBarcodeScanning",            "7.0.0")
 	};
 	MLKIT_DIGITAL_INK_RECOGNITION.PodSpecs = new [] { 
 		PodSpec.Create ("MLKitDigitalInkRecognition",      "1.5.0")
