@@ -1,8 +1,40 @@
-# Firebase 13.1.1 packed delivery: local validation
+# Firebase 13 packed delivery: local validation
 
-This records one local validation pass of the packed-delivery candidates. It is
-not a sealed release manifest or a claim of GitHub CI completion. No packages have
-been published by this work.
+This records local validation passes on a development Mac, newest first. A pass is
+not a sealed release manifest or a claim of GitHub CI completion; the release workflow
+repeats the checks on the exact release commit.
+
+## Firebase 13.2.0
+
+The toolchain is the one listed under [Environment](#environment) below.
+
+- **Archive.** The producer's checks pass against the committed 13.2.0 pin. The archive
+  has the same file list, notices and Crashlytics tools as 13.1.1.
+- **Packages.** All 23 packages pack with no warnings and pass inspection. They total
+  212.6 MB; CloudFirestore is the largest at 159.5 MB.
+- **Symbols.** All 179 explicit Objective-C class registrations match exports on every
+  platform their package targets, across 154 slices.
+- **Binding audit.** All 16 Firebase products pass with no failures and no new
+  dispositions: 226 matched, and 115 matched nothing, as for 13.1.1.
+- **Consumers.** Every scope and shape in the 13.1.1 table below built offline. The iOS
+  simulator and macOS apps launched and reported Firebase 13.2.0. The Firestore probe
+  now also constructs the window function types.
+- **Release lanes.** All eight lanes of the release workflow pass against these packages.
+  The binding-surface lanes call every bound member: 1,794 on iOS and 1,614 on macOS, none
+  failed or waived.
+- **Google Sign-In.** An iOS simulator app with Auth, App Check and Storage 13.2.0 and the
+  published Sign-In 10.1.0.3 restored without version warnings, linked and launched with
+  the new support packages. It did not sign in to an account.
+- **Unit tests.** 20 manifest/delivery/archive tests, 15 Crashlytics upload tests, 107
+  release-tool tests, 6 CI-plan tests, 17 legacy-producer tests and 149 binding-audit
+  tests pass.
+
+Not covered: window functions were constructed, not run in a query against a backend.
+Local staging did not compare the packages with the feeds, which had none of these versions.
+The other limits listed for 13.1.1 under [Not run, and limits](#not-run-and-limits) apply
+here too, apart from those about publication and the self-hosted workflow.
+
+The rest of this page is the record for Firebase 13.1.1, written before that release.
 
 ## Environment
 

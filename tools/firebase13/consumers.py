@@ -144,6 +144,16 @@ def main():
                    typeof(Firebase.CloudFirestore.UpsertStageBridge).GetConstructor(new[]{typeof(NSDictionary),typeof(string),typeof(Firebase.CloudFirestore.ExprBridge)})!=null ||
                    typeof(Firebase.CloudFirestore.LiteralsSourceStageBridge).GetConstructor(new[]{typeof(NSDictionary[])})!=null)
                     throw new Exception("Untyped stage initializer must remain internal");
+                using var ordering=new Firebase.CloudFirestore.OrderingBridge(field,"ascending");
+                using var window=new Firebase.CloudFirestore.WindowSpecBridge(new Firebase.CloudFirestore.ExprBridge[]{field},new[]{ordering},new NSString("unbounded"),NSNumber.FromInt32(0),"documents",null);
+                using var emptyWindow=new Firebase.CloudFirestore.WindowSpecBridge(System.Array.Empty<Firebase.CloudFirestore.ExprBridge>(),null,null,null,null,null);
+                using var sum=new Firebase.CloudFirestore.AggregateFunctionBridge("sum",new Firebase.CloudFirestore.ExprBridge[]{field});
+                using var framedSum=new Firebase.CloudFirestore.AggregateFunctionBridge("sum",new Firebase.CloudFirestore.ExprBridge[]{field},window);
+                using var windowFields=NSDictionary<NSString,Firebase.CloudFirestore.AggregateFunctionBridge>.FromObjectsAndKeys(new[]{sum,framedSum},new[]{new NSString("total"),new NSString("running")});
+                using var windowStage=new Firebase.CloudFirestore.AddWindowFieldsStageBridge(window,windowFields,null);
+                using var windowStageWithOptions=new Firebase.CloudFirestore.AddWindowFieldsStageBridge(emptyWindow,windowFields,fields);
+                if(string.IsNullOrEmpty(windowStage.Name) || typeof(Firebase.CloudFirestore.AddWindowFieldsStageBridge).GetConstructor(new[]{typeof(Firebase.CloudFirestore.WindowSpecBridge),typeof(NSDictionary),typeof(NSDictionary)})!=null)
+                    throw new Exception("Firestore window stage failed");
                 using var databaseStage=new Firebase.CloudFirestore.DatabaseSourceStageBridge();
                 using var deleteStage=new Firebase.CloudFirestore.DeleteStageBridge();
                 if(objectId.Value!="507f1f77bcf86cd799439011" || timestamp.Seconds!=7 || timestamp.Increment!=2 || integer.Value!=42 || number.Value!="1.25" || regex.Pattern!="a" || regex.Options!="i" || blob.Subtype!=128 || blob.Bytes.Length!=2 || Firebase.CloudFirestore.MinKey.SharedInstance is null || Firebase.CloudFirestore.MaxKey.SharedInstance is null)

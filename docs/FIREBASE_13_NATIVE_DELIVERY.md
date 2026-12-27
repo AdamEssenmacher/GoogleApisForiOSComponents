@@ -1,7 +1,7 @@
-# Firebase 13.1.1 native delivery
+# Firebase 13 native delivery
 
-This describes how the Firebase packages are delivered from Firebase 13. Firebase 13.1.1
-is the first release prepared this way; versions 13.1.0 and earlier do not contain the
+This describes how the Firebase packages are delivered from Firebase 13. The current source
+is Firebase 13.2.0. Firebase 13.1.1 was the first release delivered this way; versions 13.1.0 and earlier do not contain the
 Firestore eMudhra certificate-trust-store security fix. The preserved earlier Firebase 13
 migration is reference material, not the build provider.
 
@@ -74,9 +74,9 @@ framework it leaves out would be packed and never linked.
 
 ## Source
 
-- URL: `https://github.com/firebase/firebase-ios-sdk/releases/download/13.1.1/Firebase.zip`
-- SHA-256: `eab04111b6b6ebd2bbd9264b452b2eec5be13703207f32f7cf10d9040e246b70`
-- Archive bytes: 387,929,918; expanded archive bytes: 1,682,508,330.
+- URL: `https://github.com/firebase/firebase-ios-sdk/releases/download/13.2.0/Firebase.zip`
+- SHA-256: `528356de371830b3bbd0c32dbb649c080c8d36a6ef3d057590739eff6deaefcb`
+- Archive bytes: 388,567,325; expanded archive bytes: 1,685,000,253.
 
 The producer downloads the archive once into `externals/firebase13-archive/`
 (`--cache` relocates it; `--archive` supplies a copy already on disk). The complete
@@ -98,9 +98,9 @@ slice. Compiled In-App Messaging UI resources are selected per platform instead 
 requiring byte equality across platforms. Duplicate product-framework payloads in
 the archive must match except detached outer XCFramework signatures.
 
-Analytics/App Measurement binaries in this official 13.1.1 archive report binary
-version 13.0.1; the ownership manifest records the actual binary versions rather
-than falsely requiring every binary to report the umbrella release version.
+A framework's own version can differ from the Firebase release it ships in: the
+Analytics and App Measurement binaries in the 13.1.1 archive report 13.0.1. The
+ownership manifest records the version each binary reports.
 
 ### Native macOS
 
@@ -155,12 +155,14 @@ NuGet global packages folder and restore again.
 
 ### Shared dependencies
 
-The shared native baseline includes AppCheckCore 12.0.0, GTMSessionFetcher 5.3.1,
-PromisesObjC 2.4.1, GoogleUtilities 8.1.5 and GoogleDataTransport 10.1.1. These are
-new package payloads with new package versions, including binding revisions when
-upstream native versions did not change. Previously published versions are not
+The shared native baseline includes AppCheckCore 12.1.0, GTMSessionFetcher 5.3.1,
+PromisesObjC 2.4.1, GoogleUtilities 8.1.5, GoogleDataTransport 10.1.1 and Nanopb
+3.30910.0. All seven support packages get a new package version with every archive,
+including a binding revision when the native version did not change, because the archive
+is one of their release inputs. Previously published versions are not
 replaced. Sign-In 10.1.0.2 and earlier require AppCheckCore `<12` and GTMSessionFetcher `<4`, so
-they cannot be used with this Firebase closure. Sign-In 10.1.0.3 is built against it; see
+they cannot be used with this Firebase closure. Sign-In 10.1.0.3 is built for Firebase 13
+and its ranges accept the support packages of 13.1.1 and 13.2.0; see
 [SIGNIN_RELEASES.md](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/blob/main/docs/SIGNIN_RELEASES.md).
 
 ## Commands
@@ -211,6 +213,13 @@ Their untyped native interop initializers are internal. Simulator probes exercis
 these typed stage constructors, BSON round-trips, inherited
 NSObject equality and pipeline construction without contacting a Firebase service.
 
+Firebase 13.2.0 adds Firestore window functions. `WindowSpecBridge`,
+`AddWindowFieldsStageBridge` and an `AggregateFunctionBridge` constructor that takes a
+window bind them; the stage takes `NSDictionary<NSString, AggregateFunctionBridge>` fields.
+Google describes window functions as a preview until the backend launch is announced. The
+other public header changes in 13.2.0 are comments, a gRPC version constant, and App Check
+Core members, which these packages do not bind.
+
 The existing binding audit runs against all 16 Firebase products using the staged
 frameworks. Audit-only copies adapt Google's standard framework headers and Swift
 compatibility headers; the staged frameworks are never modified. Explicitly scoped
@@ -237,7 +246,7 @@ and has to report the Firebase runtime version. Products without a macOS slice a
 left out of the macOS apps.
 
 Publication is controlled in two places: `publicationEnabled` in the manifest and
-`releaseVersion` in the Firebase release configuration. Both are set for 13.1.1, and
+`releaseVersion` in the Firebase release configuration. Both are set for 13.2.0, and
 pushing to the package feeds still needs the protected deployment's approval; see
 [FIREBASE_RELEASES.md](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/blob/main/docs/FIREBASE_RELEASES.md).
 The packages become public as a workflow artifact once an eligible run passes validation,
@@ -279,7 +288,7 @@ candidate's manifest and checksums. The manual pack job uploads the other produc
 packages and leaves these out.
 
 The archive's `NOTICES` file is retained verbatim as `UPSTREAM-NOTICES.txt` in every
-package. In the 13.1.1 archive it places every framework these packages carry under the
+package. In the 13.2.0 archive, whose notices are identical to those of 13.1.1, it places every framework these packages carry under the
 Apache License 2.0 or another open-source licence whose text it includes, and it names
 `FirebaseAnalytics`, `GoogleAppMeasurement` and `GoogleAdsOnDeviceConversion`, the prebuilt
 Analytics frameworks, under Apache 2.0. `GoogleAppMeasurementIdentitySupport` is not named
@@ -292,6 +301,6 @@ Google's terms of service for it, which each Analytics package's `License.md` li
 document does not establish legal clearance.
 
 References:
-- [Firebase 13.1.1 release](https://github.com/firebase/firebase-ios-sdk/releases/tag/13.1.1)
+- [Firebase 13.2.0 release](https://github.com/firebase/firebase-ios-sdk/releases/tag/13.2.0)
 - [Google eMudhra remediation guidance](https://firebase.google.com/support/guides/compromised-emudhra-intermediate-ca)
-- [Tagged upstream package manifest](https://github.com/firebase/firebase-ios-sdk/blob/13.1.1/Package.swift)
+- [Tagged upstream package manifest](https://github.com/firebase/firebase-ios-sdk/blob/13.2.0/Package.swift)

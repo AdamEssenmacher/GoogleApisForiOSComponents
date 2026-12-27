@@ -3995,7 +3995,7 @@
       "selector": "FIRMessagingInstallationIdUnregisteredNotification",
       "comparisonTypeKey": "FIRMessaging",
       "comparisonMemberKey": "field|FIRMessagingInstallationIdUnregisteredNotification",
-      "reason": "The 13.1.1 public header still declares this NSNotificationName and the static binary exports its symbol. The primary generator omits this NS_SWIFT_NAME declaration; preserve the existing managed API.",
+      "reason": "The 13.2.0 public header still declares this NSNotificationName and the static binary exports its symbol. The primary generator omits this NS_SWIFT_NAME declaration; preserve the existing managed API.",
       "evidence": [
         "externals/FirebaseMessaging.xcframework/ios-arm64/FirebaseMessaging.framework/Headers/FIRMessaging.h#L74",
         "tools/firebase13/check_symbols.py"
