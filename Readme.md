@@ -159,7 +159,7 @@ If your project targets multiple platforms, keep these packages inside Apple-onl
 
 ```xml
 <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">
-  <PackageReference Include="AdamE.Firebase.iOS.Core" Version="13.1.1" />
+  <PackageReference Include="AdamE.Firebase.iOS.Core" Version="13.3.0" />
 </ItemGroup>
 ```
 
@@ -183,7 +183,7 @@ Archiving can still be more reliable on macOS or from the command line.
 
 The tables below list the versions published on [nuget.org](https://www.nuget.org/profiles/adamessenmacher) under the `adamessenmacher` owner profile.
 
-Firebase `13.1.1` is the current release. Its packages carry Google's prebuilt frameworks inside the NuGet package, so a build downloads nothing after restore. See the [Firebase 13.1.1 release](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/releases/tag/firebase-v13.1.1) and [Firebase 13 native delivery](docs/FIREBASE_13_NATIVE_DELIVERY.md).
+Firebase `13.3.0` is the current release. [`13.2.0`](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/releases/tag/firebase-v13.2.0) and [`13.1.1`](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/releases/tag/firebase-v13.1.1) stay available for apps that need an earlier native SDK. Firebase 13 packages carry Google's prebuilt frameworks inside the NuGet package, so a build downloads nothing after restore. See the [Firebase 13.3.0 release](https://github.com/AdamEssenmacher/GoogleApisForiOSComponents/releases/tag/firebase-v13.3.0) and [Firebase 13 native delivery](docs/FIREBASE_13_NATIVE_DELIVERY.md).
 
 Google Sign-In `10.1.0.3` is the revision for Firebase 13. It binds the same native Google Sign-In 10.1.0 as `10.1.0.2`, with an unchanged managed API. See [Google Sign-In releases](docs/SIGNIN_RELEASES.md).
 
@@ -200,7 +200,7 @@ Firebase 13 moved the shared Google support packages to new versions, so take ev
 
 ### Upgrading from Firebase 12
 
-Upgrade all Firebase packages and Google Sign-In together. The managed API of `13.1.1` keeps everything in `12.19.3.2` and adds Firestore types. Behavior changes in the native SDKs are described in the [Firebase release notes](https://firebase.google.com/support/release-notes/ios).
+Upgrade all Firebase packages and Google Sign-In together. The managed API of Firebase 13 keeps everything in `12.19.3.2`. `13.1.1` and `13.2.0` add Firestore types, and `13.3.0` adds time-based one-time password (TOTP) multi-factor authentication and `ActionCodeSettings.LinkDomain` to Auth. Behavior changes in the native SDKs are described in the [Firebase release notes](https://firebase.google.com/support/release-notes/ios).
 
 If the app comes from a version earlier than `12.19.3.2`, these changes also apply:
 
@@ -216,22 +216,22 @@ Notes on the Firebase 12 releases are in the [12.19.3](docs/firebase-12.19.3-upd
 
 | Package | Firebase 13 | Firebase 12 |
 | --- | --- | --- |
-| `ABTesting` | `13.1.1` | `12.19.3.2` |
-| `Analytics` | `13.1.1` | `12.19.3.2` |
-| `AppCheck` | `13.1.1` | `12.19.3.2` |
-| `AppDistribution` | `13.1.1` | `12.19.3.2` |
-| `Auth` | `13.1.1` | `12.19.3.2` |
-| `CloudFirestore` | `13.1.1` | `12.19.3.2` |
-| `CloudFunctions` | `13.1.1` | `12.19.3.2` |
-| `CloudMessaging` | `13.1.1` | `12.19.3.2` |
-| `Core` | `13.1.1` | `12.19.3.2` |
-| `Crashlytics` | `13.1.1` | `12.19.3.2` |
-| `Database` | `13.1.1` | `12.19.3.2` |
-| `InAppMessaging` | `13.1.1` | `12.19.3.2` |
-| `Installations` | `13.1.1` | `12.19.3.2` |
-| `PerformanceMonitoring` | `13.1.1` | `12.19.3.2` |
-| `RemoteConfig` | `13.1.1` | `12.19.3.2` |
-| `Storage` | `13.1.1` | `12.19.3.2` |
+| `ABTesting` | `13.3.0` | `12.19.3.2` |
+| `Analytics` | `13.3.0` | `12.19.3.2` |
+| `AppCheck` | `13.3.0` | `12.19.3.2` |
+| `AppDistribution` | `13.3.0` | `12.19.3.2` |
+| `Auth` | `13.3.0` | `12.19.3.2` |
+| `CloudFirestore` | `13.3.0` | `12.19.3.2` |
+| `CloudFunctions` | `13.3.0` | `12.19.3.2` |
+| `CloudMessaging` | `13.3.0` | `12.19.3.2` |
+| `Core` | `13.3.0` | `12.19.3.2` |
+| `Crashlytics` | `13.3.0` | `12.19.3.2` |
+| `Database` | `13.3.0` | `12.19.3.2` |
+| `InAppMessaging` | `13.3.0` | `12.19.3.2` |
+| `Installations` | `13.3.0` | `12.19.3.2` |
+| `PerformanceMonitoring` | `13.3.0` | `12.19.3.2` |
+| `RemoteConfig` | `13.3.0` | `12.19.3.2` |
+| `Storage` | `13.3.0` | `12.19.3.2` |
 
 #### Google packages (`AdamE.Google.iOS.*`)
 
@@ -249,13 +249,13 @@ These packages are usually consumed transitively rather than referenced directly
 
 | Package | Firebase 13 | Firebase 12 |
 | --- | --- | --- |
-| `AppCheckCore` | `12.0.0` | `11.3.2.2` |
-| `GoogleAppMeasurement` | `13.1.1` | `12.19.3.2` |
-| `GoogleDataTransport` | `10.1.1` | `10.1.0.8` |
-| `GoogleUtilities` | `8.1.5.3` | `8.1.5.2` |
-| `GTMSessionFetcher` | `5.3.1` | `3.5.0.10` |
-| `Nanopb` | `3.30910.0.9` | `3.30910.0.8` |
-| `PromisesObjC` | `2.4.1` | `2.4.0.10` |
+| `AppCheckCore` | `12.1.0.1` | `11.3.2.2` |
+| `GoogleAppMeasurement` | `13.3.0` | `12.19.3.2` |
+| `GoogleDataTransport` | `10.1.1.2` | `10.1.0.8` |
+| `GoogleUtilities` | `8.1.6` | `8.1.5.2` |
+| `GTMSessionFetcher` | `5.3.1.2` | `3.5.0.10` |
+| `Nanopb` | `3.30910.0.11` | `3.30910.0.8` |
+| `PromisesObjC` | `2.4.1.2` | `2.4.0.10` |
 
 #### ML Kit packages (`AdamE.MLKit.iOS.*`)
 
