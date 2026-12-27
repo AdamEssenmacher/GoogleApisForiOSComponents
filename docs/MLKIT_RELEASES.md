@@ -21,7 +21,7 @@ for each, and inspection fails if one is missing:
 | --- | --- | --- | --- |
 | `AdamE.Google.iOS.GTMSessionFetcher` | `[3.5.0, 6.0.0)` | 3.5.0 | 5.3.1 |
 | `AdamE.Google.iOS.GoogleDataTransport` | `[10.1.0, 11.0.0)` | 10.1.0 | 10.1.1 |
-| `AdamE.Google.iOS.GoogleUtilities` | `[8.1.0, 9.0.0)` | 8.1.5 | 8.1.5 |
+| `AdamE.Google.iOS.GoogleUtilities` | `[8.1.0, 9.0.0)` | 8.1.5 | 8.1.5, 8.1.6 |
 | `AdamE.Google.iOS.Nanopb` | `[3.30910.0, 4.0.0)` | 3.30910.0 | 3.30910.0 |
 | `AdamE.Google.iOS.PromisesObjC` | `[2.4.0, 3.0.0)` | 2.4.0 | 2.4.1 |
 
