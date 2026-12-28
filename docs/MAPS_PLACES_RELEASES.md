@@ -15,7 +15,8 @@ Google's Maps and Places SDKs are proprietary. Each package carries the managed 
 MSBuild hook that downloads the SDK from Google during the consumer's build, through
 `Xamarin.Build.Download`. Package inspection enforces that:
 
-- the only files are the binding assembly for `net10.0-ios`, the `build` and `buildTransitive`
+- the only files are the binding assembly for each target framework (`net10.0-ios`, and for Maps also
+  `net11.0-ios`), the `build` and `buildTransitive`
   targets, the license, the declared icon, and NuGet's own metadata;
 - the targets download exactly the pinned SDK archive from `dl.google.com`;
 - the package depends on `Xamarin.Build.Download` and on no other package from this repository.

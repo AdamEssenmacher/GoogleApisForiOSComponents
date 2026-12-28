@@ -1387,6 +1387,11 @@ namespace Google.Maps
 		[Static]
 		[Export ("SDKLongVersion")]
 		string SdkLongVersion { get; }
+
+		// + (void)addInternalUsageAttributionID:(NSString * _Nonnull)internalUsageAttributionID;
+		[Static]
+		[Export ("addInternalUsageAttributionID:")]
+		void AddInternalUsageAttributionId (string internalUsageAttributionId);
 	}
 
 	[DisableDefaultCtor]
