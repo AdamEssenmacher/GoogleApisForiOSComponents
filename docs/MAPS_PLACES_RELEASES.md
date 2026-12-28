@@ -24,6 +24,20 @@ MSBuild hook that downloads the SDK from Google during the consumer's build, thr
 A package holding any other file, including an SDK binary or resource under any name, fails
 inspection and cannot publish.
 
+## Maps version notes
+
+### 10.0.0
+
+These changes come from Google's SDK and affect apps that upgrade from 9.x:
+
+- **iOS 16 is the minimum.** Set the app's `SupportedOSPlatformVersion` to `16.0` or later. Apps that
+  support iOS 15 stay on Maps 9.x.
+- **Maps follow dark mode by default.** Earlier versions stayed light. To keep a light map, set
+  `mapView.OverrideUserInterfaceStyle = UIUserInterfaceStyle.Light`.
+- **The compass button has a new size and style.** Its default position is the same.
+- **`MapServices.SetMetalRendererEnabled` does nothing.** Google removed the setting from the SDK's
+  public headers. The method stays so existing code compiles, and is marked obsolete.
+
 ## Configuration
 
 | Channel | Config | Baseline | Tag |

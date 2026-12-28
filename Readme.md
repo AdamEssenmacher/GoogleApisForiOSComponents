@@ -245,7 +245,7 @@ Notes on the Firebase 12 releases are in the [12.19.3](docs/firebase-12.19.3-upd
 | `Places` | `7.4.0.4` | `7.4.0.4` |
 | `SignIn` | `10.1.0.3` | `10.1.0.2` |
 
-This checkout already contains Maps `9.4.0`, with the Maps 9.4.0 SDK and .NET 11 targets, and Places `7.4.0.5`, whose binding and native SDK are unchanged. Neither is published.
+This checkout already contains Maps `10.0.0`, with the Maps 10.0.0 SDK, and Places `7.4.0.5`, whose binding and native SDK are unchanged. Neither is published. Maps `10.0.0` needs iOS 16 or later and follows dark mode by default; see [Maps version notes](docs/MAPS_PLACES_RELEASES.md#maps-version-notes).
 
 #### Google support packages (`AdamE.Google.iOS.*`)
 

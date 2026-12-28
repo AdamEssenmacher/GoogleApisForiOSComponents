@@ -1364,12 +1364,6 @@ namespace Google.Maps
 		[Export ("provideAPIOptions:")]
 		bool ProvideApiOptions (string [] apiOptions);
 
-		// +(void)setMetalRendererEnabled:(BOOL)enabled __attribute__((deprecated("Metal is now the default renderer if this API is not invoked. In the future, Metal rendering will be the only available implementation and this API will be a no-op. We encourage customers to remove calls to this method from their code.")));
-		[Internal]
-		[Static]
-		[Export ("setMetalRendererEnabled:")]
-		void _SetMetalRendererEnabled (bool enabled);
-
 		// + (void)setAbnormalTerminationReportingEnabled:(BOOL)enabled;
 		[Static]
 		[Export ("setAbnormalTerminationReportingEnabled:")]

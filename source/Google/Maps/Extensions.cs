@@ -74,14 +74,10 @@ namespace Google.Maps
 
 	public partial class MapServices
 	{
-		// The native methods return nothing. These overloads once declared a bool result, which held
-		// no meaning; they stay so compiled callers keep working, and always return true.
-		[Obsolete ("Metal is now the default renderer if this API is not invoked. In the future, Metal rendering will be the only available implementation and this API will be a no-op. We encourage customers to remove calls to this method from their code.")]
-		public static bool SetMetalRendererEnabled (bool enabled)
-		{
-			_SetMetalRendererEnabled (enabled);
-			return true;
-		}
+		// These methods once declared a bool result, although the native ones return nothing. They stay so
+		// compiled callers keep working, and always return true.
+		[Obsolete ("Maps SDK 10.0.0 removed this setting from its public API, so this method does nothing. Remove calls to it.")]
+		public static bool SetMetalRendererEnabled (bool enabled) => true;
 
 		[Obsolete ("The native method returns nothing, so the result is always true. Use SetAbnormalTerminationReportingEnabled.")]
 		public static bool AbnormalTerminationReportingEnabled (bool enabled)
