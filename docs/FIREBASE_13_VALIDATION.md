@@ -7,8 +7,7 @@ repeats the checks on the exact release commit.
 ## One framework copy for .NET 10 and .NET 11
 
 Firebase 13.3.0 with the packages' frameworks moved to `build/frameworks/` and a .NET 11
-target added. No package was published from this pass, and the versions are unchanged, so
-a release of this layout needs new package versions.
+target added. No package was published from this pass.
 
 - **Size.** The 23 packages total 213.9 MB, against 211.3 MB for .NET 10 alone.
   CloudFirestore is 159.7 MB, against 158.2 MB.
