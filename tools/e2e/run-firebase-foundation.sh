@@ -3,11 +3,12 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: tools/e2e/run-firebase-foundation.sh [--platform ios|macos] [--allow-xcode-mismatch] [--package-dir output/firebase13] [--configuration Release] [--enable-nullability-validation] [--runtime-drift-case <id|all>] [--binding-surface-target <target|all>] [--firestore-emulator]
+Usage: tools/e2e/run-firebase-foundation.sh [--platform ios|macos] [--dotnet net10.0|net11.0] [--allow-xcode-mismatch] [--package-dir output/firebase13] [--configuration Release] [--enable-nullability-validation] [--runtime-drift-case <id|all>] [--binding-surface-target <target|all>] [--firestore-emulator]
 
 --platform macos builds the native macOS host and runs it directly on this Mac, with no
 simulator. It supports the default smoke lane and --binding-surface-target, which then covers
 only the packages that build for macOS.
+--dotnet picks the .NET version the app under test is built for; the default is net10.0.
 --allow-xcode-mismatch skips the .NET SDK's Xcode version check for a local run. Results from
 such a run are provisional; release validation never passes it.
 
@@ -22,6 +23,7 @@ project_file="$project_dir/FirebaseFoundationE2E.csproj"
 bundle_id="com.googleapisforioscomponents.tests.firebase.e2e"
 configuration="Release"
 platform="ios"
+dotnet_version="net10.0"
 allow_xcode_mismatch="false"
 mac_project_file="$repo_root/tests/E2E/Firebase.Foundation/FirebaseFoundationE2E.Mac/FirebaseFoundationE2E.Mac.csproj"
 original_args=("$@")
@@ -59,6 +61,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --platform)
       platform="$2"
+      shift 2
+      ;;
+    --dotnet)
+      dotnet_version="$2"
       shift 2
       ;;
     --allow-xcode-mismatch)
@@ -104,6 +110,14 @@ if [[ "$firestore_emulator" == "true" ]]; then
       ;;
   esac
 fi
+
+case "$dotnet_version" in
+  net10.0|net11.0) ;;
+  *)
+    echo "Unknown .NET version: $dotnet_version (expected net10.0 or net11.0)." >&2
+    exit 1
+    ;;
+esac
 
 case "$platform" in
   ios) ;;
@@ -159,7 +173,7 @@ required_packages=(
   "AdamE.Google.iOS.PromisesObjC"
 )
 
-msbuild_args=()
+msbuild_args=("-p:E2EDotnetVersion=$dotnet_version")
 restore_args=()
 if [[ "$allow_xcode_mismatch" == "true" ]]; then
   msbuild_args+=("-p:ValidateXcodeVersion=false")
@@ -520,7 +534,7 @@ if [[ "$platform" == "macos" ]]; then
   echo "Building FirebaseFoundationE2E for macOS ($mac_rid)"
   dotnet build "$project_file" --configuration "$configuration" --no-restore "${msbuild_args[@]}"
 
-  app_path="$(find "$project_dir/bin" -path "*$configuration/net10.0-macos/$mac_rid/FirebaseFoundationE2E.app" -print -quit)"
+  app_path="$(find "$project_dir/bin" -path "*$configuration/$dotnet_version-macos/$mac_rid/FirebaseFoundationE2E.app" -print -quit)"
   if [[ ! -d "$app_path" ]]; then
     echo "Built app not found under $project_dir/bin" >&2
     exit 1
@@ -585,7 +599,7 @@ fi
 echo "Cleaning FirebaseFoundationE2E for iOS simulator"
 dotnet clean "$project_file" \
   --configuration "$configuration" \
-  --framework net10.0-ios \
+  --framework "$dotnet_version-ios" \
   -p:Platform=iPhoneSimulator \
   -p:RuntimeIdentifier=iossimulator-arm64 \
   "${msbuild_args[@]}"
@@ -593,13 +607,13 @@ dotnet clean "$project_file" \
 echo "Building FirebaseFoundationE2E for iOS simulator"
 dotnet build "$project_file" \
   --configuration "$configuration" \
-  --framework net10.0-ios \
+  --framework "$dotnet_version-ios" \
   --no-restore \
   -p:Platform=iPhoneSimulator \
   -p:RuntimeIdentifier=iossimulator-arm64 \
   "${msbuild_args[@]}"
 
-app_path="$(find "$project_dir/bin" -path "*iPhoneSimulator/$configuration/net10.0-ios/iossimulator-arm64/FirebaseFoundationE2E.app" -print -quit)"
+app_path="$(find "$project_dir/bin" -path "*iPhoneSimulator/$configuration/$dotnet_version-ios/iossimulator-arm64/FirebaseFoundationE2E.app" -print -quit)"
 if [[ ! -d "$app_path" ]]; then
   echo "Built app not found: $app_path" >&2
   exit 1

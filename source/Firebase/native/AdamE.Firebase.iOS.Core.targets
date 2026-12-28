@@ -1,5 +1,16 @@
 <Project>
   <Target Name="_FirebaseNative_AdamE_Firebase_iOS_Core" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/FirebaseCore.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++</LinkerFlags>
+        <Frameworks>Foundation UIKit</Frameworks>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+        <Frameworks Condition="'$(TargetPlatformIdentifier)' == 'macos'">Foundation AppKit</Frameworks>
+      </NativeReference>
+    </ItemGroup>
     <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
       <_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/FirebaseCore_Privacy.bundle/**/*" />
       <BundleResource Include="@(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_device)">
@@ -23,6 +34,15 @@
       <BundleResource Include="@(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_macos)">
         <LogicalName>FirebaseCore_Privacy.bundle/%(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_macos.Filename)%(_FirebaseBundle_firebase_core_FirebaseCore_Privacy_bundle_macos.Extension)</LogicalName>
       </BundleResource>
+    </ItemGroup>
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/FirebaseCoreInternal.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++</LinkerFlags>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+      </NativeReference>
     </ItemGroup>
     <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
       <_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/FirebaseCoreInternal_Privacy.bundle/**/*" />
@@ -48,6 +68,15 @@
         <LogicalName>FirebaseCoreInternal_Privacy.bundle/%(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_macos.Filename)%(_FirebaseBundle_firebase_core_internal_FirebaseCoreInternal_Privacy_bundle_macos.Extension)</LogicalName>
       </BundleResource>
     </ItemGroup>
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/leveldb.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++</LinkerFlags>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+      </NativeReference>
+    </ItemGroup>
     <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
       <_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/leveldb_Privacy.bundle/**/*" />
       <BundleResource Include="@(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_device)">
@@ -72,6 +101,33 @@
         <LogicalName>leveldb_Privacy.bundle/%(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_macos.Filename)%(_FirebaseBundle_firebase_leveldb_leveldb_Privacy_bundle_macos.Extension)</LogicalName>
       </BundleResource>
     </ItemGroup>
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/FirebaseAppCheckInterop.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++</LinkerFlags>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+      </NativeReference>
+    </ItemGroup>
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/FirebaseAuthInterop.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++</LinkerFlags>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+      </NativeReference>
+    </ItemGroup>
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/FirebaseCoreExtension.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++</LinkerFlags>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+      </NativeReference>
+    </ItemGroup>
     <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
       <_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/FirebaseCoreExtension_Privacy.bundle/**/*" />
       <BundleResource Include="@(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_device)">
@@ -95,6 +151,33 @@
       <BundleResource Include="@(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_macos)">
         <LogicalName>FirebaseCoreExtension_Privacy.bundle/%(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_macos.Filename)%(_FirebaseBundle_firebase_core_extension_FirebaseCoreExtension_Privacy_bundle_macos.Extension)</LogicalName>
       </BundleResource>
+    </ItemGroup>
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/FirebaseMessagingInterop.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++</LinkerFlags>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+      </NativeReference>
+    </ItemGroup>
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/FirebaseRemoteConfigInterop.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++</LinkerFlags>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+      </NativeReference>
+    </ItemGroup>
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/FirebaseSharedSwift.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++</LinkerFlags>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+      </NativeReference>
     </ItemGroup>
   </Target>
 </Project>

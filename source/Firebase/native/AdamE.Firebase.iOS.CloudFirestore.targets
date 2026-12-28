@@ -1,5 +1,16 @@
 <Project>
   <Target Name="_FirebaseNative_AdamE_Firebase_iOS_CloudFirestore" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/FirebaseFirestore.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++</LinkerFlags>
+        <Frameworks>MobileCoreServices SystemConfiguration</Frameworks>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+        <Frameworks Condition="'$(TargetPlatformIdentifier)' == 'macos'">SystemConfiguration</Frameworks>
+      </NativeReference>
+    </ItemGroup>
     <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
       <_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/FirebaseFirestore_Privacy.bundle/**/*" />
       <BundleResource Include="@(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_device)">
@@ -23,6 +34,17 @@
       <BundleResource Include="@(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_macos)">
         <LogicalName>FirebaseFirestore_Privacy.bundle/%(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_macos.Filename)%(_FirebaseBundle_firebase_firestore_FirebaseFirestore_Privacy_bundle_macos.Extension)</LogicalName>
       </BundleResource>
+    </ItemGroup>
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/FirebaseFirestoreInternal.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++</LinkerFlags>
+        <Frameworks>MobileCoreServices SystemConfiguration Security UIKit Network</Frameworks>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+        <Frameworks Condition="'$(TargetPlatformIdentifier)' == 'macos'">SystemConfiguration Network</Frameworks>
+      </NativeReference>
     </ItemGroup>
     <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
       <_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/FirebaseFirestoreInternal_Privacy.bundle/**/*" />
@@ -48,6 +70,15 @@
         <LogicalName>FirebaseFirestoreInternal_Privacy.bundle/%(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_macos.Filename)%(_FirebaseBundle_firebase_firestore_internal_FirebaseFirestoreInternal_Privacy_bundle_macos.Extension)</LogicalName>
       </BundleResource>
     </ItemGroup>
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/absl.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++</LinkerFlags>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+      </NativeReference>
+    </ItemGroup>
     <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
       <_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/xcprivacy.bundle/**/*" />
       <BundleResource Include="@(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_device)">
@@ -71,6 +102,15 @@
       <BundleResource Include="@(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_macos)">
         <LogicalName>xcprivacy.bundle/%(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_macos.Filename)%(_FirebaseBundle_firebase_firestore_absl_xcprivacy_bundle_macos.Extension)</LogicalName>
       </BundleResource>
+    </ItemGroup>
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/grpc.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++ -lz</LinkerFlags>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+      </NativeReference>
     </ItemGroup>
     <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
       <_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/grpc.bundle/**/*" />
@@ -96,6 +136,15 @@
         <LogicalName>grpc.bundle/%(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_macos.Filename)%(_FirebaseBundle_firebase_firestore_grpc_grpc_bundle_macos.Extension)</LogicalName>
       </BundleResource>
     </ItemGroup>
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/grpcpp.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++</LinkerFlags>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+      </NativeReference>
+    </ItemGroup>
     <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
       <_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/grpcpp.bundle/**/*" />
       <BundleResource Include="@(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_device)">
@@ -119,6 +168,15 @@
       <BundleResource Include="@(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_macos)">
         <LogicalName>grpcpp.bundle/%(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_macos.RecursiveDir)%(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_macos.Filename)%(_FirebaseBundle_firebase_firestore_grpcpp_grpcpp_bundle_macos.Extension)</LogicalName>
       </BundleResource>
+    </ItemGroup>
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/openssl_grpc.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++</LinkerFlags>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+      </NativeReference>
     </ItemGroup>
     <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
       <_FirebaseBundle_firebase_firestore_openssl_grpc_openssl_grpc_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/openssl_grpc.bundle/**/*" />

@@ -25,6 +25,10 @@ def lane_platform(name):
     return 'macos' if name.startswith('macos-') else 'ios'
 
 
+def lane_dotnet(name):
+    return '11.0.1' if 'net11' in name else '10.0.16'
+
+
 def fat_macho(*cpu_types):
     return b'\xca\xfe\xba\xbe' + len(cpu_types).to_bytes(4, 'big') + b''.join(
         t.to_bytes(4, 'big') + bytes(16) for t in cpu_types)
@@ -35,10 +39,11 @@ FAT_MACHO = fat_macho(0x0100000C, 0x01000007)
 
 def package(package_id='AdamE.Firebase.iOS.Core', value='12.12.0', dependency='', commit='abc', extra=None,
             macos=False, macos_slice=True, macos_frameworks='Foundation AppKit',
-            macos_architectures=('arm64', 'x86_64'), macos_binary=None, packed=False, variants=('', 'simulator', 'maccatalyst')):
+            macos_architectures=('arm64', 'x86_64'), macos_binary=None, packed=None, variants=('', 'simulator', 'maccatalyst')):
     """macos adds a net10.0-macos target whose manifest links macos_frameworks; macos_slice controls its native slice.
 
-    packed gives each target framework only its own platform's slices, as the packed Firebase packages do.
+    packed, the package's delivery targets, gives it the layout of the packed Firebase packages: two .NET
+    versions sharing one zipped framework per platform, which holds only that platform's slices.
     """
     buffer = io.BytesIO()
     def put(archive, name, data):
@@ -57,13 +62,14 @@ def package(package_id='AdamE.Firebase.iOS.Core', value='12.12.0', dependency=''
         if library['SupportedPlatform'] == 'macos' or platform == 'macos':
             return library['SupportedPlatform'] == platform
         return (library['SupportedPlatformVariant'] == 'maccatalyst') == (platform == 'maccatalyst')
-    def sidecar(platform):
+    def frameworks_zip(platform):
         kept = [library for library in libraries if not packed or own(library, platform)]
         frameworks = f'<Frameworks>{macos_frameworks}</Frameworks>' if platform == 'macos' else \
             '<Frameworks>Foundation UIKit</Frameworks>' if macos else ''
         target = io.BytesIO()
         with zipfile.ZipFile(target, 'w') as native:
-            put(native, 'manifest', manifest(frameworks))
+            if not packed:
+                put(native, 'manifest', manifest(frameworks))
             for library in kept:
                 put(native, f"Core.xcframework/{library['LibraryIdentifier']}/Core.framework/Core",
                     macos_binary or FAT_MACHO if library['SupportedPlatform'] == 'macos' else 'binary')
@@ -74,7 +80,13 @@ def package(package_id='AdamE.Firebase.iOS.Core', value='12.12.0', dependency=''
             f'<repository commit="{commit}"/><dependencies>{dependency}</dependencies></metadata></package>')
         for platform in ('ios', 'maccatalyst') + (('macos',) if macos else ()):
             put(archive, f'lib/net10.0-{platform}/Firebase.Core.dll', 'assembly')
-            put(archive, f'lib/net10.0-{platform}/Firebase.Core.resources.zip', sidecar(platform))
+            if packed:
+                put(archive, f'lib/net11.0-{platform}27.2/Firebase.Core.dll', 'assembly')
+                put(archive, f'build/frameworks/{platform}/Core.xcframework.zip', frameworks_zip(platform))
+            else:
+                put(archive, f'lib/net10.0-{platform}/Firebase.Core.resources.zip', frameworks_zip(platform))
+        if packed:
+            put(archive, f'build/{package_id}.targets', packed)
         for name, data in (extra or {}).items():
             put(archive, name, data)
     return buffer.getvalue()
@@ -190,10 +202,10 @@ class ReleaseTests(unittest.TestCase):
             root = Path(tmp)
             (root / 'tools/firebase13').mkdir(parents=True)
             (root / 'tools/firebase13/generate.py').write_bytes((ROOT / 'tools/firebase13/generate.py').read_bytes())
-            # Its frameworks are declared by generated files the project imports, not by the project itself.
+            # Its frameworks are declared by generated files, not by the project.
             (root / 'Core.csproj').write_text(
-                '<Project><PropertyGroup><TargetFrameworks>net10.0-ios;net10.0-maccatalyst;net10.0-macos</TargetFrameworks>'
-                '</PropertyGroup><Import Project="native/AdamE.Firebase.iOS.Core.props"/></Project>')
+                '<Project><PropertyGroup><TargetFrameworks>net10.0-ios;net10.0-maccatalyst;net10.0-macos;'
+                'net11.0-ios;net11.0-maccatalyst;net11.0-macos</TargetFrameworks></PropertyGroup><Import Project="native/AdamE.Firebase.iOS.Core.props"/></Project>')
             core = {'kind': 'XCFramework', 'path': 'Firebase/Core.xcframework',
                     'metadata': {'Kind': 'Framework', 'Frameworks': 'Foundation UIKit'},
                     'platformMetadata': {'macos': {'Frameworks': 'Foundation AppKit'}}}
@@ -201,20 +213,32 @@ class ReleaseTests(unittest.TestCase):
                         'condition': "'$(WithoutAdIdSupport)' != 'true'"}
             def owns(*assets):
                 release.write(root / 'source/Firebase/native-assets.json',
-                              {'packages': [{'package': 'AdamE.Firebase.iOS.Core', 'assets': list(assets)}]})
+                              {'packages': [{'id': 'Firebase.Core', 'package': 'AdamE.Firebase.iOS.Core', 'assets': list(assets)}]})
             p = {**self.p, 'project': 'Core.csproj'}
             scope = {p['id']: p}
-            owns(core, switched)
-            release.inspect_package(package(macos=True, packed=True), p, scope, 'abc')
-            for data, error in ((package(macos=True, packed=True, variants=('', 'maccatalyst')), 'Missing native platform slices'),
-                                (package(macos=True, packed=True, macos_frameworks='Foundation UIKit'),
-                                 'Native Frameworks metadata differs')):
+            owns(core)
+            record, generator = release.packed_package(p)
+            targets = generator.consumer_targets(record)
+            # NuGet appends the platform SDK's version to a target framework's name.
+            release.inspect_package(package(macos=True, packed=targets), p, scope, 'abc')
+            for data, error in ((package(macos=True, packed=targets, variants=('', 'maccatalyst')), 'Missing native platform slices'),
+                                (package(macos=True, packed=targets, macos_binary=fat_macho(0x0100000C)),
+                                 'binary architectures differ from Info.plist'),
+                                (package(macos=True, packed=targets.replace('AppKit', 'UIKit')), 'Delivery targets differ'),
+                                # Frameworks beside an assembly would be linked twice and repeated per target.
+                                (package(macos=True, packed=targets, extra={'lib/net11.0-ios27.2/Firebase.Core.resources.zip': ''}),
+                                 'Native resources repeated beside an assembly'),
+                                (package(macos=True, packed=targets, extra={'build/frameworks/ios/Extra.xcframework.zip': ''}),
+                                 'extra=.*ios/Extra.xcframework.zip'),
+                                (package(macos=True, packed=targets, extra={'lib/net11.0-tvos27.2/Firebase.Core.dll': ''}),
+                                 'Unexpected net11.0-tvos27.2 assets'),
+                                (package(macos=True), 'Missing net11.0-ios assembly')):
                 with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
                     release.inspect_package(data, p, scope, 'abc')
-            # A framework the manifest always links must be in every sidecar.
-            owns(core, {**switched, 'condition': ''})
-            with self.assertRaisesRegex(ValueError, 'missing=.*AdSupport.xcframework'):
-                release.inspect_package(package(macos=True, packed=True), p, scope, 'abc')
+            # A framework behind a consumer switch is in the package whichever way the switch is set.
+            owns(core, switched)
+            with self.assertRaisesRegex(ValueError, 'missing=.*AdSupport.xcframework.zip'):
+                release.inspect_package(package(macos=True, packed=targets), p, scope, 'abc')
 
     def test_platform_condition_selects_native_references(self):
         project = ET.fromstring(
@@ -470,7 +494,7 @@ class ReleaseTests(unittest.TestCase):
                     folder = Path(tmp)
                     for name in release.VALIDATIONS[2:]:
                         release.write(folder / (name + '.json'), {
-                            'Success': True, 'FatalError': None, 'Cases': [{'Success': True}], 'Platform': lane_platform(name),
+                            'Success': True, 'FatalError': None, 'Cases': [{'Success': True}], 'Platform': lane_platform(name), 'DotnetVersion': lane_dotnet(name),
                             'BindingSurfaceCoverage': evidence if name == lane else coverage})
                     with patch.dict(os.environ, {'UNIT_TEST_OUTCOME': 'success', 'PACKAGE_INSPECTION_OUTCOME': 'success'}):
                         with self.assertRaisesRegex(ValueError, 'Incomplete binding surface coverage'):
@@ -485,9 +509,22 @@ class ReleaseTests(unittest.TestCase):
                 for name in release.VALIDATIONS[2:]:
                     release.write(folder / (name + '.json'), {
                         'Success': True, 'FatalError': None, 'Cases': [{'Success': True}],
-                        'Platform': platform if name == lane else lane_platform(name), 'BindingSurfaceCoverage': coverage})
+                        'Platform': platform if name == lane else lane_platform(name), 'DotnetVersion': lane_dotnet(name), 'BindingSurfaceCoverage': coverage})
                 with patch.dict(os.environ, {'UNIT_TEST_OUTCOME': 'success', 'PACKAGE_INSPECTION_OUTCOME': 'success'}):
                     with self.assertRaisesRegex(ValueError, lane + ' evidence is from another platform'):
+                        release.collect_validation(types.SimpleNamespace(results_dir=folder))
+
+    def test_validation_evidence_must_come_from_the_lanes_own_dotnet_version(self):
+        coverage = {'Target': 'all', 'SurfaceCount': 2, 'ExercisedCount': 2, 'WaivedCount': 0, 'FailedCount': 0}
+        for lane, dotnet in (('net11-surface', '10.0.16'), ('macos-net11-surface', None), ('surface', '11.0.1')):
+            with self.subTest(lane=lane, dotnet=dotnet), tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                for name in release.VALIDATIONS[2:]:
+                    release.write(folder / (name + '.json'), {
+                        'Success': True, 'FatalError': None, 'Cases': [{'Success': True}], 'Platform': lane_platform(name),
+                        'DotnetVersion': dotnet if name == lane else lane_dotnet(name), 'BindingSurfaceCoverage': coverage})
+                with patch.dict(os.environ, {'UNIT_TEST_OUTCOME': 'success', 'PACKAGE_INSPECTION_OUTCOME': 'success'}):
+                    with self.assertRaisesRegex(ValueError, lane + ' evidence is from another .NET version'):
                         release.collect_validation(types.SimpleNamespace(results_dir=folder))
 
     def test_validation_evidence_rejects_failure_skipped_and_incomplete_results(self):
@@ -497,7 +534,7 @@ class ReleaseTests(unittest.TestCase):
                 for name in release.VALIDATIONS[2:]:
                     release.write(folder / (name + '.json'), {
                         'Success': True, 'FatalError': None, 'Cases': [{'Success': fault != 'case'}],
-                        'Platform': lane_platform(name),
+                        'Platform': lane_platform(name), 'DotnetVersion': lane_dotnet(name),
                         'BindingSurfaceCoverage': {'Target': 'all', 'SurfaceCount': 2,
                             'ExercisedCount': 1 if fault == 'surface' else 2, 'WaivedCount': 0, 'FailedCount': 0}})
                 if fault == 'missing':

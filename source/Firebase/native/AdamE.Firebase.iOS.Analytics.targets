@@ -1,0 +1,14 @@
+<Project>
+  <Target Name="_FirebaseNative_AdamE_Firebase_iOS_Analytics" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/FirebaseAnalytics.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++ -lsqlite3 -lz</LinkerFlags>
+        <Frameworks>StoreKit</Frameworks>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+      </NativeReference>
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,5 +1,15 @@
 <Project>
   <Target Name="_FirebaseNative_AdamE_Firebase_iOS_RemoteConfig" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/FirebaseRemoteConfig.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++ -lsqlite3 -lz</LinkerFlags>
+        <Frameworks>Security StoreKit SystemConfiguration</Frameworks>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+      </NativeReference>
+    </ItemGroup>
     <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
       <_FirebaseBundle_firebase_remote_config_FirebaseRemoteConfig_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/FirebaseRemoteConfig_Privacy.bundle/**/*" />
       <BundleResource Include="@(_FirebaseBundle_firebase_remote_config_FirebaseRemoteConfig_Privacy_bundle_device)">

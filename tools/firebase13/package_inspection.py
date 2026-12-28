@@ -12,8 +12,8 @@ import stat
 import tempfile
 import zipfile
 import xml.etree.ElementTree as ET
-from generate import (ROOT, TRANSITIVE, bundle_folder, framework_name, generate, has_consumer_targets, is_loose, link_metadata,
-                      package_platforms, platforms, slices_for, switchable_file, tool_file)
+from generate import (ROOT, TRANSITIVE, bundle_folder, framework_file, framework_name, generate, platforms, slices_for,
+                      target_frameworks, tool_file)
 
 NUGET_ORG_LIMIT = 250 * 1024 * 1024
 
@@ -95,8 +95,8 @@ def own_build_files(p):
 def inspect_package(path, p, m, archive):
     """Check a package against the manifest, and every native file in it against the archive.
 
-    Native files are allowed in two places only: the per-platform sidecar beside each assembly
-    and the build/ folder. Anything else in the package has to be on the short list below.
+    Native files are allowed in the build/ folder only, where every .NET version the package
+    targets shares them. Anything else in the package has to be on the short list below.
     """
     require(path.stat().st_size < NUGET_ORG_LIMIT, 'Package exceeds the nuget.org size limit: ' + path.name)
     generated = generate(m)
@@ -106,73 +106,50 @@ def inspect_package(path, p, m, archive):
         frameworks = {n.split('/')[1] for n in names if n.startswith('lib/') and n.endswith('/' + assembly + '.dll')}
         require(not any('Podfile' in n or '.podspec' in n or 'Xamarin.Build.Download' in n for n in names), 'CocoaPods or download remnant in NuGet: ' + p['package'])
         require(z.read('UPSTREAM-NOTICES.txt') == (ROOT/'source/Firebase/native/UPSTREAM-NOTICES.txt').read_bytes(), 'Missing/upstream notices differ')
-        # Besides build/, a package holds its assemblies with their sidecars, the documents named
-        # below, and the entries NuGet writes itself. Nothing else is compared with the archive, so
-        # nothing else may be there.
+        # Besides build/, a package holds its assemblies, the documents named below, and the entries
+        # NuGet writes itself. Nothing else is compared with the archive, so nothing else may be there.
         nuspecs = [n for n in names if '/' not in n and n.endswith('.nuspec')]
         require(len(nuspecs) == 1, 'Expected one nuspec at the package root: ' + p['package'])
         nuspec = ET.fromstring(z.read(nuspecs[0]))
         icon = next((n.text for n in nuspec.iter() if n.tag.split('}')[-1] == 'icon'), None)
         documents = PACKAGE_DOCUMENTS | {nuspecs[0]} | ({icon} if icon and icon.endswith('.png') else set())
-        libraries = re.compile(r'lib/net10\.0-(?:' + '|'.join(package_platforms(p)) + r')[0-9.]*/' + re.escape(assembly) + r'\.(?:dll|xml|resources\.zip)')
+        libraries = re.compile('lib/(?:' + '|'.join(re.escape(t) for t in target_frameworks(p)) + r')[0-9.]*/' + re.escape(assembly) + r'\.(?:dll|xml)')
         stray = [n for n in names if not n.startswith(('build/', 'buildTransitive/')) and n not in documents
                  and not NUGET_METADATA.fullmatch(n) and not libraries.fullmatch(n)]
         require(not stray, 'Unexpected package entry: ' + ', '.join(stray[:5]))
         inspect_dependencies(nuspec, p, m, frameworks)
 
-        def inspect_frameworks(container, expected, platform, where):
-            """A zip of XCFrameworks holds exactly the expected ones, trimmed to one platform, unaltered."""
-            entries = {i.filename: i for i in container.infolist() if not i.is_dir() and '.xcframework/' in i.filename}
-            other = {i.filename for i in container.infolist() if not i.is_dir()} - set(entries)
-            if where == 'sidecar':
-                # The Apple SDK links a sidecar's frameworks from the manifest it writes beside them:
-                # without an entry there, a framework is in the package but never linked.
-                require('manifest' in other, 'Missing binding manifest in sidecar')
-                other.remove('manifest')
-                references = {n.get('Name'): n for n in ET.fromstring(container.read('manifest')).findall('NativeReference')}
-                require(set(references) == set(expected), 'Binding manifest does not reference the sidecar\'s frameworks: ' + ', '.join(sorted(set(references) ^ set(expected))[:5]))
-                for name, asset in expected.items():
-                    for key, value in link_metadata(asset, platform).items():
-                        actual = references[name].findtext(key) or ''
-                        if value.lower() in ('true', 'false'):
-                            value, actual = value.lower(), actual.lower()
-                        require(value.split() == actual.split(), 'Binding manifest link settings differ from the ownership manifest: ' + name + ' ' + key)
+        for target in target_frameworks(p):
+            folders = [f for f in frameworks if re.fullmatch(re.escape(target) + '[0-9.]*', f)]
+            require(len(folders) == 1, 'Expected one managed assembly for ' + target + ': ' + p['package'])
+
+        def inspect_framework(container, asset, platform, where):
+            """A zip holds exactly one XCFramework, trimmed to one platform, unaltered."""
+            name = framework_name(asset)
+            entries = {i.filename: i for i in container.infolist() if not i.is_dir()}
+            other = [n for n in entries if not n.startswith(name + '/')]
             require(not other, 'Unexpected entries in ' + where + ': ' + ', '.join(sorted(other)[:5]))
-            require({n.split('/', 1)[0] for n in entries} == set(expected), 'Frameworks differ from manifest ownership: ' + where)
-            for name, asset in expected.items():
-                info = plistlib.loads(container.read(name + '/Info.plist'))
-                require({x['LibraryIdentifier'] for x in info['AvailableLibraries']} == set(slices_for(platform)), 'Unexpected slices in ' + where + ': ' + name)
-                official_libraries = plistlib.loads(archive.zip.read(archive.entries[asset['path'] + '/Info.plist']))['AvailableLibraries']
-                require(info['AvailableLibraries'] == [x for x in official_libraries if x['LibraryIdentifier'] in slices_for(platform)], 'XCFramework metadata differs from the official archive: ' + name)
-                shipped = {n[len(name) + 1:]: i for n, i in entries.items() if n.startswith(name + '/') and n != name + '/Info.plist'}
-                official = {r for r in archive.tree(asset['path']) if r.split('/', 1)[0] in slices_for(platform)}
-                require(set(shipped) == official, 'Framework files differ from the official archive: ' + name)
-                for relative, entry in shipped.items():
-                    source = asset['path'] + '/' + relative
-                    if stat.S_ISLNK(entry.external_attr >> 16):
-                        require(archive.links.get(source) == container.read(entry).decode(), 'Altered link: ' + source)
-                    else:
-                        require(hashlib.sha256(container.read(entry)).hexdigest() == archive.content(source), 'Altered native file: ' + source)
+            info = plistlib.loads(container.read(name + '/Info.plist'))
+            require({x['LibraryIdentifier'] for x in info['AvailableLibraries']} == set(slices_for(platform)), 'Unexpected slices in ' + where)
+            official_libraries = plistlib.loads(archive.zip.read(archive.entries[asset['path'] + '/Info.plist']))['AvailableLibraries']
+            require(info['AvailableLibraries'] == [x for x in official_libraries if x['LibraryIdentifier'] in slices_for(platform)], 'XCFramework metadata differs from the official archive: ' + name)
+            shipped = {n[len(name) + 1:]: i for n, i in entries.items() if n != name + '/Info.plist'}
+            official = {r for r in archive.tree(asset['path']) if r.split('/', 1)[0] in slices_for(platform)}
+            require(set(shipped) == official, 'Framework files differ from the official archive: ' + name)
+            for relative, entry in shipped.items():
+                source = asset['path'] + '/' + relative
+                if stat.S_ISLNK(entry.external_attr >> 16):
+                    require(archive.links.get(source) == container.read(entry).decode(), 'Altered link: ' + source)
+                else:
+                    require(hashlib.sha256(container.read(entry)).hexdigest() == archive.content(source), 'Altered native file: ' + source)
 
-        # Frameworks that are always linked: one sidecar per platform, holding only that platform's slices.
-        for platform in package_platforms(p):
-            folders = sorted({n.rsplit('/', 1)[0] for n in names if n.startswith('lib/net10.0-'+platform) and n.endswith('/'+assembly+'.dll')})
-            require(folders, 'Missing managed platform assembly: ' + platform)
-            expected = {framework_name(a): a for a in p['assets'] if a['kind'] == 'XCFramework' and not is_loose(a) and platform in platforms(a)}
-            sidecars = sorted(n for n in names if n.startswith('lib/net10.0-' + platform) and n.endswith('.resources.zip'))
-            # A build reads the sidecar from the folder of the assembly it resolved, and from nowhere else.
-            require(sidecars == ([f + '/' + assembly + '.resources.zip' for f in folders] if expected else []), 'Native sidecar is not beside its managed assembly for ' + platform + ': ' + p['package'])
-            for sidecar in sidecars:
-                with zipfile.ZipFile(z.extract(sidecar, scratch)) as resources:
-                    inspect_frameworks(resources, expected, platform, 'sidecar')
-
-        # Everything an application build adds itself ships under build/: zipped switchable
-        # frameworks, and resource bundles and tools as plain files.
-        files, switchable = {}, {}
+        # Everything an application build adds ships under build/: zipped frameworks, and resource
+        # bundles and tools as plain files.
+        files, zipped = {}, {}
         for asset in p['assets']:
-            if is_loose(asset):
+            if asset['kind'] == 'XCFramework':
                 for platform in platforms(asset):
-                    switchable['build/' + switchable_file(asset, platform)] = (asset, platform)
+                    zipped['build/' + framework_file(asset, platform)] = (asset, platform)
             elif asset['kind'] == 'Bundle':
                 for relative in archive.tree(asset['path']):
                     files['build/' + bundle_folder(asset) + '/' + relative] = asset['path'] + '/' + relative
@@ -180,19 +157,18 @@ def inspect_package(path, p, m, archive):
                 files['build/' + tool_file(asset)] = asset['path']
         # Anything below the top of build/ is payload; the MSBuild files sit directly in it.
         native = {n for n in names if n.startswith(('build/', 'buildTransitive/')) and n.count('/') > 1}
-        require(native == set(files) | set(switchable), 'Native files differ from the manifest: ' + ', '.join(sorted(native ^ (set(files) | set(switchable)))[:5]))
+        require(native == set(files) | set(zipped), 'Native files differ from the manifest: ' + ', '.join(sorted(native ^ (set(files) | set(zipped)))[:5]))
         for name, source in files.items():
             require(hashlib.sha256(z.read(name)).hexdigest() == archive.content(source), 'Altered native file: ' + name)
-        for name, (asset, platform) in switchable.items():
+        for name, (asset, platform) in zipped.items():
             with zipfile.ZipFile(z.extract(name, scratch)) as framework:
-                inspect_frameworks(framework, {framework_name(asset): asset}, platform, name)
+                inspect_framework(framework, asset, platform, name)
 
         targets = {n for n in names if n.startswith(('build/', 'buildTransitive/')) and n not in native}
-        allowed = set()
-        if has_consumer_targets(p):
-            require(z.read('build/' + p['package'] + '.targets').decode() == generated[p['package'] + '.targets'], 'Missing/stale delivery target')
-            require(z.read('buildTransitive/' + p['package'] + '.targets').decode() == generated[TRANSITIVE], 'Missing/stale transitive target')
-            allowed = {'build/' + p['package'] + '.targets', 'buildTransitive/' + p['package'] + '.targets'}
+        # The delivery targets are what links a framework, with its settings: they have to be the generated ones.
+        require(z.read('build/' + p['package'] + '.targets').decode() == generated[p['package'] + '.targets'], 'Missing/stale delivery target')
+        require(z.read('buildTransitive/' + p['package'] + '.targets').decode() == generated[TRANSITIVE], 'Missing/stale transitive target')
+        allowed = {'build/' + p['package'] + '.targets', 'buildTransitive/' + p['package'] + '.targets'}
         own = own_build_files(p)
         require(targets == allowed | set(own), 'Unexpected build files in NuGet: ' + ', '.join(sorted(targets ^ (allowed | set(own)))))
         for name, source in own.items():

@@ -1,5 +1,15 @@
 <Project>
   <Target Name="_FirebaseNative_AdamE_Firebase_iOS_ABTesting" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/FirebaseABTesting.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++ -lz</LinkerFlags>
+        <Frameworks>Security SystemConfiguration</Frameworks>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+      </NativeReference>
+    </ItemGroup>
     <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
       <_FirebaseBundle_firebase_ab_testing_FirebaseABTesting_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/FirebaseABTesting_Privacy.bundle/**/*" />
       <BundleResource Include="@(_FirebaseBundle_firebase_ab_testing_FirebaseABTesting_Privacy_bundle_device)">

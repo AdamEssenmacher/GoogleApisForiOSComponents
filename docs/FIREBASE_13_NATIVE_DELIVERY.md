@@ -9,8 +9,9 @@ migration is reference material, not the build provider.
 
 The 16 existing Firebase products and their seven existing Google support packages
 carry Google's official prebuilt frameworks inside the NuGets. Package IDs,
-namespaces, managed type names and .NET 10 targets remain stable: iOS and Mac
-Catalyst for every package, and native macOS for the 20 that have it today.
+namespaces and managed type names remain stable. Every package targets .NET 10 and
+.NET 11: iOS and Mac Catalyst for all of them, and native macOS for the 20 that have
+it today.
 No AI Logic binding product is introduced. No Sign-In, Maps, Places, Tag Manager,
 Cast, UMP, or ML Kit product is migrated here. Maps and Places take a new package
 revision only because `build.cake`, which is one of their release inputs, now
@@ -41,36 +42,36 @@ registrations use the actual `__FIR…` names while retaining managed class name
 
 | Location | Contents | Used by |
 | --- | --- | --- |
-| `lib/<tfm>/<Assembly>.resources.zip` | The package's static XCFrameworks, trimmed to that platform's slices | The Apple SDK, which links them for any app that references the assembly |
+| `lib/<tfm>/` | The binding assembly, for each .NET version and platform | The compiler and the app |
+| `build/frameworks/<platform>/*.xcframework.zip` | The package's static XCFrameworks, trimmed to that platform's slices | `build/<PackageId>.targets`, which adds them to the application build as `NativeReference` items |
 | `build/bundles/<device, simulator, catalyst or macos>/` | Privacy manifests and other resource bundles | `build/<PackageId>.targets`, which adds them as `BundleResource` items |
-| `build/frameworks/<platform>/*.xcframework.zip` | Frameworks behind a consumer switch | `build/<PackageId>.targets`, which references them only when the switch allows |
 | `build/tools/` | Crashlytics `upload-symbols`, and Google's `run` wrapper script for it | The Crashlytics upload targets, which run `upload-symbols` directly |
 | `buildTransitive/<PackageId>.targets` | An import of the `build/` copy | Projects that reference the package transitively |
 | `UPSTREAM-NOTICES.txt` | The archive's `NOTICES`, verbatim | |
 
-Each binding project imports its generated `<PackageId>.props`, which declares one
-`NativeReference` per framework and target platform. The iOS assembly's sidecar
-holds the device and simulator slices, the Mac Catalyst assembly's sidecar holds the
-Catalyst slice, and the macOS assembly's sidecar holds the macOS slice. A package
-shipped with one shared XCFramework would carry every slice once per target
-framework and grow accordingly.
+A package holds each framework once per platform, and its .NET 10 and .NET 11
+assemblies share that copy. The iOS copy has the device and simulator slices, the Mac
+Catalyst copy the Catalyst slice, and the macOS copy the macOS slice. The usual place
+for a binding's frameworks, a `.resources.zip` beside the assembly, would repeat them
+for every target framework: Firestore would then be about 316 MB, past nuget.org's
+250 MB limit.
+
+The frameworks therefore reach an application through the package's build targets, not
+through the assembly. An application that excludes a package's `build` or
+`buildTransitive` assets does not link its frameworks.
 
 Static frameworks do not carry their resource bundles into an application, so the
 bundles ship separately and the package's targets add the ones that match the
 build: device, simulator, Mac Catalyst or macOS. Outer, design-time, library and
-binding-project builds skip those targets.
-
-Only packages with bundles, switchable frameworks or tools ship targets. The other
-packages need none: the sidecar is all the Apple SDK requires.
+binding-project builds skip those targets, for frameworks and bundles alike.
 
 Trimming a framework to one platform invalidates Google's outer XCFramework
 signature, which covers every slice, so packed frameworks carry none. The files
 inside each slice are byte-identical to the archive. Package inspection compares
-every file and link in the sidecars and under `build/` against it, and rejects a
-package with native files anywhere else. Each sidecar's binding manifest has to
-name exactly the frameworks beside it, with the ownership manifest's link settings
-for that platform: the Apple SDK links what the binding manifest lists, so a
-framework it leaves out would be packed and never linked.
+every file and link under `build/` against it, and rejects a package with native files
+anywhere else. The packed build targets have to be the generated ones, which name every
+framework with the ownership manifest's link settings: a framework they left out would
+be packed and never linked.
 
 ## Source
 
@@ -104,7 +105,7 @@ ownership manifest records the version each binary reports.
 
 ### Native macOS
 
-A package targets `net10.0-macos` when the archive has a macOS slice for its
+A package targets native macOS when the archive has a macOS slice for its
 frameworks. In-App Messaging, Performance Monitoring and App Distribution have
 none and stay on iOS and Mac Catalyst. `RecaptchaInterop` has none either, so the
 macOS build of App Check Core ships without it. The ownership manifest records these
@@ -141,9 +142,8 @@ project to leave both out:
 </PropertyGroup>
 ```
 
-A framework in a binding assembly's sidecar is always linked, so these two ship
-as zipped XCFrameworks under `build/frameworks/` and the application build
-references them only when the switch allows. Mac Catalyst and macOS never link
+Their packed files are the same whichever way the property is set; the build targets
+reference them only when it allows. Mac Catalyst and macOS never link
 `GoogleAdsOnDeviceConversion`; the archive has a slice for iOS only.
 
 ### Crashlytics symbol upload

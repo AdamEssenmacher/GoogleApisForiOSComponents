@@ -4,6 +4,28 @@ This records local validation passes on a development Mac, newest first. A pass 
 not a sealed release manifest or a claim of GitHub CI completion; the release workflow
 repeats the checks on the exact release commit.
 
+## One framework copy for .NET 10 and .NET 11
+
+Firebase 13.3.0 with the packages' frameworks moved to `build/frameworks/` and a .NET 11
+target added. No package was published from this pass, and the versions are unchanged, so
+a release of this layout needs new package versions.
+
+- **Size.** The 23 packages total 213.9 MB, against 211.3 MB for .NET 10 alone.
+  CloudFirestore is 159.7 MB, against 158.2 MB.
+- **Package inspection.** All 23 packages pass: every framework file is byte-identical to the
+  archive, and no assembly carries a copy.
+- **Offline consumers.** The Core, combined, no-advertising-ID and all-product matrices pass on
+  both .NET versions. Every framework in the restored packages reached each application build.
+  The iOS simulator and native macOS apps launched; device and Mac Catalyst apps were built only.
+- **End-to-end lanes.** The binding-surface lanes pass on both .NET versions: 1,811 members on iOS
+  and 1,631 on macOS. The smoke, nullability and Firestore lanes pass on .NET 10. On .NET 11 the
+  iOS host needs the static registrar, which it now sets.
+- **Mixed and indirect use.** On both .NET versions, an app with the published Sign-In 10.1.0.3
+  and an app that gets Firestore only through a third-party package link and launch. Release
+  device builds link.
+
+Not covered: a physical device, a build from Windows, and hosted Firebase services.
+
 ## Firebase 13.3.0
 
 The toolchain is the one listed under [Environment](#environment) below.

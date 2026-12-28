@@ -2,7 +2,8 @@
 """Build direct and transitive consumers of the packed Firebase packages with the network blocked.
 
 Restore is the only step allowed online. Every build then has to find its frameworks, resource
-bundles and tools inside the restored packages.
+bundles and tools inside the restored packages. Each application is built for every .NET version
+the packages target, and those builds share one copy of the frameworks.
 """
 import argparse
 import atexit
@@ -14,7 +15,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from generate import ROOT, MANIFEST, bundle_folder, bundle_variant, package_platforms
+from generate import DOTNET_VERSIONS, ROOT, MANIFEST, bundle_folder, bundle_variant, framework_file, is_switchable, package_platforms, platforms
 from native import digest
 
 PROBE = '''using System; using System.IO; using System.Runtime.InteropServices; using Foundation; using UIKit;
@@ -48,7 +49,7 @@ class Program {
 CHECKS = '''if (!Firebase.Core.App.FirebaseVersion.Equals("EXPECTED_FIREBASE_VERSION")) throw new Exception("Wrong Firebase runtime");
    foreach (var name in new[] { CLASS_NAMES }) if(objc_getClass(name)==IntPtr.Zero) throw new Exception("Missing class "+name);
    EXTRA_PROBE
-   result="PASS Firebase " + Firebase.Core.App.FirebaseVersion;'''
+   result="PASS Firebase " + Firebase.Core.App.FirebaseVersion + " on .NET " + Environment.Version;'''
 RIDS = {'ios': ['iossimulator-arm64', 'ios-arm64'], 'maccatalyst': ['maccatalyst-arm64'], 'macos': ['osx-arm64']}
 MINIMUM_OS = {'ios': '15.0', 'maccatalyst': '17.0', 'macos': '14.0'}
 
@@ -57,6 +58,12 @@ def sign(app):
     """Ad-hoc sign an app built with signing off; the libraries the SDK copied in are signed one by one first."""
     for lib in sorted(app.rglob('*.dylib')):subprocess.run(['codesign','--force','--sign','-',str(lib)],check=True,capture_output=True)
     subprocess.run(['codesign','--force','--deep','--sign','-',str(app)],check=True,capture_output=True)
+
+
+def require_pass(name, text):
+    """The app reported the Firebase runtime, from the .NET version its project is named for."""
+    major=re.match(r'net(\d+)-',name).group(1)
+    assert text.startswith('PASS Firebase 13.') and ' on .NET '+major+'.' in text,name+': '+text
 
 
 def snapshot(path):
@@ -80,6 +87,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--resume',type=Path)
     parser.add_argument('--platform',choices=['ios','maccatalyst','macos'])
+    parser.add_argument('--dotnet',choices=DOTNET_VERSIONS,help='One .NET version; the default is every version the packages target')
     parser.add_argument('--scope',choices=['core','combined','all'],default='combined')
     parser.add_argument('--without-ad-id',action='store_true')
     parser.add_argument('--quick',action='store_true',help='Direct iOS simulator only; the default includes device/Catalyst/macOS/transitive shapes')
@@ -109,18 +117,18 @@ def main():
     projects=[]
     targeting={p['id'].split('.',1)[1]:package_platforms(p) for p in m['packages'] if p['id'].startswith('Firebase.')}
     for platform in ([args.platform] if args.platform else ['ios'] if args.quick else ['ios','maccatalyst','macos']):
-        for transitive in ([False] if args.quick else [False,True]):
-            project=work/(platform+('-transitive' if transitive else '-direct'));project.mkdir(exist_ok=True)
+        for dotnet,transitive in ((d,t) for d in ([args.dotnet] if args.dotnet else DOTNET_VERSIONS) for t in ([False] if args.quick else [False,True])):
+            project=work/(dotnet.removesuffix('.0')+'-'+platform+('-transitive' if transitive else '-direct'));project.mkdir(exist_ok=True)
             versions={p['id'].split('.',1)[1]:p['version'] for p in m['packages'] if p['id'].startswith('Firebase.')}
             # A product without a slice for this platform has no package to restore for it.
             refs=''.join(f'<PackageReference Include="AdamE.Firebase.iOS.{name}" Version="[{versions[name]}]"/>' for name in roots if platform in targeting[name])
             if transitive:
                 lib=project/'Library';lib.mkdir(exist_ok=True)
-                (lib/'Library.csproj').write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0-{platform}</TargetFramework></PropertyGroup><ItemGroup>{refs}</ItemGroup></Project>')
+                (lib/'Library.csproj').write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>{dotnet}-{platform}</TargetFramework></PropertyGroup><ItemGroup>{refs}</ItemGroup></Project>')
                 (lib/'Class.cs').write_text('public class BindingConsumer { public static string Version => Firebase.Core.App.FirebaseVersion; }')
                 refs='<ProjectReference Include="Library/Library.csproj"/>'
             minimum_os=MINIMUM_OS[platform]
-            (project/'Probe.csproj').write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0-{platform}</TargetFramework><RuntimeIdentifiers Condition="&apos;$(RuntimeIdentifier)&apos; == &apos;&apos;">{";".join(RIDS[platform])}</RuntimeIdentifiers><OutputType>Exe</OutputType><SupportedOSPlatformVersion>{minimum_os}</SupportedOSPlatformVersion><EnableCodeSigning>false</EnableCodeSigning><EnableDefaultCompileItems>false</EnableDefaultCompileItems><MtouchLink>None</MtouchLink><LinkMode>None</LinkMode></PropertyGroup><ItemGroup>{refs}<Compile Include="Main.cs"/></ItemGroup><Target Name="ReportFirebaseAssets" AfterTargets="_BeforeCoreCompileInterfaceDefinitions"><WriteLinesToFile File="$(MSBuildProjectDirectory)/native-assets.txt" Lines="@(NativeReference)" Overwrite="true"/><WriteLinesToFile File="$(MSBuildProjectDirectory)/bundle-assets.txt" Lines="@(BundleResource -&gt; &apos;%(Identity)|%(LogicalName)&apos;)" Overwrite="true"/></Target></Project>')
+            (project/'Probe.csproj').write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>{dotnet}-{platform}</TargetFramework><RuntimeIdentifiers Condition="&apos;$(RuntimeIdentifier)&apos; == &apos;&apos;">{";".join(RIDS[platform])}</RuntimeIdentifiers><OutputType>Exe</OutputType><SupportedOSPlatformVersion>{minimum_os}</SupportedOSPlatformVersion><EnableCodeSigning>false</EnableCodeSigning><EnableDefaultCompileItems>false</EnableDefaultCompileItems><MtouchLink>None</MtouchLink><LinkMode>None</LinkMode></PropertyGroup><ItemGroup>{refs}<Compile Include="Main.cs"/></ItemGroup><Target Name="ReportFirebaseAssets" AfterTargets="_BeforeCoreCompileInterfaceDefinitions"><WriteLinesToFile File="$(MSBuildProjectDirectory)/native-assets.txt" Lines="@(NativeReference)" Overwrite="true"/><WriteLinesToFile File="$(MSBuildProjectDirectory)/bundle-assets.txt" Lines="@(BundleResource -&gt; &apos;%(Identity)|%(LogicalName)&apos;)" Overwrite="true"/></Target></Project>')
             classes=['FIRApp']+([] if args.scope=='core' else ['FIRAnalytics','FIRAuth','FIRTOTPSecret','FIRFirestore','__FIRExprBridge','__FIRSortStageBridge'])
             extra=''
             if args.scope!='core':
@@ -171,7 +179,7 @@ def main():
                 GC.KeepAlive(downloadApi); GC.KeepAlive(uploadApi);
                 """
             (project/'Main.cs').write_text((MAC_PROBE if platform=='macos' else PROBE).replace('CHECKS',CHECKS).replace('EXPECTED_FIREBASE_VERSION',m['releaseVersion']).replace('CLASS_NAMES',','.join('"'+n+'"' for n in classes)).replace('EXTRA_PROBE',extra))
-            bundle='com.googleapisforioscomponents.firebase13.'+work.name.split('-')[-1]+'.'+platform+('.transitive' if transitive else '.direct')
+            bundle='com.googleapisforioscomponents.firebase13.'+work.name.split('-')[-1]+'.'+dotnet.removesuffix('.0')+'.'+platform+('.transitive' if transitive else '.direct')
             (project/'Info.plist').write_text(f'<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>{bundle}</string><key>CFBundleShortVersionString</key><string>1.0</string><key>CFBundleVersion</key><string>1</string><key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/><key>UISceneConfigurations</key><dict><key>UIWindowSceneSessionRoleApplication</key><array><dict><key>UISceneConfigurationName</key><string>Default Configuration</string><key>UISceneDelegateClassName</key><string>SceneDelegate</string></dict></array></dict></dict></dict></plist>')
             projects.append((project,platform,bundle))
     for project,platform,bundle in projects:run('restore-'+project.name,['dotnet','restore',str(project/'Probe.csproj'),'--force','--configfile',str(work/'NuGet.config')])
@@ -182,7 +190,7 @@ def main():
         if restored.exists():
             assert digest(restored)==digest(feed/(p['package']+'.'+version+'.nupkg')), 'Restored package differs from current candidate; rerun in a fresh workspace: '+p['package']
     restored_packages=snapshot(work/'nuget')
-    simulator=None;mac_apps=[]
+    simulators=[];mac_apps=[]
     for project,platform,bundle in projects:
         for rid in (RIDS[platform][:1] if args.quick else RIDS[platform]):
             cmd=['dotnet','build',str(project/'Probe.csproj'),'-c','Debug','--no-restore','-p:RuntimeIdentifier='+rid,'-p:UseSharedCompilation=false','-p:BuildInParallel=false']
@@ -190,9 +198,15 @@ def main():
             if platform=='ios':cmd+=['-p:Platform='+('iPhoneSimulator' if 'simulator' in rid else 'iPhone'),'-p:SdkIsSimulator='+('true' if 'simulator' in rid else 'false')]
             run(project.name+'-'+rid,cmd,blocked=True)
             assert not any(cache.iterdir()),'A build downloaded native files'
-            # Frameworks in a package's sidecar are linked by the SDK; only switchable ones are items here.
+            # The packages' targets add every framework; one they leave out is in the package but never linked.
             assets=(project/'native-assets.txt').read_text().splitlines()
             assert len(assets)==len(set(assets)),'Duplicate native references'
+            shipped=[home/framework_file(asset,platform) for package in m['packages']
+                     for home in (work/'nuget'/package['package'].lower()).glob('*/build')
+                     for asset in package['assets'] if asset['kind']=='XCFramework' and platform in platforms(asset) and not (args.without_ad_id and is_switchable(asset))]
+            assert shipped and all(f.is_file() for f in shipped),'A restored package lacks a framework'
+            unlinked=sorted({f.name for f in shipped}^{Path(a).name for a in assets})
+            assert not unlinked,'Frameworks linked differ from those the restored packages ship: '+', '.join(unlinked[:5])
             app=next(project.glob('bin/**/'+rid+'/Probe.app'))
             executable=app/'Probe' if (app/'Probe').exists() else app/'Contents/MacOS/Probe'
             assert not [f.name for f in app.rglob('*.framework') if f.name.startswith(('Firebase','Google','grpc','absl','openssl','FBL','nanopb','leveldb','GTM','AppCheck','Recaptcha'))],'A static framework was embedded in the app'
@@ -221,7 +235,8 @@ def main():
                 assert ('GoogleAdsOnDeviceConversion.xcframework' in '\n'.join(assets)) == (platform=='ios' and not args.without_ad_id)
                 assert ('GoogleAppMeasurementIdentitySupport.xcframework' in '\n'.join(assets)) == (not args.without_ad_id)
                 # The switch has to reach the linker: the ad-ID classes are in the app only when it is on.
-                linked=set(re.findall(r'_OBJC_CLASS_\$_(\w+)',subprocess.check_output(['nm','-arch','arm64','-U',str(executable)],text=True,stderr=subprocess.DEVNULL)))
+                # Read the runtime's class list, not the symbol table: a .NET 11 device build strips the symbols.
+                linked=set(re.findall(r'@interface (\w+)',subprocess.check_output(['xcrun','dyld_info','-arch','arm64','-objc',str(executable)],text=True,errors='replace')))
                 assert 'FIRAnalytics' in linked,'Analytics was not linked'
                 for name,expected in (('GoogleAppMeasurementIdentitySupport',not args.without_ad_id),('GoogleAdsOnDeviceConversion',platform=='ios' and not args.without_ad_id)):
                     packed=next((work/'nuget/adame.google.ios.googleappmeasurement').glob('*/build/frameworks/'+platform+'/'+name+'.xcframework.zip'),None)
@@ -236,7 +251,7 @@ def main():
                     assert classes,'No Objective-C classes to look for in '+name
                     assert (classes<=linked if expected else not classes&linked),name+(' was not linked' if expected else ' was linked despite FirebaseWithoutAdIdSupport')
             if platform=='macos':mac_apps.append((project.name,app,executable))
-            elif simulator is None:simulator=(app,bundle)
+            elif 'simulator' in rid and project.name.endswith('-direct'):simulators.append((project.name,app,bundle))
     assert snapshot(work/'nuget')==restored_packages,'Consumer modified restored package bytes'
     assert not (work/'pod-invoked').exists(),'Consumer invoked CocoaPods'
     # A native macOS app runs here directly, so each one is started and has to report the Firebase runtime.
@@ -245,7 +260,7 @@ def main():
         result=work/(name+'-result.txt');result.unlink(missing_ok=True)
         launched=subprocess.run([str(executable)],env=dict(offline,FIREBASE13_RESULT=str(result)),capture_output=True,text=True,timeout=120)
         text=result.read_text() if result.exists() else 'No result; exit '+str(launched.returncode)+': '+(launched.stdout+launched.stderr)[-2000:]
-        assert text.startswith('PASS Firebase 13.'),name+': '+text
+        require_pass(name,text)
         (results/(label+'-'+name+'-result.json')).write_text(json.dumps({'success':True,'runtime':text,'workspace':str(work),'platform':'macos'},indent=2))
         print('PASS macOS launch',name+':',text,flush=True)
     if args.platform=='macos':
@@ -254,27 +269,29 @@ def main():
         (results/(label+'-catalyst-result.json')).write_text(json.dumps({'success':True,'workspace':str(work),'platform':'maccatalyst'},indent=2))
         print('PASS Mac Catalyst direct/transitive offline builds',flush=True)
         return
-    app,bundle=simulator
-    sign(app)
     device=subprocess.check_output([str(ROOT/'tools/e2e/select-simulator.sh')],text=True).strip()
     subprocess.run(['xcrun','simctl','boot',device],capture_output=True)
     subprocess.run(['xcrun','simctl','bootstatus',device,'-b'],check=True,stdout=subprocess.DEVNULL)
-    # A resumed run reuses its bundle identifier, and installing over the app keeps the result file its last launch wrote.
-    subprocess.run(['xcrun','simctl','uninstall',device,bundle],capture_output=True)
-    try:
-        subprocess.run(['xcrun','simctl','install',device,str(app)],check=True)
-        subprocess.run(['xcrun','simctl','launch',device,bundle],check=True)
-        container=Path(subprocess.check_output(['xcrun','simctl','get_app_container',device,bundle,'data']).decode().strip())
-        result=container/'Documents/firebase13-result.txt'
-        for _ in range(30):
-            if result.exists():break
-            time.sleep(1)
-        text=result.read_text() if result.exists() else 'timeout'
-    finally:
+    runtimes={}
+    for name,app,bundle in simulators:
+        sign(app)
+        # A resumed run reuses its bundle identifier, and installing over the app keeps the result file its last launch wrote.
         subprocess.run(['xcrun','simctl','uninstall',device,bundle],capture_output=True)
-    assert text.startswith('PASS Firebase 13.'),text
-    (results/(label+'-result.json')).write_text(json.dumps({'success':True,'runtime':text,'workspace':str(work),'sourceCommit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT).decode().strip(),'scope':args.scope,'quick':args.quick},indent=2))
-    print(text,flush=True)
+        try:
+            subprocess.run(['xcrun','simctl','install',device,str(app)],check=True)
+            subprocess.run(['xcrun','simctl','launch',device,bundle],check=True)
+            container=Path(subprocess.check_output(['xcrun','simctl','get_app_container',device,bundle,'data']).decode().strip())
+            result=container/'Documents/firebase13-result.txt'
+            for _ in range(30):
+                if result.exists():break
+                time.sleep(1)
+            text=result.read_text() if result.exists() else 'timeout'
+        finally:
+            subprocess.run(['xcrun','simctl','uninstall',device,bundle],capture_output=True)
+        require_pass(name,text)
+        runtimes[name]=text
+        print(name+':',text,flush=True)
+    (results/(label+'-result.json')).write_text(json.dumps({'success':True,'runtime':runtimes,'workspace':str(work),'sourceCommit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT).decode().strip(),'scope':args.scope,'quick':args.quick},indent=2))
 
 
 if __name__=='__main__':main()

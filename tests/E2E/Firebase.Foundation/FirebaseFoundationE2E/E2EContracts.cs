@@ -5,6 +5,7 @@ public sealed class FirebaseE2ERunResult
     public string BundleId { get; set; } = string.Empty;
     /// <summary>The platform this host was built for, so release evidence cannot be filed under another platform's lane.</summary>
     public string Platform { get; set; } = string.Empty;
+    public string DotnetVersion { get; set; } = Environment.Version.ToString();
     public string? DefaultAppName { get; set; }
     public string? GoogleAppId { get; set; }
     public string? ProjectId { get; set; }

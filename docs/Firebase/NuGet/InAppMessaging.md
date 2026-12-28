@@ -22,6 +22,8 @@ Supported target frameworks include:
 
 - `net10.0-ios`
 - `net10.0-maccatalyst`
+- `net11.0-ios`
+- `net11.0-maccatalyst`
 
 When multi-targeting, condition package references so they restore only for Apple targets:
 

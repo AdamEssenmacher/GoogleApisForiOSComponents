@@ -75,9 +75,9 @@ REPO = os.environ.get('GITHUB_REPOSITORY', 'AdamEssenmacher/GoogleApisForiOSComp
 WORKFLOW = 'firebase-release.yml'
 FIREBASE_VALIDATIONS = ['unit-tests', 'package-structure', 'smoke', 'surface', 'nullability',
                         'firestore-pipeline', 'firestore-aggregate', 'firestore-filters', 'macos-smoke',
-                        'macos-surface']
+                        'macos-surface', 'net11-surface', 'macos-net11-surface']
 # Lanes that must show binding surface coverage evidence, not just passing cases.
-SURFACE_VALIDATIONS = {'surface', 'macos-surface'}
+SURFACE_VALIDATIONS = {'surface', 'macos-surface', 'net11-surface', 'macos-net11-surface'}
 VALIDATIONS = list(FIREBASE_VALIDATIONS)
 
 
@@ -672,7 +672,6 @@ def contains_version(spec, value):
             and (not high or v < bound(high) or (spec[-1] == ']' and v == bound(high))))
 
 
-MACOS_TFM = 'net10.0-macos'
 MACOS_CONDITION = re.compile(
     r"^\$\(\[MSBuild\]::GetTargetPlatformIdentifier\('\$\(TargetFramework\)'\)\)\s*(==|!=)\s*'macos'$")
 
@@ -683,8 +682,15 @@ def applies_to(element, macos):
     return not match or (match.group(1) == '==') == macos
 
 
-def targets_macos(project):
-    return any(MACOS_TFM in (e.text or '').split(';') for e in project.iter('TargetFrameworks'))
+def declared_targets(project):
+    """The target frameworks a multi-targeted project builds; iOS and Mac Catalyst when it names none."""
+    declared = next((e.text for e in project.iter('TargetFrameworks')), None) if project is not None else None
+    return declared.split(';') if declared else ['net10.0-ios', 'net10.0-maccatalyst']
+
+
+def built_for(folder, target):
+    """Whether a lib/ folder holds a target framework: NuGet appends the platform SDK's version to its name."""
+    return re.fullmatch(re.escape(target) + r'[0-9.]*', folder) is not None
 
 
 def native_metadata(element, field, macos):
@@ -807,6 +813,34 @@ def inspect_download_package(data, package, packages=None, new_commit=None):
     return info['dependencies']
 
 
+def inspect_native_framework(native, framework, platform, needed):
+    """An XCFramework in a zip has the slices one platform links, with a library in each.
+
+    needed names the iOS variants its metadata has to list; macOS always takes one universal slice.
+    """
+    require(framework.endswith('.xcframework'), f'Unexpected native reference: {framework}')
+    libraries = plistlib.loads(native.read(framework + '/Info.plist'))['AvailableLibraries']
+    if platform == 'macos':
+        slices = [lib for lib in libraries
+                  if lib['SupportedPlatform'] == 'macos' and not lib.get('SupportedPlatformVariant')]
+        require(len(slices) == 1, f'Missing native macOS slice: {framework}')
+        require(set(slices[0].get('SupportedArchitectures', ())) == {'arm64', 'x86_64'},
+                f'Incomplete native macOS architectures: {framework}')
+        # The plist is only a claim; an Intel app links against the binary itself.
+        library = slices[0]['LibraryPath']
+        binary = slices[0].get('BinaryPath') or library + '/' + Path(library).stem
+        binary = framework + '/' + slices[0]['LibraryIdentifier'] + '/' + binary
+        require(binary in native.namelist(), f'Missing native macOS binary: {binary}')
+        require(macho_architectures(read_following_links(native, binary)) == {'arm64', 'x86_64'},
+                f'Native macOS binary architectures differ from Info.plist: {framework}')
+    else:
+        variants = {lib.get('SupportedPlatformVariant', '') for lib in libraries if lib['SupportedPlatform'] == 'ios'}
+        require(needed <= variants, f'Missing native platform slices: {framework}')
+    for lib in libraries:
+        prefix = framework + '/' + lib['LibraryIdentifier'] + '/' + lib['LibraryPath']
+        require(any(n.startswith(prefix + '/') for n in native.namelist()), f'Missing native library: {prefix}')
+
+
 def inspect_package(data, package, packages, new_commit=None):
     if package['id'] in DOWNLOAD_PACKAGE_IDS:
         return inspect_download_package(data, package, packages, new_commit)
@@ -822,71 +856,59 @@ def inspect_package(data, package, packages, new_commit=None):
     names = info['files']
     project = ET.parse(ROOT / package['project']) if package.get('project') else None
     packed, generator = packed_package(package) if package.get('project') else (None, None)
-    platforms = ['net10.0-ios', 'net10.0-maccatalyst']
-    if project is not None and targets_macos(project):
-        platforms.append(MACOS_TFM)
-    elif project is not None:
-        require(not any(n.startswith('lib/' + MACOS_TFM) for n in names), f"Unexpected {MACOS_TFM} assets: {info['id']}")
-    for platform in platforms:
-        require(any(n.startswith('lib/' + platform) and n.endswith('.dll') for n in names),
-                f"Missing {platform} assembly: {info['id']}")
-        require(any(n.startswith('lib/' + platform) and n.endswith('.resources.zip') for n in names),
-                f"Missing {platform} native resources: {info['id']}")
-    # Only the compressed layout is inspected below, so the loose one must not slip through unread.
-    require(not any(n.startswith('lib/') and '.resources/' in n for n in names),
-            f"Uncompressed native resources: {info['id']}")
+    targets = declared_targets(project)
+    libraries = [n for n in names if n.startswith('lib/')]
+    for target in targets:
+        held = [n for n in libraries if built_for(n.split('/')[1], target)]
+        require(any(n.endswith('.dll') for n in held), f"Missing {target} assembly: {info['id']}")
+        # A packed package's target frameworks share one copy of its frameworks, under build/.
+        require(packed is not None or any(n.endswith('.resources.zip') for n in held),
+                f"Missing {target} native resources: {info['id']}")
+    undeclared = sorted({folder for folder in (n.split('/')[1] for n in libraries)
+                         if not any(built_for(folder, target) for target in targets)})
+    require(not undeclared, f"Unexpected {', '.join(undeclared)} assets: {info['id']}")
+    # Only the layouts below are inspected, so frameworks must not slip through unread in another one.
+    require(not any('.resources/' in n for n in libraries), f"Uncompressed native resources: {info['id']}")
+    require(packed is None or not any(n.endswith('.resources.zip') for n in libraries),
+            f"Native resources repeated beside an assembly: {info['id']}")
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        for name in names:
-            if name.startswith('lib/net10.0-') and name.endswith('.resources.zip'):
-                macos = name.startswith('lib/' + MACOS_TFM)
-                platform = 'macos' if macos else 'maccatalyst' if name.startswith('lib/net10.0-maccatalyst') else 'ios'
+        if packed is not None:
+            expected = {f'build/{generator.framework_file(a, platform)}': (generator.framework_name(a), platform)
+                        for a in packed['assets'] if a['kind'] == 'XCFramework' for platform in generator.platforms(a)}
+            shipped = {n for n in names if n.startswith('build/frameworks/')}
+            require(set(expected) == shipped,
+                    f"Native frameworks differ from the ownership manifest: {info['id']}; "
+                    f"missing={sorted(set(expected) - shipped)}, extra={sorted(shipped - set(expected))}")
+            for name, (framework, platform) in expected.items():
+                with zipfile.ZipFile(io.BytesIO(archive.read(name))) as native:
+                    inspect_native_framework(native, framework, platform,
+                                             {'maccatalyst'} if platform == 'maccatalyst' else {'', 'simulator'})
+            if new_commit:
+                # The generated targets carry every framework's link settings.
+                targets_file = f"build/{info['id']}.targets"
+                require(targets_file in names and archive.read(targets_file).decode() == generator.consumer_targets(packed),
+                        f"Delivery targets differ from the ownership manifest: {info['id']}")
+        for name in libraries:
+            if name.endswith('.resources.zip'):
+                platform = re.match(r'lib/net[0-9.]+-([a-z]+)', name).group(1)
+                macos = platform == 'macos'
                 with zipfile.ZipFile(io.BytesIO(archive.read(name))) as native:
                     references = ET.fromstring(native.read('manifest')).findall('NativeReference')
                     require(bool(references), f"Empty native manifest: {info['id']}")
                     for reference in references:
                         framework = reference.attrib['Name']
                         require(reference.findtext('Kind') == 'Framework', f'Unexpected native kind: {framework}')
-                        require(framework.endswith('.xcframework'), f'Unexpected native reference: {framework}')
-                        libraries = plistlib.loads(native.read(framework + '/Info.plist'))['AvailableLibraries']
-                        if macos:
-                            slices = [lib for lib in libraries
-                                      if lib['SupportedPlatform'] == 'macos' and not lib.get('SupportedPlatformVariant')]
-                            require(len(slices) == 1, f'Missing native macOS slice: {framework}')
-                            require(set(slices[0].get('SupportedArchitectures', ())) == {'arm64', 'x86_64'},
-                                    f'Incomplete native macOS architectures: {framework}')
-                            # The plist is only a claim; an Intel app links against the binary itself.
-                            library = slices[0]['LibraryPath']
-                            binary = slices[0].get('BinaryPath') or library + '/' + Path(library).stem
-                            binary = framework + '/' + slices[0]['LibraryIdentifier'] + '/' + binary
-                            require(binary in native.namelist(), f'Missing native macOS binary: {binary}')
-                            require(macho_architectures(read_following_links(native, binary)) == {'arm64', 'x86_64'},
-                                    f'Native macOS binary architectures differ from Info.plist: {framework}')
-                        else:
-                            variants = {lib.get('SupportedPlatformVariant', '') for lib in libraries if lib['SupportedPlatform'] == 'ios'}
-                            # A packed package gives each target framework only its own platform's slices.
-                            needed = {'', 'simulator', 'maccatalyst'} if packed is None else \
-                                {'maccatalyst'} if platform == 'maccatalyst' else {'', 'simulator'}
-                            require(needed <= variants, f'Missing native platform slices: {framework}')
-                        for lib in libraries:
-                            prefix = framework + '/' + lib['LibraryIdentifier'] + '/' + lib['LibraryPath']
-                            require(any(n.startswith(prefix + '/') for n in native.namelist()), f'Missing native library: {prefix}')
-                    if new_commit and packed is not None:
-                        # The generated project files declare exactly what the ownership manifest lists.
-                        expected = {generator.framework_name(a): generator.link_metadata(a, platform) for a in packed['assets']
-                                    if a['kind'] == 'XCFramework' and not generator.is_loose(a) and platform in generator.platforms(a)}
-                        metadata = lambda framework, field: expected[framework].get(field)
-                    elif new_commit and project is not None:
+                        inspect_native_framework(native, framework, platform, {'', 'simulator', 'maccatalyst'})
+                    if new_commit and project is not None:
                         expected = {Path(e.attrib['Include'].replace('\\', '/')).name: e for e in project.iter()
                                     if e.tag in ('NativeReference', '_NativeReference') and applies_to(e, macos)}
-                        metadata = lambda framework, field: native_metadata(expected[framework], field, macos)
-                    if new_commit and (packed is not None or project is not None):
                         actual_names = {r.attrib['Name'] for r in references}
                         require(set(expected) == actual_names,
                                 f"Native references differ from project: {info['id']} ({name}); "
                                 f"missing={sorted(set(expected) - actual_names)}, extra={sorted(actual_names - set(expected))}")
                         for reference in references:
                             for field in ('Kind', 'ForceLoad', 'SmartLink', 'Frameworks', 'WeakFrameworks', 'LinkerFlags'):
-                                value = metadata(reference.attrib['Name'], field)
+                                value = native_metadata(expected[reference.attrib['Name']], field, macos)
                                 if value is not None:
                                     actual = reference.findtext(field) or ''
                                     if field in ('ForceLoad', 'SmartLink'):
@@ -1022,6 +1044,8 @@ def collect_validation(args):
             # The file name alone does not prove which host produced the result.
             require(result.get('Platform') == ('macos' if name.startswith('macos-') else 'ios'),
                     f'{name} evidence is from another platform')
+            require((result.get('DotnetVersion') or '').startswith('11.' if 'net11' in name else '10.'),
+                    f'{name} evidence is from another .NET version')
         if name in SURFACE_VALIDATIONS:
             coverage = result.get('BindingSurfaceCoverage') or {}
             require(coverage.get('Target') == 'all' and coverage.get('SurfaceCount', 0) > 0
