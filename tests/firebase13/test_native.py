@@ -62,7 +62,7 @@ class NativeTests(unittest.TestCase):
                 elif fault=='platforms':m['packages'][0]['assets'][0]['platforms']=['ios','maccatalyst']
                 elif fault=='unknown-platform':m['packages'][0]['assets'][0]['platforms']=['ios','maccatalyst','macos','tvos']
                 elif fault=='platform-metadata':next(a for p in m['packages'] for a in p['assets'] if a.get('platforms')==['ios'])['platformMetadata']={'macos':{'LinkerFlags':'-ObjC'}}
-                elif fault=='switched-symbol':next(a for p in m['packages'] for a in p['assets'] if native.is_loose(a))['symbols']=['GoogleAppMeasurementVersionString']
+                elif fault=='switched-symbol':next(a for p in m['packages'] for a in p['assets'] if native.is_switchable(a))['symbols']=['GoogleAppMeasurementVersionString']
                 with self.assertRaisesRegex(ValueError,message):native.validate_schema(m)
 
     def test_dependency_duplicates_and_cake_graph_drift_are_rejected(self):
@@ -78,16 +78,19 @@ class NativeTests(unittest.TestCase):
 
     def test_each_platform_gets_its_own_frameworks_and_link_settings(self):
         targets=generate(self.manifest)
-        core=ET.fromstring(targets['AdamE.Firebase.iOS.Core.props'])
-        reference=next(n for n in core.iter('NativeReference') if n.get('Include').endswith('/FirebaseCore.xcframework'))
-        self.assertIn("== 'macos'",reference.get('Condition'))
+        def reference(package,framework):
+            """A framework's link item and the condition of the group that holds it."""
+            return next((n,group.get('Condition') or '') for group in ET.fromstring(targets[package+'.targets']).iter('ItemGroup')
+                        for n in group.iter('NativeReference') if n.get('Include').endswith('/'+framework+'.xcframework.zip'))
+        core,condition=reference('AdamE.Firebase.iOS.Core','FirebaseCore')
+        self.assertEqual(condition,'')
         # MSBuild takes the last value whose condition holds, so the macOS one has to follow the default.
-        self.assertEqual([(n.text,n.get('Condition')) for n in reference.findall('Frameworks')],
-                         [('Foundation UIKit',None),('Foundation AppKit',"'$(_FirebaseNativePlatform)' == 'macos'")])
-        for name in ('AdamE.Firebase.iOS.InAppMessaging.props','AdamE.Firebase.iOS.PerformanceMonitoring.props','AdamE.Firebase.iOS.AppDistribution.props'):
-            self.assertNotIn('macos',targets[name])
-        recaptcha=next(n for n in ET.fromstring(targets['AdamE.Google.iOS.AppCheckCore.props']).iter('NativeReference') if 'RecaptchaInterop' in n.get('Include'))
-        self.assertNotIn('macos',recaptcha.get('Condition'))
+        self.assertEqual([(n.text,n.get('Condition')) for n in core.findall('Frameworks')],
+                         [('Foundation UIKit',None),('Foundation AppKit',"'$(TargetPlatformIdentifier)' == 'macos'")])
+        for name in ('AdamE.Firebase.iOS.InAppMessaging','AdamE.Firebase.iOS.PerformanceMonitoring','AdamE.Firebase.iOS.AppDistribution'):
+            self.assertNotIn("'macos'",targets[name+'.targets'])
+        _,condition=reference('AdamE.Google.iOS.AppCheckCore','RecaptchaInterop')
+        self.assertIn("'maccatalyst'",condition);self.assertNotIn("'macos'",condition)
         self.assertEqual(sum('macos' in native.package_platforms(p) for p in self.manifest['packages']),20)
 
     def test_consumer_paths_do_not_depend_on_the_target_frameworks_casing(self):
@@ -135,13 +138,13 @@ class NativeTests(unittest.TestCase):
             spec=ET.Element('package');meta=ET.SubElement(spec,'metadata')
             ET.SubElement(meta,'id').text=p['package'];ET.SubElement(meta,'version').text=p['version']
             deps=ET.SubElement(meta,'dependencies')
-            for platform in native.package_platforms(p):
+            for framework in native.target_frameworks(p):
                 # As NuGet writes them: the platform's SDK version follows its name.
-                if fault=='no-macos-group' and platform=='macos':continue
-                group=ET.SubElement(deps,'group',targetFramework='net10.0-'+platform+'26.0')
+                if fault=='no-macos-group' and framework=='net11.0-macos':continue
+                group=ET.SubElement(deps,'group',targetFramework=framework+'26.0')
                 for dep in p['dependencies']:
                     ET.SubElement(group,'dependency',id=dep,version=versions[dep] if fault=='open' else '['+versions[dep]+']')
-            frameworks={'net10.0-'+platform+'26.0' for platform in native.package_platforms(p)}
+            frameworks={framework+'26.0' for framework in native.target_frameworks(p)}
             with self.subTest(fault=fault):
                 if fault is None:inspection.inspect_dependencies(spec,p,self.manifest,frameworks)
                 else:
@@ -180,7 +183,7 @@ class NativeTests(unittest.TestCase):
         assembly=ET.parse(ROOT/package['project']).findtext('PropertyGroup/AssemblyName')
         staged=home/'frameworks/ios'/name
         if fault=='binary':(staged/'ios-arm64'/(binary+'.framework')/binary).write_text('rebuilt binary')
-        if fault=='resource':next((home/'build').rglob('PrivacyInfo.xcprivacy')).write_text('substituted')
+        if fault=='resource':next((home/'build/bundles').rglob('PrivacyInfo.xcprivacy')).write_text('substituted')
         if fault=='link':
             current=home/'frameworks/maccatalyst'/name/'ios-arm64_x86_64-maccatalyst'/(binary+'.framework')/'Versions/Current'
             current.unlink();current.symlink_to('B')
@@ -191,20 +194,25 @@ class NativeTests(unittest.TestCase):
                 info['AvailableLibraries'].append({'LibraryIdentifier':'tvos-arm64','LibraryPath':binary+'.framework','SupportedPlatform':'tvos','SupportedArchitectures':['arm64']})
             else:info['AvailableLibraries'][0]['SupportedArchitectures']=['arm64','arm64e']
             (staged/'Info.plist').write_bytes(plistlib.dumps(info))
+        if fault=='zip-entry':(home/'frameworks/ios/libextra.a').write_text('unowned')
+        for platform in ('ios','maccatalyst') if fault in ('binary','link','slice','plist','zip-entry') else ():
+            packed=home/'build/frameworks'/platform/(name+'.zip');packed.unlink()
+            subprocess.run(['zip','-q','-r','-y','-X',str(packed),'.'],cwd=home/'frameworks'/platform,check=True)
+        if fault=='unshipped':(home/'build/frameworks/macos'/(name+'.zip')).unlink()
         spec=ET.Element('package');meta=ET.SubElement(spec,'metadata')
         ET.SubElement(meta,'id').text=package['package'];ET.SubElement(meta,'version').text=package['version']
         versions={n['package']:n['version'].removesuffix('.0') for n in self.manifest['packages']}
         dependencies=ET.SubElement(meta,'dependencies')
-        for platform in native.package_platforms(package):
-            if fault=='macos' and platform=='macos':continue
+        targeted=[f for f in native.target_frameworks(package) if fault!='missing-target' or f!='net11.0-macos']
+        for framework in targeted:
             # A group for another platform version is not the assembly's group: NuGet then restores it with no dependencies.
-            group=ET.SubElement(dependencies,'group',targetFramework='net10.0-'+platform+('27.0' if fault=='group-version' and platform=='ios' else '26.0'))
+            group=ET.SubElement(dependencies,'group',targetFramework=framework+('27.0' if fault=='group-version' and framework=='net10.0-ios' else '26.0'))
             for dependency in package['dependencies']:ET.SubElement(group,'dependency',id=dependency,version='['+versions[dependency]+']')
         generated=generate(self.manifest)
         with zipfile.ZipFile(path,'w') as z:
             z.writestr('package.nuspec',ET.tostring(spec))
             z.writestr('UPSTREAM-NOTICES.txt',(ROOT/'source/Firebase/native/UPSTREAM-NOTICES.txt').read_bytes())
-            z.writestr('build/'+package['package']+'.targets',generated[package['package']+'.targets'])
+            z.writestr('build/'+package['package']+'.targets',generated[package['package']+'.targets'].replace('-lc++','') if fault=='settings' else generated[package['package']+'.targets'])
             z.writestr('buildTransitive/'+package['package']+'.targets',generated[native.TRANSITIVE])
             for file in sorted((home/'build').rglob('*')):
                 if file.is_file():z.write(file,'build/'+file.relative_to(home/'build').as_posix())
@@ -216,43 +224,22 @@ class NativeTests(unittest.TestCase):
             if fault=='metadata':z.writestr('package/libextra.a','unowned')
             if fault=='platform':z.writestr('lib/net10.0-tvos26.0/'+assembly+'.dll','managed fixture')
             if fault=='untargeted':z.writestr('lib/net10.0-macos26.0/'+assembly+'.dll','managed fixture')
-            for platform in native.package_platforms(package):
-                if fault=='macos' and platform=='macos':continue
-                z.writestr('lib/net10.0-'+platform+'26.0/'+assembly+'.dll','managed fixture')
-                payload=io.BytesIO()
-                with zipfile.ZipFile(payload,'w') as sidecar:
-                    # What the Apple SDK writes: one NativeReference per framework, with its link settings.
-                    binding=ET.Element('BindingAssembly')
-                    for asset in package['assets']:
-                        if asset['kind']!='XCFramework' or native.is_loose(asset) or platform not in native.platforms(asset) or fault=='unlinked':continue
-                        reference=ET.SubElement(binding,'NativeReference',Name=Path(asset['path']).name)
-                        for key,value in native.link_metadata(asset,platform).items():
-                            ET.SubElement(reference,key).text='-ObjC' if fault=='settings' and key=='LinkerFlags' else value
-                    if fault!='no-manifest':sidecar.writestr('manifest',b'\xef\xbb\xbf'+ET.tostring(binding))
-                    if fault=='sidecar' and platform=='ios':sidecar.writestr('libextra.a','unowned')
-                    root=home/'frameworks'/platform
-                    for file in sorted(root.rglob('*')):
-                        if file.is_symlink():
-                            item=zipfile.ZipInfo(file.relative_to(root).as_posix());item.external_attr=(stat.S_IFLNK|0o777)<<16
-                            sidecar.writestr(item,os.readlink(file))
-                        elif file.is_file():sidecar.write(file,file.relative_to(root).as_posix())
-                # The assembly stays in the 26.0 folder, so a build that resolves it finds no frameworks to link.
-                moved=fault=='moved-sidecar' and platform=='ios'
-                z.writestr('lib/net10.0-'+platform+('27.0/' if moved else '26.0/')+assembly+'.resources.zip',payload.getvalue())
+            for framework in targeted:z.writestr('lib/'+framework+'26.0/'+assembly+'.dll','managed fixture')
+            if fault=='repeated':z.writestr('lib/net11.0-ios26.0/'+assembly+'.resources.zip','frameworks again')
 
     def test_staged_packages_pass_and_altered_ones_do_not(self):
         package=next(p for p in self.manifest['packages'] if p['id']=='Google.Nanopb')
         with tempfile.TemporaryDirectory() as tmp:
             archive=self.fixture_archive(Path(tmp).resolve()/'Firebase.zip',package)
             for fault,message in ((None,None),('binary','Altered native file'),('link','Altered link'),('resource','Altered native file'),
-                                  ('slice','Unexpected slices in sidecar'),('plist','XCFramework metadata differs'),
-                                  ('loose','Native files differ from the manifest'),('sidecar','Unexpected entries in sidecar'),
+                                  ('slice','Unexpected slices in build/frameworks/ios'),('plist','XCFramework metadata differs'),
+                                  ('loose','Native files differ from the manifest'),('unshipped','Native files differ from the manifest'),
+                                  ('zip-entry','Unexpected entries in build/frameworks/ios'),
                                   ('stray','Unexpected package entry'),('root','Unexpected package entry'),('metadata','Unexpected package entry'),('platform','Unexpected package entry'),
-                                  ('macos','Missing managed platform assembly: macos'),
+                                  ('repeated','Unexpected package entry: lib/net11.0-ios'),
+                                  ('missing-target','Expected one managed assembly for net11.0-macos'),
                                   ('group-version','Dependency groups differ from the target frameworks'),
-                                  ('moved-sidecar','Native sidecar is not beside its managed assembly for ios'),
-                                  ('no-manifest','Missing binding manifest'),('unlinked','does not reference the sidecar'),
-                                  ('settings','link settings differ')):
+                                  ('settings','stale delivery target')):
                 with self.subTest(fault=fault):
                     path=Path(tmp).resolve()/'package.nupkg';self.fixture_package(path,package,archive,fault)
                     if fault is None:inspection.inspect_package(path,package,self.manifest,archive)
@@ -349,7 +336,9 @@ class NativeTests(unittest.TestCase):
         imports=''.join('<Import Project="'+str(work/folder/(package['package']+'.targets'))+'"/>' for folder in ('build','buildTransitive'))
         target='_FirebaseNative_'+package['package'].replace('.','_')
         project=work/'probe.proj'
-        project.write_text('<Project><PropertyGroup><TargetPlatformIdentifier>ios</TargetPlatformIdentifier><RuntimeIdentifier>iossimulator-arm64</RuntimeIdentifier><OutputType>Exe</OutputType></PropertyGroup>'+imports+'<Target Name="_BeforeCoreCompileInterfaceDefinitions"/><Target Name="Test" DependsOnTargets="_BeforeCoreCompileInterfaceDefinitions"><WriteLinesToFile File="'+str(work/'resources.txt')+'" Lines="@(BundleResource -&gt; &apos;%(LogicalName)&apos;)" Overwrite="true"/><WriteLinesToFile File="'+str(work/'frameworks.txt')+'" Lines="@(NativeReference -&gt; &apos;%(Identity)|%(Kind)|%(ForceLoad)&apos;)" Overwrite="true"/></Target></Project>')
+        # Stands in for the SDK's RemoveDir, which also deletes on a paired Mac when it gets the session.
+        remove='<UsingTask TaskName="RemoveDir" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll"><ParameterGroup><SessionId/><Directories ParameterType="Microsoft.Build.Framework.ITaskItem[]"/></ParameterGroup><Task><Using Namespace="System.IO"/><Code Type="Fragment" Language="cs"><![CDATA[foreach (var d in Directories ?? new ITaskItem[0]) { File.AppendAllText(@"'+str(work/'removed.txt')+'", SessionId + "|" + d.ItemSpec + "\\n"); if (Directory.Exists(d.ItemSpec)) Directory.Delete(d.ItemSpec, true); }]]></Code></Task></UsingTask>'
+        project.write_text('<Project><PropertyGroup><IsMacEnabled>true</IsMacEnabled><BuildSessionId>session</BuildSessionId><TargetPlatformIdentifier>ios</TargetPlatformIdentifier><RuntimeIdentifier>iossimulator-arm64</RuntimeIdentifier><OutputType>Exe</OutputType><DeviceSpecificIntermediateOutputPath>obj/</DeviceSpecificIntermediateOutputPath></PropertyGroup>'+remove+imports+'<Target Name="_BeforeCoreCompileInterfaceDefinitions"/><Target Name="Test" DependsOnTargets="_BeforeCoreCompileInterfaceDefinitions"><WriteLinesToFile File="'+str(work/'resources.txt')+'" Lines="@(BundleResource -&gt; &apos;%(LogicalName)&apos;)" Overwrite="true"/><WriteLinesToFile File="'+str(work/'frameworks.txt')+'" Lines="@(NativeReference -&gt; &apos;%(Identity)|%(Kind)|%(ForceLoad)&apos;)" Overwrite="true"/><WriteLinesToFile File="'+str(work/'link.txt')+'" Lines="@(_LinkNativeExecutableInputs)" Overwrite="true"/></Target></Project>')
         def build(properties):
             for name in ('resources.txt','frameworks.txt'):(work/name).unlink(missing_ok=True)
             result=subprocess.run(['dotnet','msbuild',str(project),'-t:Test','-nologo']+properties,capture_output=True,text=True)
@@ -378,7 +367,10 @@ class NativeTests(unittest.TestCase):
                     self.assertTrue(expected or not active)
                     self.assertEqual(set(resources),expected)
                     self.assertEqual(len(resources),len(expected))
-                    self.assertEqual(frameworks,[])
+                    platform=next((v.split('=')[1] for v in properties if 'TargetPlatformIdentifier' in v),'ios')
+                    linked=[platform+'/'+native.framework_name(a)+'.zip' for a in p['assets'] if a['kind']=='XCFramework' and platform in native.platforms(a)] if active else []
+                    self.assertTrue(linked or not active)
+                    self.assertEqual(sorted(f.split('|')[0].split('frameworks/')[1] for f in frameworks),sorted(linked))
 
     def test_ad_id_frameworks_follow_the_consumer_switch(self):
         p=next(p for p in self.manifest['packages'] if p['id']=='Google.AppMeasurement')
@@ -386,6 +378,7 @@ class NativeTests(unittest.TestCase):
             build=self.consumer_fixture(Path(tmp).resolve(),p)
             catalyst=['-p:TargetPlatformIdentifier=maccatalyst','-p:RuntimeIdentifier=maccatalyst-arm64']
             macos=['-p:TargetPlatformIdentifier=macos','-p:RuntimeIdentifier=osx-arm64']
+            always={'GoogleAppMeasurement.xcframework.zip'}
             for label, properties, expected in (
                 ('ios', [], {'ios/GoogleAppMeasurementIdentitySupport.xcframework.zip','ios/GoogleAdsOnDeviceConversion.xcframework.zip'}),
                 ('ios without ad id', ['-p:FirebaseWithoutAdIdSupport=True'], set()),
@@ -396,9 +389,43 @@ class NativeTests(unittest.TestCase):
                 ('library', ['-p:OutputType=Library'], set())):
                 with self.subTest(shape=label):
                     _,frameworks=build(properties)
-                    self.assertEqual({f.split('|')[0].split('frameworks/')[1] for f in frameworks},expected)
-                    self.assertEqual(len(frameworks),len(expected))
+                    platform=next((v.split('=')[1] for v in properties if 'TargetPlatformIdentifier' in v),'ios')
+                    linked=expected|({platform+'/'+name for name in always} if label!='library' else set())
+                    self.assertEqual({f.split('|')[0].split('frameworks/')[1] for f in frameworks},linked)
+                    self.assertEqual(len(frameworks),len(linked))
                     self.assertTrue(all(f.split('|')[1:]==['Framework','True'] for f in frameworks),frameworks)
+
+    def test_an_updated_package_does_not_link_the_frameworks_unpacked_from_another_version(self):
+        p=next(p for p in self.manifest['packages'] if p['id']=='Google.AppMeasurement')
+        with tempfile.TemporaryDirectory() as tmp:
+            work=Path(tmp).resolve();build=self.consumer_fixture(work,p)
+            # The SDK unpacks into a folder named after the zip, and keeps it while it is newer than the zip.
+            unpacked=work/'obj/GoogleAppMeasurement.xcframework.zip/GoogleAppMeasurement.xcframework'
+            another=work/'obj/FirebaseAuth.xcframework.zip'
+            current=work/'obj'/(p['package']+'.'+p['version']+'.unpacked')
+            previous=work/'obj'/(p['package']+'.13.0.0.0.unpacked')
+            for label,markers in (('no record',()),('updated',(previous,))):
+                with self.subTest(label=label):
+                    shutil.rmtree(work/'obj',ignore_errors=True)
+                    unpacked.mkdir(parents=True);another.mkdir()
+                    for marker in markers:marker.touch()
+                    build([])
+                    self.assertFalse(unpacked.exists());self.assertFalse(previous.exists())
+                    self.assertTrue(current.exists());self.assertTrue(another.exists())
+            # The unpacked files are older than the last build, so this record is what makes it link again.
+            self.assertEqual((work/'link.txt').read_text().split(),['obj/'+current.name])
+            # The same version again keeps what is unpacked, so an unchanged build stays incremental.
+            unpacked.mkdir(parents=True);build([])
+            self.assertTrue(unpacked.exists())
+            # A build from Windows unpacks on the paired Mac: the SDK deletes there only with the session.
+            removed=(work/'removed.txt').read_text().splitlines()
+            self.assertIn('session|obj/GoogleAppMeasurement.xcframework.zip',removed)
+            self.assertTrue(all(line.startswith('session|') for line in removed),removed)
+            # With no Mac connected nothing can be deleted there, so nothing may be recorded either.
+            shutil.rmtree(work/'obj');unpacked.mkdir(parents=True);previous.touch();build(['-p:IsMacEnabled=false'])
+            self.assertFalse(current.exists());self.assertTrue(previous.exists())
+            build([])
+            self.assertTrue(current.exists());self.assertFalse(unpacked.exists())
 
     def test_missing_declared_payload_is_rejected(self):
         m=copy.deepcopy(self.manifest)
@@ -416,14 +443,11 @@ class NativeTests(unittest.TestCase):
         self.assertFalse([name for name,text in targets.items() if 'XamarinBuildDownload' in text or 'http' in text])
         self.assertIn('../build/$(MSBuildThisFile)',targets[native.TRANSITIVE])
         for p in self.manifest['packages']:
-            props=targets[p['package']+'.props']
-            always=[a for a in p['assets'] if a['kind']=='XCFramework' and not a.get('condition')]
-            self.assertEqual(props.count('<NativeReference '),len(always))
-            needs_targets=any(a['kind']!='XCFramework' or a.get('condition') or a.get('symbols') for a in p['assets'])
-            self.assertEqual(p['package']+'.targets' in targets,needs_targets)
-            if needs_targets:
-                text=targets[p['package']+'.targets']
-                for word in ('maccatalyst','DesignTimeBuild','IsAppExtension'):self.assertIn(word,text)
+            # A binding assembly that carried its frameworks would repeat them for every target framework.
+            self.assertNotIn('<NativeReference ',targets[p['package']+'.props'])
+            text=targets[p['package']+'.targets']
+            self.assertEqual(text.count('<NativeReference '),sum(a['kind']=='XCFramework' for a in p['assets']))
+            for word in ('maccatalyst','DesignTimeBuild','IsAppExtension'):self.assertIn(word,text)
         gam=targets['AdamE.Google.iOS.GoogleAppMeasurement.targets']
         self.assertIn('FirebaseWithoutAdIdSupport',gam)
         self.assertNotIn('FirebaseWithoutAdIdSupport',targets['AdamE.Google.iOS.GoogleAppMeasurement.props'])

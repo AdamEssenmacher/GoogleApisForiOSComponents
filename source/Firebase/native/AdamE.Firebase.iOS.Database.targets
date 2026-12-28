@@ -1,0 +1,26 @@
+<Project>
+  <Target Name="_FirebaseNative_AdamE_Firebase_iOS_Database" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+    <ItemGroup Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Database.13.3.0.1.unpacked')">
+      <_FirebaseUnpacked_AdamE_Firebase_iOS_Database Include="$(DeviceSpecificIntermediateOutputPath)FirebaseDatabase.xcframework.zip" />
+      <_FirebaseUnpacked_AdamE_Firebase_iOS_Database_Marker Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Database.*.unpacked" />
+    </ItemGroup>
+    <RemoveDir SessionId="$(BuildSessionId)" Directories="@(_FirebaseUnpacked_AdamE_Firebase_iOS_Database)" Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Database.13.3.0.1.unpacked')" />
+    <Delete Files="@(_FirebaseUnpacked_AdamE_Firebase_iOS_Database_Marker)" />
+    <MakeDir Directories="$(DeviceSpecificIntermediateOutputPath)" Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Database.13.3.0.1.unpacked')" />
+    <Touch Files="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Database.13.3.0.1.unpacked" AlwaysCreate="true" Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Database.13.3.0.1.unpacked')" />
+    <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != ''">
+      <FileWrites Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Database.13.3.0.1.unpacked" />
+      <_LinkNativeExecutableInputs Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Database.13.3.0.1.unpacked" />
+    </ItemGroup>
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/FirebaseDatabase.xcframework.zip">
+        <LinkerFlags>-ObjC -lc++ -licucore</LinkerFlags>
+        <Frameworks>CFNetwork Security SystemConfiguration</Frameworks>
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+      </NativeReference>
+    </ItemGroup>
+  </Target>
+</Project>

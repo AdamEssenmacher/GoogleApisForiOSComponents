@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net10.0-ios;net10.0-maccatalyst;net10.0-macos</TargetFrameworks>
+    <TargetFrameworks>net10.0-ios;net10.0-maccatalyst;net10.0-macos;net11.0-ios;net11.0-maccatalyst;net11.0-macos</TargetFrameworks>
     <Nullable>enable</Nullable>
     <ImplicitUsings>true</ImplicitUsings>
     <IsBindingProject>true</IsBindingProject>
@@ -36,7 +36,7 @@
   <ItemGroup>
     <None Include="../../../icons/icon.png" Pack="True" PackagePath="icon.png" />
     <None Include="License.md" Pack="True" PackagePath="License.md" />
-    <None Include="../../../docs/NUGET_README.md" Pack="True" PackagePath="NUGET_README.md" />
+    <None Include="../../../docs/FIREBASE_SUPPORT_NUGET_README.md" Pack="True" PackagePath="NUGET_README.md" />
   </ItemGroup>
   <ItemGroup>
     <ObjcBindingApiDefinition Include="ApiDefinition.cs" />

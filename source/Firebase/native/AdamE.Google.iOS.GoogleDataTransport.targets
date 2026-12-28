@@ -1,5 +1,29 @@
 <Project>
   <Target Name="_FirebaseNative_AdamE_Google_iOS_GoogleDataTransport" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+    <ItemGroup Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.3.unpacked')">
+      <_FirebaseUnpacked_AdamE_Google_iOS_GoogleDataTransport Include="$(DeviceSpecificIntermediateOutputPath)GoogleDataTransport.xcframework.zip" />
+      <_FirebaseUnpacked_AdamE_Google_iOS_GoogleDataTransport_Marker Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.*.unpacked" />
+    </ItemGroup>
+    <RemoveDir SessionId="$(BuildSessionId)" Directories="@(_FirebaseUnpacked_AdamE_Google_iOS_GoogleDataTransport)" Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.3.unpacked')" />
+    <Delete Files="@(_FirebaseUnpacked_AdamE_Google_iOS_GoogleDataTransport_Marker)" />
+    <MakeDir Directories="$(DeviceSpecificIntermediateOutputPath)" Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.3.unpacked')" />
+    <Touch Files="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.3.unpacked" AlwaysCreate="true" Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.3.unpacked')" />
+    <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != ''">
+      <FileWrites Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.3.unpacked" />
+      <_LinkNativeExecutableInputs Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.3.unpacked" />
+    </ItemGroup>
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/GoogleDataTransport.xcframework.zip">
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <IsCxx>True</IsCxx>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+        <LinkerFlags>-ObjC -lc++</LinkerFlags>
+        <Frameworks>SystemConfiguration CoreTelephony</Frameworks>
+        <Frameworks Condition="'$(TargetPlatformIdentifier)' == 'macos'">SystemConfiguration</Frameworks>
+      </NativeReference>
+    </ItemGroup>
     <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
       <_FirebaseBundle_google_data_transport_GoogleDataTransport_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/GoogleDataTransport_Privacy.bundle/**/*" />
       <BundleResource Include="@(_FirebaseBundle_google_data_transport_GoogleDataTransport_Privacy_bundle_device)">

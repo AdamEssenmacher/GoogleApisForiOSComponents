@@ -22,8 +22,8 @@ import urllib.request
 import zipfile
 import xml.etree.ElementTree as ET
 from generate import (ROOT, MANIFEST, GENERATED, PLATFORMS, SLICES, TOOLS, TRANSITIVE, bundle_folder, bundle_slice,
-                      bundle_variant, framework_name, generate, has_consumer_targets, is_loose, link_metadata, package_platforms, platforms,
-                      slices_for, switchable_file, tool_file)
+                      framework_file, framework_name, generate, is_switchable, package_platforms, platforms, slices_for,
+                      target_frameworks, tool_file)
 from package_inspection import Archive, inspect_package
 
 STAGE = ROOT / 'externals/firebase13'
@@ -85,7 +85,7 @@ def validate_schema(m):
         project = ET.parse(ROOT / p['project']).getroot()
         require(project.findtext('PropertyGroup/PackageId') == p['package'], 'Package owner/project mismatch')
         require(project.findtext('PropertyGroup/PackageVersion') == p['version'], 'Package version mismatch')
-        require(project.findtext('PropertyGroup/TargetFrameworks') == ';'.join('net10.0-' + name for name in package_platforms(p)), 'Target frameworks differ from the platforms the manifest ships: ' + p['id'])
+        require(project.findtext('PropertyGroup/TargetFrameworks') == ';'.join(target_frameworks(p)), 'Target frameworks differ from the .NET versions and platforms the manifest ships: ' + p['id'])
         require(any(n.get('Condition') == MACOS_MINIMUM for n in project.iter('SupportedOSPlatformVersion')) == ('macos' in package_platforms(p)), 'macOS minimum version must be declared exactly when macOS is targeted: ' + p['id'])
         guard=project.find("Target[@Name='_RequireVerifiedFirebase13Producer']")
         require(guard is not None and guard.get('BeforeTargets') == 'GenerateNuspec' and guard.get('Condition') == "'$(Firebase13BuildInfoPath)' == ''" and guard.find('Error') is not None, 'Verified producer pack guard required')
@@ -111,7 +111,7 @@ def validate_schema(m):
                 require(platforms(a) and platforms(a)[0] == 'ios' and set(platforms(a)) <= set(PLATFORMS) and len(platforms(a)) == len(set(platforms(a))), 'Invalid framework platforms: ' + a['id'])
                 require(all(name in platforms(a) and replaced and set(replaced) <= set(a['metadata']) for name, replaced in a.get('platformMetadata', {}).items()), 'Platform metadata must replace existing metadata on a platform the framework ships for: ' + a['id'])
             if 'symbols' in a:
-                require(a['kind'] == 'XCFramework' and not is_loose(a) and a['symbols'] and all(isinstance(s, str) and re.fullmatch(r'[A-Za-z_]\w*', s) for s in a['symbols']) and len(a['symbols']) == len(set(a['symbols'])), 'Kept symbols must be names in an always-linked framework: ' + a['id'])
+                require(a['kind'] == 'XCFramework' and not is_switchable(a) and a['symbols'] and all(isinstance(s, str) and re.fullmatch(r'[A-Za-z_]\w*', s) for s in a['symbols']) and len(a['symbols']) == len(set(a['symbols'])), 'Kept symbols must be names in an always-linked framework: ' + a['id'])
             if a['kind'] == 'Bundle':
                 key = (a['logical'], a.get('condition'))
                 require(key not in destinations, 'Duplicate logical bundle'); destinations.add(key)
@@ -274,11 +274,10 @@ def stage_packages(selected, archive, scratch):
                     parent.mkdir(parents=True, exist_ok=True)
                     shutil.copytree(source, parent / source.name, symlinks=True)
                     trim_xcframework(parent / source.name, slices_for(platform))
-                    if is_loose(asset):
-                        # A NuGet cannot hold links as plain files; the SDK accepts a zipped XCFramework.
-                        packed = home / 'build' / switchable_file(asset, platform)
-                        packed.parent.mkdir(parents=True, exist_ok=True)
-                        subprocess.run(['zip', '-q', '-r', '-y', '-X', str(packed), source.name], cwd=parent, check=True)
+                    # A NuGet cannot hold links as plain files; the SDK accepts a zipped XCFramework.
+                    packed = home / 'build' / framework_file(asset, platform)
+                    packed.parent.mkdir(parents=True, exist_ok=True)
+                    subprocess.run(['zip', '-q', '-r', '-y', '-X', str(packed), source.name], cwd=parent, check=True)
             elif asset['kind'] == 'Bundle':
                 shutil.copytree(source, home / 'build' / bundle_folder(asset))
             else:

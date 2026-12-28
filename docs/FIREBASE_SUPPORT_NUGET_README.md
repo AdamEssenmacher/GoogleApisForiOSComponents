@@ -8,7 +8,7 @@ The package carries one of the shared native libraries the Firebase Apple SDK li
 
 ## Target frameworks
 
-iOS and Mac Catalyst, for example `net10.0-ios` and `net10.0-maccatalyst`. Some of these packages also provide `net10.0-macos`; check the package's listed frameworks.
+iOS and Mac Catalyst for .NET 10 and .NET 11, for example `net10.0-ios` and `net11.0-maccatalyst`. Some of these packages also support native macOS, for example `net11.0-macos`; check the package's listed frameworks.
 
 Keep every Firebase and support package in an application on the same release line. Mixing lines can cause duplicate symbols, linker failures or runtime loading failures.
 

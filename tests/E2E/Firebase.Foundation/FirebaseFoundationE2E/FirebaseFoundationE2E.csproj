@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net10.0-ios;net10.0-maccatalyst</TargetFrameworks>
+    <!-- The runner's dotnet option picks the .NET version of the app under test. -->
+    <E2EDotnetVersion Condition="'$(E2EDotnetVersion)' == ''">net10.0</E2EDotnetVersion>
+    <TargetFrameworks>$(E2EDotnetVersion)-ios;$(E2EDotnetVersion)-maccatalyst</TargetFrameworks>
     <RuntimeIdentifiers Condition="!Exists('$(ProjectAssetsFile)')">iossimulator-arm64;ios-arm64;maccatalyst-arm64</RuntimeIdentifiers>
     <RuntimeIdentifiers Condition="Exists('$(ProjectAssetsFile)')"></RuntimeIdentifiers>
     <OutputType>Exe</OutputType>
@@ -14,6 +16,9 @@
     <Configurations>Debug;Release</Configurations>
     <IsPackable>false</IsPackable>
     <ProvisioningType>manual</ProvisioningType>
+    <!-- As in the macOS host: types registered at run time, the .NET 11 simulator default, leave out the
+         Objective-C protocols the bindings declare, and the surface probes look those up. -->
+    <Registrar Condition="'$(E2EDotnetVersion)' == 'net11.0'">static</Registrar>
     <EnableNullabilityValidation>false</EnableNullabilityValidation>
     <RuntimeDriftCase></RuntimeDriftCase>
     <RuntimeDriftCaseMethod></RuntimeDriftCaseMethod>
@@ -38,15 +43,15 @@
     <DefineConstants>$(DefineConstants);ENABLE_FIRESTORE_EMULATOR</DefineConstants>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-ios' and '$(Platform)' == ''">
+  <PropertyGroup Condition="'$(TargetFramework)' == '$(E2EDotnetVersion)-ios' and '$(Platform)' == ''">
     <Platform>iPhoneSimulator</Platform>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-ios' and '$(RuntimeIdentifier)' == ''">
+  <PropertyGroup Condition="'$(TargetFramework)' == '$(E2EDotnetVersion)-ios' and '$(RuntimeIdentifier)' == ''">
     <RuntimeIdentifier>iossimulator-arm64</RuntimeIdentifier>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-maccatalyst' and '$(RuntimeIdentifier)' == ''">
+  <PropertyGroup Condition="'$(TargetFramework)' == '$(E2EDotnetVersion)-maccatalyst' and '$(RuntimeIdentifier)' == ''">
     <RuntimeIdentifier>maccatalyst-arm64</RuntimeIdentifier>
   </PropertyGroup>
 

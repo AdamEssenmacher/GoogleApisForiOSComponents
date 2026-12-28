@@ -1,5 +1,28 @@
 <Project>
   <Target Name="_FirebaseNative_AdamE_Google_iOS_GoogleUtilities" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+    <ItemGroup Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleUtilities.8.1.6.1.unpacked')">
+      <_FirebaseUnpacked_AdamE_Google_iOS_GoogleUtilities Include="$(DeviceSpecificIntermediateOutputPath)GoogleUtilities.xcframework.zip" />
+      <_FirebaseUnpacked_AdamE_Google_iOS_GoogleUtilities_Marker Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleUtilities.*.unpacked" />
+    </ItemGroup>
+    <RemoveDir SessionId="$(BuildSessionId)" Directories="@(_FirebaseUnpacked_AdamE_Google_iOS_GoogleUtilities)" Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleUtilities.8.1.6.1.unpacked')" />
+    <Delete Files="@(_FirebaseUnpacked_AdamE_Google_iOS_GoogleUtilities_Marker)" />
+    <MakeDir Directories="$(DeviceSpecificIntermediateOutputPath)" Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleUtilities.8.1.6.1.unpacked')" />
+    <Touch Files="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleUtilities.8.1.6.1.unpacked" AlwaysCreate="true" Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleUtilities.8.1.6.1.unpacked')" />
+    <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != ''">
+      <FileWrites Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleUtilities.8.1.6.1.unpacked" />
+      <_LinkNativeExecutableInputs Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleUtilities.8.1.6.1.unpacked" />
+    </ItemGroup>
+    <ItemGroup>
+      <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/GoogleUtilities.xcframework.zip">
+        <Kind>Framework</Kind>
+        <SmartLink>True</SmartLink>
+        <ForceLoad>True</ForceLoad>
+        <IsCxx>True</IsCxx>
+        <LinkWithSwiftSystemLibraries>true</LinkWithSwiftSystemLibraries>
+        <LinkerFlags>-ObjC -lc++</LinkerFlags>
+        <Frameworks>Security SystemConfiguration</Frameworks>
+      </NativeReference>
+    </ItemGroup>
     <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'ios' And !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('iossimulator-'))">
       <_FirebaseBundle_google_utilities_GoogleUtilities_Privacy_bundle_device Include="$(MSBuildThisFileDirectory)bundles/device/GoogleUtilities_Privacy.bundle/**/*" />
       <BundleResource Include="@(_FirebaseBundle_google_utilities_GoogleUtilities_Privacy_bundle_device)">
