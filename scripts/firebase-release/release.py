@@ -35,10 +35,11 @@ SIGNIN_ROOT_ID = 'AdamE.Google.iOS.SignIn'
 # publish them. See reused_support_package.
 SIGNIN_SHARED_IDS = SIGNIN_IDS - {SIGNIN_ROOT_ID}
 SIGNIN_VERSIONS = ('9.1.0', '9.2.0', '10.0.0', '10.1.0')
-SIGNIN_CHECKS = {f'restore-{p}-{shape}' for p in ('ios', 'maccatalyst') for shape in ('direct', 'transitive')}
-SIGNIN_CHECKS |= {f'ios-{shape}-{rid}' for shape in ('direct', 'transitive') for rid in ('iossimulator-arm64', 'ios-arm64')}
-SIGNIN_CHECKS |= {f'maccatalyst-{shape}-maccatalyst-arm64' for shape in ('direct', 'transitive')}
-SIGNIN_CHECKS.add('ios-direct-iossimulator-arm64-rebuild')
+SIGNIN_DOTNET_VERSIONS = ('net10.0', 'net11.0')
+SIGNIN_CHECKS = {check for net in (v.removesuffix('.0') for v in SIGNIN_DOTNET_VERSIONS) for shape in ('direct', 'transitive') for check in (
+    f'restore-{net}-ios-{shape}', f'restore-{net}-maccatalyst-{shape}',
+    f'{net}-ios-{shape}-iossimulator-arm64', f'{net}-ios-{shape}-ios-arm64', f'{net}-maccatalyst-{shape}-maccatalyst-arm64')}
+SIGNIN_CHECKS |= {f"{v.removesuffix('.0')}-ios-direct-iossimulator-arm64-rebuild" for v in SIGNIN_DOTNET_VERSIONS}
 # Channels that publish bindings whose native SDKs the consumer's build downloads. Google's Maps,
 # Places and ML Kit SDKs are proprietary, so these packages carry a download hook and no SDK binaries.
 # 'packages' lists a channel's packages in dependency order. The root is the last: it changes whenever
@@ -162,6 +163,13 @@ def signin_checks(architecture):
     require(architecture in ('arm64', 'x86_64'), 'Unsupported consumer host architecture')
     return {c.replace('iossimulator-arm64', 'iossimulator-' + architecture)
             .replace('maccatalyst-arm64', 'maccatalyst-' + architecture) for c in SIGNIN_CHECKS}
+
+
+def signin_runtimes(checks):
+    """What the simulator probe reported on each .NET version, which must be every version the package targets."""
+    reports = [m for m in (re.fullmatch(r'(PASS classes=.*) dotnet=(\d+\.\d+)\.\d+', c) for c in checks) if m]
+    require(sorted('net' + m[2] for m in reports) == sorted(SIGNIN_DOTNET_VERSIONS), 'Incomplete Sign-In platform/runtime matrix')
+    return [m[1] for m in reports]
 
 
 def require(condition, message):
@@ -1026,8 +1034,9 @@ def collect_validation(args):
             validate_manifest_channel(manifest)
             require(result['packageHashes'] == {p['id']: p['sha256'] for p in manifest['packages']}, 'Consumer evidence has wrong packages')
             require(result.get('Lane') == name, 'Consumer evidence has wrong lane')
-            require(signin_checks(result.get('RuntimeArchitecture', 'arm64')) <= set(result['Checks']) and any(c.startswith('PASS classes=') for c in result['Checks']),
+            require(signin_checks(result.get('RuntimeArchitecture', 'arm64')) <= set(result['Checks']),
                     'Incomplete Sign-In platform/runtime matrix')
+            runtimes = signin_runtimes(result['Checks'])
             root = next(p for p in manifest['packages'] if p['id'] == 'AdamE.Google.iOS.SignIn')
             if version(root.get('version', '9.0.0')) >= version('9.1.0'):
                 amr = version(root['version']) >= version('9.2.0')
@@ -1036,12 +1045,12 @@ def collect_validation(args):
                 if wrapper:
                     claims += ' wrapper=wrapperIdentifier'
                 probes = [re.fullmatch(r'PASS classes=(\d+) selectors=(\d+) claims=' + claims + r'(?: firebase13=FIRAuth,FIRAnalytics,FIRFirestore)?', c)
-                          for c in result['Checks']]
-                require(any(p and int(p[1]) >= 8 and int(p[2]) >= (73 if wrapper else 71 if amr else 67) for p in probes),
+                          for c in runtimes]
+                require(all(p and int(p[1]) >= 8 and int(p[2]) >= (73 if wrapper else 71 if amr else 67) for p in probes),
                         'Missing or incomplete Sign-In claims runtime evidence')
             if name == 'combined':
-                require(any(re.fullmatch(r'PASS classes=\d+ selectors=\d+(?: claims=auth_time(?:,amr(?: wrapper=wrapperIdentifier)?)?)? firebase13=FIRAuth,FIRAnalytics,FIRFirestore', c)
-                            for c in result['Checks']), 'Missing combined Firebase 13 runtime evidence')
+                require(all(re.fullmatch(r'PASS classes=\d+ selectors=\d+(?: claims=auth_time(?:,amr(?: wrapper=wrapperIdentifier)?)?)? firebase13=FIRAuth,FIRAnalytics,FIRFirestore', c)
+                            for c in runtimes), 'Missing combined Firebase 13 runtime evidence')
         if CHANNEL == 'firebase':
             # The file name alone does not prove which host produced the result.
             require(result.get('Platform') == ('macos' if name.startswith('macos-') else 'ios'),

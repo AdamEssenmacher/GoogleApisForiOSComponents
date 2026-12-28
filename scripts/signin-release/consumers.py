@@ -12,6 +12,7 @@ import shlex
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -110,7 +111,7 @@ class Program { static void Main(string[] args) => UIApplication.Main(args, null
    if (!registeredClasses.SetEquals(expectedClasses) || selectors < SELECTOR_FLOOR)
     throw new Exception("Incomplete native surface probe: " + classes + "/" + selectors);
    EXTRA_PROBE
-   result = "PASS classes=" + classes + " selectors=" + selectors + " claims=CLAIM_NAMESINTEGRATION_RESULT";
+   result = "PASS classes=" + classes + " selectors=" + selectors + " claims=CLAIM_NAMESINTEGRATION_RESULT" + " dotnet=" + Environment.Version;
   } catch (Exception e) { result = e.ToString(); }
   File.WriteAllText(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "signin-result.txt"), result);
   return true;
@@ -173,6 +174,23 @@ def open_workspace(runner_temp, at_exit=atexit.register):
     if runner_temp:
         at_exit(shutil.rmtree, work, ignore_errors=True)
     return work
+
+
+def launch(device, app, bundle):
+    """Run the probe in the simulator and return what it reported."""
+    for library in sorted(app.rglob('*.dylib')):
+        subprocess.run(['codesign', '--force', '--sign', '-', str(library)], check=True, capture_output=True)
+    subprocess.run(['codesign', '--force', '--deep', '--sign', '-', str(app)], check=True, capture_output=True)
+    # Uninstalling removes the data folder, so a report can only come from this launch.
+    subprocess.run(['xcrun', 'simctl', 'uninstall', device, bundle], capture_output=True)
+    subprocess.run(['xcrun', 'simctl', 'install', device, str(app)], check=True)
+    subprocess.run(['xcrun', 'simctl', 'launch', device, bundle], check=True)
+    container = subprocess.check_output(['xcrun', 'simctl', 'get_app_container', device, bundle, 'data']).decode().strip()
+    result = Path(container) / 'Documents/signin-result.txt'
+    for _ in range(30):
+        if result.exists(): break
+        time.sleep(1)
+    return result.read_text() if result.exists() else 'timeout'
 
 
 def main():
@@ -239,9 +257,9 @@ def main():
             raise RuntimeError('Failed ' + name + '; see ' + str(log))
         checks.append(name)
 
-    def project(platform, transitive):
-        path = work / (platform + ('-transitive' if transitive else '-direct')); path.mkdir()
-        tfm = 'net10.0-' + platform
+    def project(dotnet, platform, transitive):
+        path = work / (dotnet.removesuffix('.0') + '-' + platform + ('-transitive' if transitive else '-direct')); path.mkdir()
+        tfm = dotnet + '-' + platform
         # The Xcode 27 Mac Catalyst workload rejects apps targeting below Mac Catalyst 17.0.
         minimum_os = '17.0' if platform == 'maccatalyst' else '15.0'
         rids = simulator_rid + ';ios-arm64' if platform == 'ios' else catalyst_rid
@@ -268,14 +286,15 @@ def main():
             '</dict></plist>')
         return path / 'Probe.csproj'
 
-    projects = [(platform, transitive, project(platform, transitive)) for platform in ('ios', 'maccatalyst') for transitive in (False, True)]
+    projects = [(platform, transitive, project(dotnet, platform, transitive)) for dotnet in release.SIGNIN_DOTNET_VERSIONS
+                for platform in ('ios', 'maccatalyst') for transitive in (False, True)]
     for platform, transitive, path in projects:
         name = path.parent.name
         run('restore-' + name, ['dotnet', 'restore', str(path), '--configfile', str(work / 'NuGet.config')])
         if files(work / 'xbd'):
             raise ValueError('Restore populated XBD')
     restored = files(work / 'nuget')
-    simulator = None
+    simulators = []
     for platform, transitive, path in projects:
         for rid in ((simulator_rid, 'ios-arm64') if platform == 'ios' else (catalyst_rid,)):
             name = path.parent.name + '-' + rid
@@ -295,31 +314,21 @@ def main():
                     if missing:
                         raise ValueError(f"{package['id']} resources did not reach the application: {sorted(missing)}")
             if rebuild:
-                simulator = app
+                simulators.append(app)
     if pod_marker.exists():
         raise ValueError('Consumer invoked CocoaPods')
     if files(work / 'xbd') or files(work / 'nuget') != restored:
         raise ValueError('Packed consumers populated XBD or changed restored package bytes')
-    for library in sorted(simulator.rglob('*.dylib')):
-        subprocess.run(['codesign', '--force', '--sign', '-', str(library)], check=True, capture_output=True)
-    subprocess.run(['codesign', '--force', '--deep', '--sign', '-', str(simulator)], check=True, capture_output=True)
     device = subprocess.check_output([str(ROOT / 'tools/e2e/select-simulator.sh')], text=True).strip()
     subprocess.run(['xcrun', 'simctl', 'boot', device], capture_output=True)
     subprocess.run(['xcrun', 'simctl', 'bootstatus', device, '-b'], check=True)
-    subprocess.run(['xcrun', 'simctl', 'uninstall', device, bundle], capture_output=True)
-    subprocess.run(['xcrun', 'simctl', 'install', device, str(simulator)], check=True)
-    subprocess.run(['xcrun', 'simctl', 'launch', device, bundle], check=True)
-    container = subprocess.check_output(['xcrun', 'simctl', 'get_app_container', device, bundle, 'data']).decode().strip()
-    import time
-    result = Path(container) / 'Documents/signin-result.txt'
-    for _ in range(30):
-        if result.exists(): break
-        time.sleep(1)
-    if not result.exists() or not result.read_text().startswith('PASS '):
-        raise ValueError('Sign-In runtime probe failed: ' + (result.read_text() if result.exists() else 'timeout'))
-    if args.combined and ' firebase13=FIRAuth,FIRAnalytics,FIRFirestore' not in result.read_text():
-        raise ValueError('Missing Firebase 13 runtime probe evidence')
-    checks.append(result.read_text())
+    for dotnet, simulator in zip(release.SIGNIN_DOTNET_VERSIONS, simulators):
+        report = launch(device, simulator, bundle)
+        if not report.startswith('PASS ') or ' dotnet=' + dotnet.removeprefix('net') + '.' not in report:
+            raise ValueError(f'Sign-In runtime probe failed on {dotnet}: {report}')
+        if args.combined and ' firebase13=FIRAuth,FIRAnalytics,FIRFirestore' not in report:
+            raise ValueError('Missing Firebase 13 runtime probe evidence')
+        checks.append(report)
     release.write(evidence, {'Success': True, 'FatalError': None,
         'Cases': [{'Success': True, 'Name': name} for name in checks],
         'Checks': checks, 'RuntimeArchitecture': architecture, 'Lane': kind,

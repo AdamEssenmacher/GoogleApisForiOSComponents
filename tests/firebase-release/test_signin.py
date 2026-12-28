@@ -96,9 +96,9 @@ class SignInTests(unittest.TestCase):
     def test_matrix_tracks_host_architecture_without_changing_device(self):
         self.assertEqual(release.signin_checks('arm64'), release.SIGNIN_CHECKS)
         intel = release.signin_checks('x86_64')
-        self.assertIn('ios-direct-iossimulator-x86_64', intel)
-        self.assertIn('maccatalyst-direct-maccatalyst-x86_64', intel)
-        self.assertIn('ios-direct-ios-arm64', intel)
+        self.assertIn('net11-ios-direct-iossimulator-x86_64', intel)
+        self.assertIn('net11-maccatalyst-direct-maccatalyst-x86_64', intel)
+        self.assertIn('net11-ios-direct-ios-arm64', intel)
         with self.assertRaisesRegex(ValueError, 'Unsupported'):
             release.signin_checks('unknown')
 

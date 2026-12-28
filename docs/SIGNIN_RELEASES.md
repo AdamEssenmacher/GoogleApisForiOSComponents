@@ -125,8 +125,9 @@ selectors. Evidence for 10.0 must include `wrapper=wrapperIdentifier`; 9.2-only 
 
 ### 10.1.0 binding update
 
-This section describes `10.1.0.0` through `10.1.0.2`, which are for Firebase 12. The current revision is
-[described below](#10103-binding-revision-for-firebase-13).
+This section describes `10.1.0.0` through `10.1.0.2`, which are for Firebase 12. Later revisions are
+described below for [Firebase 13](#10103-binding-revision-for-firebase-13) and
+[.NET 11](#10104-binding-revision-for-net-11).
 
 The `10.1.0.0` package binds Google Sign-In 10.1.0 with the AppAuth 3.0.0 and GTMAppAuth
 6.0.0 pins introduced for 10.0.0, so the private native dependency versions and the iOS 15.0
@@ -189,6 +190,17 @@ names, such as `GoogleSignIn_GoogleSignIn.bundle`, and the package's build targe
 app. `native-provenance/NATIVE-BUILD.json` in the package records the source revisions, the Xcode
 version and the hash of every native file.
 
+### 10.1.0.4 binding revision for .NET 11
+
+`10.1.0.4` adds `net11.0-ios` and `net11.0-maccatalyst` targets beside the .NET 10 ones, and updates
+the package icon. The native SDK, the managed API and the dependency ranges are those of `10.1.0.3`.
+Each target framework carries its own copy of the static libraries, which about doubles the package.
+
+The consumer matrix builds every application for both .NET versions, and the simulator probe has to
+report from each. Evidence that covers one version only is rejected.
+
+### Release candidate
+
 The candidate contains exactly Sign-In, AppCheckCore, GTMSessionFetcher, PromisesObjC, and
 GoogleUtilities. Shared native frameworks keep their existing owning NuGets. Existing matching
 packages are reused from the feeds; missing destinations can receive the same verified bytes.
@@ -215,7 +227,7 @@ archive otherwise. Fixture staging rejects any major version but 13.
 ## Validation and evidence
 
 The required **Google Sign-In validation** check includes release-tool tests, native package/slice
-inspection, direct/transitive simulator/device/Catalyst consumers, first-build HTTP(S) blocking,
+inspection, direct/transitive simulator/device/Catalyst consumers on .NET 10 and .NET 11, first-build HTTP(S) blocking,
 unchanged NuGet and empty XBD caches, resource uniqueness, and a secret-free simulator probe of
 configuration, singleton, button, and bound native classes/selectors. The same matrix also runs
 with the Firebase 13 Auth/Analytics/Firestore fixtures, which must report a 13.x Firebase runtime.

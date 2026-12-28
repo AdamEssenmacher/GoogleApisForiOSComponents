@@ -31,11 +31,15 @@ feed = load('review_feed', 'scripts/signin-release/integration_feed.py')
 release = feed.release
 
 
+def on_each_dotnet(runtime):
+    return [runtime + ' dotnet=10.0.16', runtime + ' dotnet=11.0.1']
+
+
 class ReviewRegressionTests(unittest.TestCase):
     def test_consumer_probe_matches_candidate_version_in_both_lanes(self):
         release.configure_channel('signin')
         self.addCleanup(release.configure_channel, 'firebase')
-        for version in ('9.1.0', '9.1.0.1', '9.2.0', '9.2.0.1', '10.0.0', '10.0.0.1', '10.1.0', '10.1.0.1', '10.1.0.2', '10.1.0.3'):
+        for version in ('9.1.0', '9.1.0.1', '9.2.0', '9.2.0.1', '10.0.0', '10.0.0.1', '10.1.0', '10.1.0.1', '10.1.0.2', '10.1.0.3', '10.1.0.4'):
             amr = release.version(version) >= release.version('9.2.0')
             wrapper = release.version(version) >= release.version('10.0.0')
             with self.subTest(version=version), tempfile.TemporaryDirectory() as tmp:
@@ -60,7 +64,7 @@ class ReviewRegressionTests(unittest.TestCase):
                         self.assertEqual('BindingProbe.Describe();' in source, transitive)
                         floor = int(re.search(r'selectors < (\d+)', source)[1])
                         self.assertEqual(floor, 73 if wrapper else 71 if amr else 67)
-                        marker = re.search(r' claims=([^";]+)";', source)[1]
+                        marker = re.search(r' claims=([^";]+)" \+ " dotnet=" \+ Environment.Version;', source)[1]
                         self.assertEqual(marker, ('auth_time,amr' if amr else 'auth_time') +
                                          (' wrapper=wrapperIdentifier' if wrapper else '') +
                                          (' firebase13=FIRAuth,FIRAnalytics,FIRFirestore' if combined else ''))
@@ -68,7 +72,7 @@ class ReviewRegressionTests(unittest.TestCase):
                         release.write(folder / (lane + '.json'), dict(
                             Success=True, Cases=[dict(Success=True)], sourceCommit='abc', Lane=lane,
                             packageHashes={p['id']: p['sha256'] for p in packages},
-                            Checks=sorted(release.SIGNIN_CHECKS) + [runtime]))
+                            Checks=sorted(release.SIGNIN_CHECKS) + on_each_dotnet(runtime)))
                 with patch.dict(os.environ, UNIT_TEST_OUTCOME='success', PACKAGE_INSPECTION_OUTCOME='success', BUILD_COMMIT='abc'):
                     release.collect_validation(types.SimpleNamespace(results_dir=folder, package_dir=folder))
 
@@ -251,20 +255,24 @@ class ReviewRegressionTests(unittest.TestCase):
             result = io.BytesIO()
             with zipfile.ZipFile(result, 'w') as z:
                 z.writestr('native-provenance/NATIVE-BUILD.json', json.dumps(record))
-                for platform in ('ios', 'maccatalyst'):
-                    z.writestr(f'lib/net10.0-{platform}26.0/Google.SignIn.resources.zip', sidecar.getvalue())
-                    z.writestr(f'lib/net10.0-{platform}26.0/Google.SignIn.dll', b'{BUILD_COMMIT}' if fault == 'placeholder' else b'abc')
+                for target in ('net10.0-ios26.0', 'net10.0-maccatalyst26.0', 'net11.0-ios27.2', 'net11.0-maccatalyst27.2'):
+                    if fault != 'sidecar' or target != 'net11.0-ios27.2':
+                        z.writestr(f'lib/{target}/Google.SignIn.resources.zip', sidecar.getvalue())
+                    if fault != 'assembly' or target != 'net11.0-ios27.2':
+                        z.writestr(f'lib/{target}/Google.SignIn.dll', b'{BUILD_COMMIT}' if fault == 'placeholder' else b'abc')
                 for n, b in files.items():
                     if '.xcframework/' not in n:
                         z.writestr(validation.packaged_path(n), b)
             return result.getvalue()
 
-        validation.inspect(package(), pins, native.TARGETS, managed)
+        targets = release.declared_targets(ET.parse(native.PROJECT))
+        self.assertEqual(targets, [f'{dotnet}-{p}' for dotnet in release.SIGNIN_DOTNET_VERSIONS for p in ('ios', 'maccatalyst')])
+        validation.inspect(package(), pins, native.TARGETS, managed, targets)
         for fault, message in (('sources', 'other native sources'), ('framework', 'Altered native file'), ('resource', 'Altered native file'),
                                ('missing', 'resources or notices differ'), ('extra', 'frameworks differ'), ('dynamic', 'static library'),
-                               ('placeholder', 'left unfilled')):
+                               ('placeholder', 'left unfilled'), ('assembly', 'Missing assemblies'), ('sidecar', 'native resources: net11.0-ios')):
             with self.subTest(fault=fault), self.assertRaisesRegex(ValueError, message):
-                validation.inspect(package(fault), pins, native.TARGETS, managed)
+                validation.inspect(package(fault), pins, native.TARGETS, managed, targets)
 
     def test_restore_configuration_never_repeats_a_source(self):
         # NuGet merges sources with one address, and packages mapped to the lost one cannot be restored.
@@ -335,7 +343,7 @@ class ReviewRegressionTests(unittest.TestCase):
             packages = [{'id': n, 'sha256': 'expected'} for n in sorted(release.SIGNIN_IDS)]
             release.write(folder / 'manifest.json', {'channel': 'signin', 'packages': packages})
             standalone = dict(Success=True, Cases=[{'Success': True}], sourceCommit='abc', Lane='consumers',
-                              Checks=sorted(release.SIGNIN_CHECKS) + ['PASS classes=8 selectors=58'],
+                              Checks=sorted(release.SIGNIN_CHECKS) + on_each_dotnet('PASS classes=8 selectors=58'),
                               packageHashes={p['id']: p['sha256'] for p in packages})
             release.write(folder / 'consumers.json', standalone)
             args = types.SimpleNamespace(results_dir=folder, package_dir=folder)
@@ -347,11 +355,18 @@ class ReviewRegressionTests(unittest.TestCase):
                 release.write(folder / 'combined.json', combined)
                 with self.assertRaisesRegex(ValueError, 'combined Firebase'):
                     release.collect_validation(args)
-                combined['Checks'] = sorted(release.SIGNIN_CHECKS) + [
-                    'PASS classes=8 selectors=58 firebase13=FIRAuth,FIRAnalytics,FIRFirestore']
+                combined['Checks'] = sorted(release.SIGNIN_CHECKS) + on_each_dotnet(
+                    'PASS classes=8 selectors=58 firebase13=FIRAuth,FIRAnalytics,FIRFirestore')
                 release.write(folder / 'combined.json', combined)
                 release.collect_validation(args)
                 self.assertEqual(release.read(folder / 'validation.json')['combined'], 'passed')
+                # A probe has to run on every .NET version, and only its own version counts.
+                complete = combined['Checks']
+                for checks in (complete[:-1], complete[:-1] + [complete[-1].replace('11.0.1', '10.0.16')],
+                               [c for c in complete if c != 'net11-maccatalyst-transitive-maccatalyst-arm64']):
+                    release.write(folder / 'combined.json', {**combined, 'Checks': checks})
+                    with self.assertRaisesRegex(ValueError, 'platform/runtime matrix'):
+                        release.collect_validation(args)
 
     def test_fixture_feed_enforces_exact_closure_and_versions(self):
         release.configure_channel('signin')
@@ -470,7 +485,7 @@ class ReviewRegressionTests(unittest.TestCase):
                     runtime += ' firebase13=FIRAuth,FIRAnalytics,FIRFirestore'
                 return dict(Success=True, Cases=[dict(Success=True)], sourceCommit='abc', Lane=lane,
                             packageHashes={p['id']: p['sha256'] for p in packages},
-                            Checks=sorted(release.SIGNIN_CHECKS) + [runtime])
+                            Checks=sorted(release.SIGNIN_CHECKS) + on_each_dotnet(runtime))
             with patch.dict(os.environ, UNIT_TEST_OUTCOME='success', PACKAGE_INSPECTION_OUTCOME='success', BUILD_COMMIT='abc'):
                 for missing in ('consumers', 'combined', None):
                     for lane in ('consumers', 'combined'):
@@ -482,7 +497,7 @@ class ReviewRegressionTests(unittest.TestCase):
                         release.collect_validation(args)
                 for counts in ('classes=7 selectors=67', 'classes=8 selectors=66'):
                     incomplete = evidence('consumers', True)
-                    incomplete['Checks'][-1] = 'PASS ' + counts + ' claims=auth_time'
+                    incomplete['Checks'][-1] = 'PASS ' + counts + ' claims=auth_time dotnet=11.0.1'
                     release.write(folder / 'consumers.json', incomplete)
                     with self.assertRaisesRegex(ValueError, 'claims runtime'):
                         release.collect_validation(args)
@@ -500,7 +515,7 @@ class ReviewRegressionTests(unittest.TestCase):
                     runtime += ' firebase13=FIRAuth,FIRAnalytics,FIRFirestore'
                 return dict(Success=True, Cases=[dict(Success=True)], sourceCommit='abc', Lane=lane,
                             packageHashes={p['id']: p['sha256'] for p in packages},
-                            Checks=sorted(release.SIGNIN_CHECKS) + [runtime])
+                            Checks=sorted(release.SIGNIN_CHECKS) + on_each_dotnet(runtime))
             valid = 'PASS classes=8 selectors=71 claims=auth_time,amr'
             with patch.dict(os.environ, UNIT_TEST_OUTCOME='success', PACKAGE_INSPECTION_OUTCOME='success', BUILD_COMMIT='abc'):
                 for lane in ('consumers', 'combined'):
@@ -530,7 +545,7 @@ class ReviewRegressionTests(unittest.TestCase):
                     runtime += ' firebase13=FIRAuth,FIRAnalytics,FIRFirestore'
                 return dict(Success=True, Cases=[dict(Success=True)], sourceCommit='abc', Lane=lane,
                             packageHashes={p['id']: p['sha256'] for p in packages},
-                            Checks=sorted(release.SIGNIN_CHECKS) + [runtime])
+                            Checks=sorted(release.SIGNIN_CHECKS) + on_each_dotnet(runtime))
             valid = 'PASS classes=8 selectors=73 claims=auth_time,amr wrapper=wrapperIdentifier'
             with patch.dict(os.environ, UNIT_TEST_OUTCOME='success', PACKAGE_INSPECTION_OUTCOME='success', BUILD_COMMIT='abc'):
                 for lane in ('consumers', 'combined'):
