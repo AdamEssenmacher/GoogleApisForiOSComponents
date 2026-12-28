@@ -14,8 +14,7 @@ on:
       - "global.json"
       - "Xamarin.Google.sln"
       - "*.cake"
-      - "icons/googleiosmaps_128x128.png"
-      - "icons/googleiosplaces_128x128.png"
+      - "icons/icon.png"
       - "scripts/check-maps-resource-manifest.py"
       # The job selection tooling must validate itself; keep in step with the
       # planner's COVERAGE list (tests/ci/test_foundation_plan.py pins this).

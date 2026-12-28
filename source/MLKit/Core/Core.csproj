@@ -9,7 +9,7 @@
     <RootNamespace>MLKit.Core</RootNamespace>
     <AssemblyName>MLKit.Core</AssemblyName>
     <AssemblyVersion>14.0.0</AssemblyVersion>
-    <FileVersion>14.0.0</FileVersion>
+    <FileVersion>14.0.0.1</FileVersion>
     <IPhoneResourcePrefix>Resources</IPhoneResourcePrefix>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
@@ -21,11 +21,11 @@
     <Authors>Microsoft, Adam Essenmacher</Authors>
     <Owners>Adam Essenmacher</Owners>
     <Copyright>© Microsoft Corporation. All rights reserved. © 2024, Adam Essenmacher.</Copyright>
-    <PackageIcon>firebaseiosmlkit_128x128.png</PackageIcon>
+    <PackageIcon>icon.png</PackageIcon>
     <PackageProjectUrl>https://github.com/AdamEssenmacher/GoogleApisForiOSComponents</PackageProjectUrl>
     <PackageLicenseFile>License.md</PackageLicenseFile>
     <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
-    <PackageVersion>14.0.0</PackageVersion>
+    <PackageVersion>14.0.0.1</PackageVersion>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\AssemblyInfo.cs" />
@@ -37,7 +37,7 @@
     <None Include="Core.targets" Pack="True" PackagePath="buildTransitive/AdamE.MLKit.iOS.Core.targets" />
     <None Include="External-Dependency-Info.txt" Pack="True" PackagePath="THIRD-PARTY-NOTICES.txt" />
     <None Include="License.md" Pack="True" PackagePath="License.md" />
-    <None Include="../../../icons/firebaseiosmlkit_128x128.png" Pack="True" PackagePath="firebaseiosmlkit_128x128.png" />
+    <None Include="../../../icons/icon.png" Pack="True" PackagePath="icon.png" />
   </ItemGroup>
   <ItemGroup>
     <NativeReference Include="..\..\..\externals\GoogleToolboxForMac.xcframework">
