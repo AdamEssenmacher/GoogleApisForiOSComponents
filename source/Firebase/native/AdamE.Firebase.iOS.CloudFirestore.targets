@@ -1,6 +1,6 @@
 <Project>
   <Target Name="_FirebaseNative_AdamE_Firebase_iOS_CloudFirestore" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
-    <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFirestore.13.3.0.1.unpacked')">
+    <ItemGroup Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFirestore.13.3.0.1.unpacked')">
       <_FirebaseUnpacked_AdamE_Firebase_iOS_CloudFirestore Include="$(DeviceSpecificIntermediateOutputPath)FirebaseFirestore.xcframework.zip" />
       <_FirebaseUnpacked_AdamE_Firebase_iOS_CloudFirestore Include="$(DeviceSpecificIntermediateOutputPath)FirebaseFirestoreInternal.xcframework.zip" />
       <_FirebaseUnpacked_AdamE_Firebase_iOS_CloudFirestore Include="$(DeviceSpecificIntermediateOutputPath)absl.xcframework.zip" />
@@ -9,10 +9,10 @@
       <_FirebaseUnpacked_AdamE_Firebase_iOS_CloudFirestore Include="$(DeviceSpecificIntermediateOutputPath)openssl_grpc.xcframework.zip" />
       <_FirebaseUnpacked_AdamE_Firebase_iOS_CloudFirestore_Marker Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFirestore.*.unpacked" />
     </ItemGroup>
-    <RemoveDir Directories="@(_FirebaseUnpacked_AdamE_Firebase_iOS_CloudFirestore)" />
+    <RemoveDir SessionId="$(BuildSessionId)" Directories="@(_FirebaseUnpacked_AdamE_Firebase_iOS_CloudFirestore)" Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFirestore.13.3.0.1.unpacked')" />
     <Delete Files="@(_FirebaseUnpacked_AdamE_Firebase_iOS_CloudFirestore_Marker)" />
-    <MakeDir Directories="$(DeviceSpecificIntermediateOutputPath)" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFirestore.13.3.0.1.unpacked')" />
-    <Touch Files="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFirestore.13.3.0.1.unpacked" AlwaysCreate="true" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFirestore.13.3.0.1.unpacked')" />
+    <MakeDir Directories="$(DeviceSpecificIntermediateOutputPath)" Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFirestore.13.3.0.1.unpacked')" />
+    <Touch Files="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFirestore.13.3.0.1.unpacked" AlwaysCreate="true" Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFirestore.13.3.0.1.unpacked')" />
     <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != ''">
       <FileWrites Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFirestore.13.3.0.1.unpacked" />
       <_LinkNativeExecutableInputs Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFirestore.13.3.0.1.unpacked" />

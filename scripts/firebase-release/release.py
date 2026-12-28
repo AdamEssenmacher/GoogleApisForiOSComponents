@@ -883,11 +883,13 @@ def inspect_package(data, package, packages, new_commit=None):
                 with zipfile.ZipFile(io.BytesIO(archive.read(name))) as native:
                     inspect_native_framework(native, framework, platform,
                                              {'maccatalyst'} if platform == 'maccatalyst' else {'', 'simulator'})
-            if new_commit:
-                # The generated targets carry every framework's link settings.
-                targets_file = f"build/{info['id']}.targets"
-                require(targets_file in names and archive.read(targets_file).decode() == generator.consumer_targets(packed),
-                        f"Delivery targets differ from the ownership manifest: {info['id']}")
+            # Only the generated targets link the frameworks, so a package reused from a feed needs them too:
+            # build/ carries the link settings, and buildTransitive/ brings them to an app behind a library.
+            for folder, content in (('build', generator.consumer_targets(packed)),
+                                    ('buildTransitive', generator.transitive_targets())):
+                targets_file = f"{folder}/{info['id']}.targets"
+                require(targets_file in names and archive.read(targets_file).decode() == content,
+                        f"Delivery targets differ from the ownership manifest: {targets_file}")
         for name in libraries:
             if name.endswith('.resources.zip'):
                 platform = re.match(r'lib/net[0-9.]+-([a-z]+)', name).group(1)

@@ -134,18 +134,21 @@ def remove_other_versions(target, package):
     is newer than that folder. After an update both versions share the name, and the new zip is older
     than the application's last build if the package was packed before it. The unpacked files are as old
     as the archive, so the record of the version is a link input too: without it nothing links again.
+
+    A build from Windows unpacks on the paired Mac. The SDK's RemoveDir also deletes there when it gets
+    the session, and nothing is recorded while no Mac is connected, so the next connected build does it.
     """
     output = '$(DeviceSpecificIntermediateOutputPath)'
     prefix = output + package['package'] + '.'
     marker = prefix + package['version'] + '.unpacked'
-    stale = "'" + output + "' != '' And !Exists('" + marker + "')"
+    stale = "'$(IsMacEnabled)' == 'true' And '" + output + "' != '' And !Exists('" + marker + "')"
     item = '_FirebaseUnpacked_' + package['package'].replace('.', '_')
     group = ET.SubElement(target, 'ItemGroup', Condition=stale)
     for asset in package['assets']:
         if asset['kind'] == 'XCFramework':
             ET.SubElement(group, item, Include=output + framework_name(asset) + '.zip')
     ET.SubElement(group, item + '_Marker', Include=prefix + '*.unpacked')
-    ET.SubElement(target, 'RemoveDir', Directories='@(' + item + ')')
+    ET.SubElement(target, 'RemoveDir', SessionId='$(BuildSessionId)', Directories='@(' + item + ')', Condition=stale)
     ET.SubElement(target, 'Delete', Files='@(' + item + '_Marker)')
     ET.SubElement(target, 'MakeDir', Directories=output, Condition=stale)
     ET.SubElement(target, 'Touch', Files=marker, AlwaysCreate='true', Condition=stale)
@@ -192,10 +195,14 @@ def consumer_targets(package):
     return xml(root)
 
 
+def transitive_targets():
+    root = ET.Element('Project')
+    ET.SubElement(root, 'Import', Project='$(MSBuildThisFileDirectory)../build/$(MSBuildThisFile)')
+    return xml(root)
+
+
 def generate(manifest):
-    transitive = ET.Element('Project')
-    ET.SubElement(transitive, 'Import', Project='$(MSBuildThisFileDirectory)../build/$(MSBuildThisFile)')
-    outputs = {TRANSITIVE: xml(transitive)}
+    outputs = {TRANSITIVE: transitive_targets()}
     for package in manifest['packages']:
         outputs[package['package'] + '.props'] = producer_props(package, manifest['source'])
         outputs[package['package'] + '.targets'] = consumer_targets(package)

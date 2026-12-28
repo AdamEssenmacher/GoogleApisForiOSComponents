@@ -2,6 +2,7 @@ import importlib.util
 import io
 import json
 import os
+from functools import partial
 from pathlib import Path
 import plistlib
 import tempfile
@@ -39,11 +40,13 @@ FAT_MACHO = fat_macho(0x0100000C, 0x01000007)
 
 def package(package_id='AdamE.Firebase.iOS.Core', value='12.12.0', dependency='', commit='abc', extra=None,
             macos=False, macos_slice=True, macos_frameworks='Foundation AppKit',
-            macos_architectures=('arm64', 'x86_64'), macos_binary=None, packed=None, variants=('', 'simulator', 'maccatalyst')):
+            macos_architectures=('arm64', 'x86_64'), macos_binary=None, packed=None, variants=('', 'simulator', 'maccatalyst'),
+            transitive=None):
     """macos adds a net10.0-macos target whose manifest links macos_frameworks; macos_slice controls its native slice.
 
     packed, the package's delivery targets, gives it the layout of the packed Firebase packages: two .NET
     versions sharing one zipped framework per platform, which holds only that platform's slices.
+    transitive is its buildTransitive/ file.
     """
     buffer = io.BytesIO()
     def put(archive, name, data):
@@ -87,6 +90,8 @@ def package(package_id='AdamE.Firebase.iOS.Core', value='12.12.0', dependency=''
                 put(archive, f'lib/net10.0-{platform}/Firebase.Core.resources.zip', frameworks_zip(platform))
         if packed:
             put(archive, f'build/{package_id}.targets', packed)
+        if transitive:
+            put(archive, f'buildTransitive/{package_id}.targets', transitive)
         for name, data in (extra or {}).items():
             put(archive, name, data)
     return buffer.getvalue()
@@ -219,6 +224,8 @@ class ReleaseTests(unittest.TestCase):
             owns(core)
             record, generator = release.packed_package(p)
             targets = generator.consumer_targets(record)
+            transitive = generator.transitive_targets()
+            package = partial(globals()['package'], transitive=transitive)
             # NuGet appends the platform SDK's version to a target framework's name.
             release.inspect_package(package(macos=True, packed=targets), p, scope, 'abc')
             for data, error in ((package(macos=True, packed=targets, variants=('', 'maccatalyst')), 'Missing native platform slices'),
@@ -235,6 +242,13 @@ class ReleaseTests(unittest.TestCase):
                                 (package(macos=True), 'Missing net11.0-ios assembly')):
                 with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
                     release.inspect_package(data, p, scope, 'abc')
+            # A package reused from a feed is inspected without a commit, and still needs both files.
+            for data in (package(macos=True, packed=targets, transitive=None),
+                         package(macos=True, packed=targets, transitive='<Project />'),
+                         package(macos=True, packed='<Project />')):
+                with self.assertRaisesRegex(ValueError, 'Delivery targets differ'):
+                    release.inspect_package(data, p, scope)
+            release.inspect_package(package(macos=True, packed=targets), p, scope)
             # A framework behind a consumer switch is in the package whichever way the switch is set.
             owns(core, switched)
             with self.assertRaisesRegex(ValueError, 'missing=.*AdSupport.xcframework.zip'):

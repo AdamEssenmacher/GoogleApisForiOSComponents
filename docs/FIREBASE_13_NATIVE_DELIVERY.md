@@ -68,6 +68,9 @@ zip's file name, and keeps it while it is newer than the zip. Two versions of a 
 use the same names, so an application updated in place could link the old frameworks
 under the new assemblies. The targets prevent that: they record the package version
 beside the unpacked frameworks, remove those another version left, and link again.
+In a build from Windows the frameworks are unpacked on the paired Mac, so the removal
+passes the build session to the SDK's `RemoveDir`, which then deletes there too. While no
+Mac is connected nothing is removed or recorded, and the next connected build does both.
 
 Static frameworks do not carry their resource bundles into an application, so the
 bundles ship separately and the package's targets add the ones that match the

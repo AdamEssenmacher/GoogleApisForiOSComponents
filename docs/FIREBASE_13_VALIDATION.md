@@ -27,7 +27,8 @@ target added. No package was published from this pass.
   and an app that gets Firestore only through a third-party package link and launch. Release
   device builds link.
 
-Not covered: a physical device, a build from Windows, and hosted Firebase services.
+Not covered: a physical device, a build from Windows, and hosted Firebase services. The removal
+of old frameworks on a paired Mac is checked only against a stand-in for the SDK's task.
 
 ## Firebase 13.3.0
 

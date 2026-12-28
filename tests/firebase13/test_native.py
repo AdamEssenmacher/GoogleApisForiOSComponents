@@ -336,7 +336,9 @@ class NativeTests(unittest.TestCase):
         imports=''.join('<Import Project="'+str(work/folder/(package['package']+'.targets'))+'"/>' for folder in ('build','buildTransitive'))
         target='_FirebaseNative_'+package['package'].replace('.','_')
         project=work/'probe.proj'
-        project.write_text('<Project><PropertyGroup><TargetPlatformIdentifier>ios</TargetPlatformIdentifier><RuntimeIdentifier>iossimulator-arm64</RuntimeIdentifier><OutputType>Exe</OutputType><DeviceSpecificIntermediateOutputPath>obj/</DeviceSpecificIntermediateOutputPath></PropertyGroup>'+imports+'<Target Name="_BeforeCoreCompileInterfaceDefinitions"/><Target Name="Test" DependsOnTargets="_BeforeCoreCompileInterfaceDefinitions"><WriteLinesToFile File="'+str(work/'resources.txt')+'" Lines="@(BundleResource -&gt; &apos;%(LogicalName)&apos;)" Overwrite="true"/><WriteLinesToFile File="'+str(work/'frameworks.txt')+'" Lines="@(NativeReference -&gt; &apos;%(Identity)|%(Kind)|%(ForceLoad)&apos;)" Overwrite="true"/><WriteLinesToFile File="'+str(work/'link.txt')+'" Lines="@(_LinkNativeExecutableInputs)" Overwrite="true"/></Target></Project>')
+        # Stands in for the SDK's RemoveDir, which also deletes on a paired Mac when it gets the session.
+        remove='<UsingTask TaskName="RemoveDir" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll"><ParameterGroup><SessionId/><Directories ParameterType="Microsoft.Build.Framework.ITaskItem[]"/></ParameterGroup><Task><Using Namespace="System.IO"/><Code Type="Fragment" Language="cs"><![CDATA[foreach (var d in Directories ?? new ITaskItem[0]) { File.AppendAllText(@"'+str(work/'removed.txt')+'", SessionId + "|" + d.ItemSpec + "\\n"); if (Directory.Exists(d.ItemSpec)) Directory.Delete(d.ItemSpec, true); }]]></Code></Task></UsingTask>'
+        project.write_text('<Project><PropertyGroup><IsMacEnabled>true</IsMacEnabled><BuildSessionId>session</BuildSessionId><TargetPlatformIdentifier>ios</TargetPlatformIdentifier><RuntimeIdentifier>iossimulator-arm64</RuntimeIdentifier><OutputType>Exe</OutputType><DeviceSpecificIntermediateOutputPath>obj/</DeviceSpecificIntermediateOutputPath></PropertyGroup>'+remove+imports+'<Target Name="_BeforeCoreCompileInterfaceDefinitions"/><Target Name="Test" DependsOnTargets="_BeforeCoreCompileInterfaceDefinitions"><WriteLinesToFile File="'+str(work/'resources.txt')+'" Lines="@(BundleResource -&gt; &apos;%(LogicalName)&apos;)" Overwrite="true"/><WriteLinesToFile File="'+str(work/'frameworks.txt')+'" Lines="@(NativeReference -&gt; &apos;%(Identity)|%(Kind)|%(ForceLoad)&apos;)" Overwrite="true"/><WriteLinesToFile File="'+str(work/'link.txt')+'" Lines="@(_LinkNativeExecutableInputs)" Overwrite="true"/></Target></Project>')
         def build(properties):
             for name in ('resources.txt','frameworks.txt'):(work/name).unlink(missing_ok=True)
             result=subprocess.run(['dotnet','msbuild',str(project),'-t:Test','-nologo']+properties,capture_output=True,text=True)
@@ -415,6 +417,15 @@ class NativeTests(unittest.TestCase):
             # The same version again keeps what is unpacked, so an unchanged build stays incremental.
             unpacked.mkdir(parents=True);build([])
             self.assertTrue(unpacked.exists())
+            # A build from Windows unpacks on the paired Mac: the SDK deletes there only with the session.
+            removed=(work/'removed.txt').read_text().splitlines()
+            self.assertIn('session|obj/GoogleAppMeasurement.xcframework.zip',removed)
+            self.assertTrue(all(line.startswith('session|') for line in removed),removed)
+            # With no Mac connected nothing can be deleted there, so nothing may be recorded either.
+            shutil.rmtree(work/'obj');unpacked.mkdir(parents=True);previous.touch();build(['-p:IsMacEnabled=false'])
+            self.assertFalse(current.exists());self.assertTrue(previous.exists())
+            build([])
+            self.assertTrue(current.exists());self.assertFalse(unpacked.exists())
 
     def test_missing_declared_payload_is_rejected(self):
         m=copy.deepcopy(self.manifest)

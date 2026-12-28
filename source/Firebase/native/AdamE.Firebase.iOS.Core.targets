@@ -1,6 +1,6 @@
 <Project>
   <Target Name="_FirebaseNative_AdamE_Firebase_iOS_Core" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
-    <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Core.13.3.0.1.unpacked')">
+    <ItemGroup Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Core.13.3.0.1.unpacked')">
       <_FirebaseUnpacked_AdamE_Firebase_iOS_Core Include="$(DeviceSpecificIntermediateOutputPath)FirebaseCore.xcframework.zip" />
       <_FirebaseUnpacked_AdamE_Firebase_iOS_Core Include="$(DeviceSpecificIntermediateOutputPath)FirebaseCoreInternal.xcframework.zip" />
       <_FirebaseUnpacked_AdamE_Firebase_iOS_Core Include="$(DeviceSpecificIntermediateOutputPath)leveldb.xcframework.zip" />
@@ -12,10 +12,10 @@
       <_FirebaseUnpacked_AdamE_Firebase_iOS_Core Include="$(DeviceSpecificIntermediateOutputPath)FirebaseSharedSwift.xcframework.zip" />
       <_FirebaseUnpacked_AdamE_Firebase_iOS_Core_Marker Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Core.*.unpacked" />
     </ItemGroup>
-    <RemoveDir Directories="@(_FirebaseUnpacked_AdamE_Firebase_iOS_Core)" />
+    <RemoveDir SessionId="$(BuildSessionId)" Directories="@(_FirebaseUnpacked_AdamE_Firebase_iOS_Core)" Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Core.13.3.0.1.unpacked')" />
     <Delete Files="@(_FirebaseUnpacked_AdamE_Firebase_iOS_Core_Marker)" />
-    <MakeDir Directories="$(DeviceSpecificIntermediateOutputPath)" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Core.13.3.0.1.unpacked')" />
-    <Touch Files="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Core.13.3.0.1.unpacked" AlwaysCreate="true" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Core.13.3.0.1.unpacked')" />
+    <MakeDir Directories="$(DeviceSpecificIntermediateOutputPath)" Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Core.13.3.0.1.unpacked')" />
+    <Touch Files="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Core.13.3.0.1.unpacked" AlwaysCreate="true" Condition="'$(IsMacEnabled)' == 'true' And '$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Core.13.3.0.1.unpacked')" />
     <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != ''">
       <FileWrites Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Core.13.3.0.1.unpacked" />
       <_LinkNativeExecutableInputs Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.Core.13.3.0.1.unpacked" />
