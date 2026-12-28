@@ -10,7 +10,7 @@
     <RootNamespace>Google.GoogleDataTransport</RootNamespace>
     <AssemblyName>Google.GoogleDataTransport</AssemblyName>
     <AssemblyVersion>10.1.1.2</AssemblyVersion>
-    <FileVersion>10.1.1.2</FileVersion>
+    <FileVersion>10.1.1.3</FileVersion>
     <IPhoneResourcePrefix>Resources</IPhoneResourcePrefix>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <CompressBindingResourcePackage>true</CompressBindingResourcePackage>
@@ -25,14 +25,16 @@
     <Owners>Adam Essenmacher</Owners>
     <Copyright>© Microsoft Corporation. All rights reserved. © 2024, Adam Essenmacher.</Copyright>
     <PackageProjectUrl>https://github.com/AdamEssenmacher/GoogleApisForiOSComponents</PackageProjectUrl>
+    <PackageIcon>icon.png</PackageIcon>
     <PackageLicenseFile>License.md</PackageLicenseFile>
     <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
-    <PackageVersion>10.1.1.2</PackageVersion>
+    <PackageVersion>10.1.1.3</PackageVersion>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\AssemblyInfo.cs" Condition="'$(Firebase13BuildInfoPath)' == ''" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="../../../icons/icon.png" Pack="True" PackagePath="icon.png" />
     <None Include="License.md" Pack="True" PackagePath="License.md" />
   </ItemGroup>
   <ItemGroup>
