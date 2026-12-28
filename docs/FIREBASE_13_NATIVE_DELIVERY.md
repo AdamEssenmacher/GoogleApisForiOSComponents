@@ -58,7 +58,16 @@ for every target framework: Firestore would then be about 316 MB, past nuget.org
 
 The frameworks therefore reach an application through the package's build targets, not
 through the assembly. An application that excludes a package's `build` or
-`buildTransitive` assets does not link its frameworks.
+`buildTransitive` assets does not link its frameworks. NuGet also takes a file in
+`build/` as support for every target framework, so a project the package has no assembly
+for, such as an Android target beside an iOS one, restores the package and gets nothing
+from it.
+
+The Apple SDK unpacks each framework into the application's `obj` folder, under the
+zip's file name, and keeps it while it is newer than the zip. Two versions of a package
+use the same names, so an application updated in place could link the old frameworks
+under the new assemblies. The targets prevent that: they record the package version
+beside the unpacked frameworks, remove those another version left, and link again.
 
 Static frameworks do not carry their resource bundles into an application, so the
 bundles ship separately and the package's targets add the ones that match the

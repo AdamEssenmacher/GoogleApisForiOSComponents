@@ -127,11 +127,39 @@ def producer_props(package, source):
     return xml(root)
 
 
+def remove_other_versions(target, package):
+    """Drop frameworks another version of the package left in the application's obj folder.
+
+    The SDK unpacks a framework's zip into a folder named after the file, and again only when the zip
+    is newer than that folder. After an update both versions share the name, and the new zip is older
+    than the application's last build if the package was packed before it. The unpacked files are as old
+    as the archive, so the record of the version is a link input too: without it nothing links again.
+    """
+    output = '$(DeviceSpecificIntermediateOutputPath)'
+    prefix = output + package['package'] + '.'
+    marker = prefix + package['version'] + '.unpacked'
+    stale = "'" + output + "' != '' And !Exists('" + marker + "')"
+    item = '_FirebaseUnpacked_' + package['package'].replace('.', '_')
+    group = ET.SubElement(target, 'ItemGroup', Condition=stale)
+    for asset in package['assets']:
+        if asset['kind'] == 'XCFramework':
+            ET.SubElement(group, item, Include=output + framework_name(asset) + '.zip')
+    ET.SubElement(group, item + '_Marker', Include=prefix + '*.unpacked')
+    ET.SubElement(target, 'RemoveDir', Directories='@(' + item + ')')
+    ET.SubElement(target, 'Delete', Files='@(' + item + '_Marker)')
+    ET.SubElement(target, 'MakeDir', Directories=output, Condition=stale)
+    ET.SubElement(target, 'Touch', Files=marker, AlwaysCreate='true', Condition=stale)
+    group = ET.SubElement(target, 'ItemGroup', Condition="'" + output + "' != ''")
+    ET.SubElement(group, 'FileWrites', Include=marker)
+    ET.SubElement(group, '_LinkNativeExecutableInputs', Include=marker)
+
+
 def consumer_targets(package):
     root = ET.Element('Project')
     target = ET.SubElement(root, 'Target', Name='_FirebaseNative_' + package['package'].replace('.', '_'),
                            BeforeTargets='_BeforeCoreCompileInterfaceDefinitions',
                            Condition=ACTIVE.format(platforms=platform_condition(package_platforms(package), '$(TargetPlatformIdentifier)')))
+    remove_other_versions(target, package)
     for asset in package['assets']:
         if asset['kind'] == 'XCFramework':
             conditions = [asset['condition']] if is_switchable(asset) else []

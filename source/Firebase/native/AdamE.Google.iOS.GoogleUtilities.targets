@@ -1,5 +1,17 @@
 <Project>
   <Target Name="_FirebaseNative_AdamE_Google_iOS_GoogleUtilities" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+    <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleUtilities.8.1.6.0.unpacked')">
+      <_FirebaseUnpacked_AdamE_Google_iOS_GoogleUtilities Include="$(DeviceSpecificIntermediateOutputPath)GoogleUtilities.xcframework.zip" />
+      <_FirebaseUnpacked_AdamE_Google_iOS_GoogleUtilities_Marker Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleUtilities.*.unpacked" />
+    </ItemGroup>
+    <RemoveDir Directories="@(_FirebaseUnpacked_AdamE_Google_iOS_GoogleUtilities)" />
+    <Delete Files="@(_FirebaseUnpacked_AdamE_Google_iOS_GoogleUtilities_Marker)" />
+    <MakeDir Directories="$(DeviceSpecificIntermediateOutputPath)" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleUtilities.8.1.6.0.unpacked')" />
+    <Touch Files="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleUtilities.8.1.6.0.unpacked" AlwaysCreate="true" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleUtilities.8.1.6.0.unpacked')" />
+    <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != ''">
+      <FileWrites Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleUtilities.8.1.6.0.unpacked" />
+      <_LinkNativeExecutableInputs Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleUtilities.8.1.6.0.unpacked" />
+    </ItemGroup>
     <ItemGroup>
       <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/GoogleUtilities.xcframework.zip">
         <Kind>Framework</Kind>

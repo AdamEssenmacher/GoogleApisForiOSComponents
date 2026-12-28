@@ -1,5 +1,17 @@
 <Project>
   <Target Name="_FirebaseNative_AdamE_Google_iOS_PromisesObjC" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+    <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.PromisesObjC.2.4.1.2.unpacked')">
+      <_FirebaseUnpacked_AdamE_Google_iOS_PromisesObjC Include="$(DeviceSpecificIntermediateOutputPath)FBLPromises.xcframework.zip" />
+      <_FirebaseUnpacked_AdamE_Google_iOS_PromisesObjC_Marker Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.PromisesObjC.*.unpacked" />
+    </ItemGroup>
+    <RemoveDir Directories="@(_FirebaseUnpacked_AdamE_Google_iOS_PromisesObjC)" />
+    <Delete Files="@(_FirebaseUnpacked_AdamE_Google_iOS_PromisesObjC_Marker)" />
+    <MakeDir Directories="$(DeviceSpecificIntermediateOutputPath)" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.PromisesObjC.2.4.1.2.unpacked')" />
+    <Touch Files="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.PromisesObjC.2.4.1.2.unpacked" AlwaysCreate="true" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.PromisesObjC.2.4.1.2.unpacked')" />
+    <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != ''">
+      <FileWrites Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.PromisesObjC.2.4.1.2.unpacked" />
+      <_LinkNativeExecutableInputs Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.PromisesObjC.2.4.1.2.unpacked" />
+    </ItemGroup>
     <ItemGroup>
       <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/FBLPromises.xcframework.zip">
         <Kind>Framework</Kind>

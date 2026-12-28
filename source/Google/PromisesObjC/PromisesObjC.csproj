@@ -34,7 +34,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="License.md" Pack="True" PackagePath="License.md" />
-    <None Include="../../../docs/NUGET_README.md" Pack="True" PackagePath="NUGET_README.md" />
+    <None Include="../../../docs/FIREBASE_SUPPORT_NUGET_README.md" Pack="True" PackagePath="NUGET_README.md" />
   </ItemGroup>
   <ItemGroup>
     <ObjcBindingApiDefinition Include="ApiDefinition.cs" />

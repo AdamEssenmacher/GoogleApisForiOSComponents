@@ -336,7 +336,7 @@ class NativeTests(unittest.TestCase):
         imports=''.join('<Import Project="'+str(work/folder/(package['package']+'.targets'))+'"/>' for folder in ('build','buildTransitive'))
         target='_FirebaseNative_'+package['package'].replace('.','_')
         project=work/'probe.proj'
-        project.write_text('<Project><PropertyGroup><TargetPlatformIdentifier>ios</TargetPlatformIdentifier><RuntimeIdentifier>iossimulator-arm64</RuntimeIdentifier><OutputType>Exe</OutputType></PropertyGroup>'+imports+'<Target Name="_BeforeCoreCompileInterfaceDefinitions"/><Target Name="Test" DependsOnTargets="_BeforeCoreCompileInterfaceDefinitions"><WriteLinesToFile File="'+str(work/'resources.txt')+'" Lines="@(BundleResource -&gt; &apos;%(LogicalName)&apos;)" Overwrite="true"/><WriteLinesToFile File="'+str(work/'frameworks.txt')+'" Lines="@(NativeReference -&gt; &apos;%(Identity)|%(Kind)|%(ForceLoad)&apos;)" Overwrite="true"/></Target></Project>')
+        project.write_text('<Project><PropertyGroup><TargetPlatformIdentifier>ios</TargetPlatformIdentifier><RuntimeIdentifier>iossimulator-arm64</RuntimeIdentifier><OutputType>Exe</OutputType><DeviceSpecificIntermediateOutputPath>obj/</DeviceSpecificIntermediateOutputPath></PropertyGroup>'+imports+'<Target Name="_BeforeCoreCompileInterfaceDefinitions"/><Target Name="Test" DependsOnTargets="_BeforeCoreCompileInterfaceDefinitions"><WriteLinesToFile File="'+str(work/'resources.txt')+'" Lines="@(BundleResource -&gt; &apos;%(LogicalName)&apos;)" Overwrite="true"/><WriteLinesToFile File="'+str(work/'frameworks.txt')+'" Lines="@(NativeReference -&gt; &apos;%(Identity)|%(Kind)|%(ForceLoad)&apos;)" Overwrite="true"/><WriteLinesToFile File="'+str(work/'link.txt')+'" Lines="@(_LinkNativeExecutableInputs)" Overwrite="true"/></Target></Project>')
         def build(properties):
             for name in ('resources.txt','frameworks.txt'):(work/name).unlink(missing_ok=True)
             result=subprocess.run(['dotnet','msbuild',str(project),'-t:Test','-nologo']+properties,capture_output=True,text=True)
@@ -392,6 +392,29 @@ class NativeTests(unittest.TestCase):
                     self.assertEqual({f.split('|')[0].split('frameworks/')[1] for f in frameworks},linked)
                     self.assertEqual(len(frameworks),len(linked))
                     self.assertTrue(all(f.split('|')[1:]==['Framework','True'] for f in frameworks),frameworks)
+
+    def test_an_updated_package_does_not_link_the_frameworks_unpacked_from_another_version(self):
+        p=next(p for p in self.manifest['packages'] if p['id']=='Google.AppMeasurement')
+        with tempfile.TemporaryDirectory() as tmp:
+            work=Path(tmp).resolve();build=self.consumer_fixture(work,p)
+            # The SDK unpacks into a folder named after the zip, and keeps it while it is newer than the zip.
+            unpacked=work/'obj/GoogleAppMeasurement.xcframework.zip/GoogleAppMeasurement.xcframework'
+            another=work/'obj/FirebaseAuth.xcframework.zip'
+            current=work/'obj'/(p['package']+'.'+p['version']+'.unpacked')
+            previous=work/'obj'/(p['package']+'.13.0.0.0.unpacked')
+            for label,markers in (('no record',()),('updated',(previous,))):
+                with self.subTest(label=label):
+                    shutil.rmtree(work/'obj',ignore_errors=True)
+                    unpacked.mkdir(parents=True);another.mkdir()
+                    for marker in markers:marker.touch()
+                    build([])
+                    self.assertFalse(unpacked.exists());self.assertFalse(previous.exists())
+                    self.assertTrue(current.exists());self.assertTrue(another.exists())
+            # The unpacked files are older than the last build, so this record is what makes it link again.
+            self.assertEqual((work/'link.txt').read_text().split(),['obj/'+current.name])
+            # The same version again keeps what is unpacked, so an unchanged build stays incremental.
+            unpacked.mkdir(parents=True);build([])
+            self.assertTrue(unpacked.exists())
 
     def test_missing_declared_payload_is_rejected(self):
         m=copy.deepcopy(self.manifest)

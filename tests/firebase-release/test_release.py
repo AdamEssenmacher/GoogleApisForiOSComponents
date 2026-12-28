@@ -213,7 +213,7 @@ class ReleaseTests(unittest.TestCase):
                         'condition': "'$(WithoutAdIdSupport)' != 'true'"}
             def owns(*assets):
                 release.write(root / 'source/Firebase/native-assets.json',
-                              {'packages': [{'id': 'Firebase.Core', 'package': 'AdamE.Firebase.iOS.Core', 'assets': list(assets)}]})
+                              {'packages': [{'id': 'Firebase.Core', 'package': 'AdamE.Firebase.iOS.Core', 'version': '12.12.0', 'assets': list(assets)}]})
             p = {**self.p, 'project': 'Core.csproj'}
             scope = {p['id']: p}
             owns(core)

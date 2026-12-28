@@ -19,7 +19,11 @@ a release of this layout needs new package versions.
   The iOS simulator and native macOS apps launched; device and Mac Catalyst apps were built only.
 - **End-to-end lanes.** The binding-surface lanes pass on both .NET versions: 1,811 members on iOS
   and 1,631 on macOS. The smoke, nullability and Firestore lanes pass on .NET 10. On .NET 11 the
-  iOS host needs the static registrar, which it now sets.
+  iOS host needs the static registrar, which it sets for that version only.
+- **Updating in place.** An application built against a stand-in for an earlier release, with
+  Firebase 13.1.1's FirebaseCore, links 13.3.0 after the package is updated and its `obj` folder
+  kept. Rebuilds without a change still skip linking. The published 13.1.1 and 13.3.0 packages keep
+  the old framework in that case, so an update between them needs a clean build.
 - **Mixed and indirect use.** On both .NET versions, an app with the published Sign-In 10.1.0.3
   and an app that gets Firestore only through a third-party package link and launch. Release
   device builds link.

@@ -1,5 +1,17 @@
 <Project>
   <Target Name="_FirebaseNative_AdamE_Firebase_iOS_ABTesting" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+    <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.ABTesting.13.3.0.0.unpacked')">
+      <_FirebaseUnpacked_AdamE_Firebase_iOS_ABTesting Include="$(DeviceSpecificIntermediateOutputPath)FirebaseABTesting.xcframework.zip" />
+      <_FirebaseUnpacked_AdamE_Firebase_iOS_ABTesting_Marker Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.ABTesting.*.unpacked" />
+    </ItemGroup>
+    <RemoveDir Directories="@(_FirebaseUnpacked_AdamE_Firebase_iOS_ABTesting)" />
+    <Delete Files="@(_FirebaseUnpacked_AdamE_Firebase_iOS_ABTesting_Marker)" />
+    <MakeDir Directories="$(DeviceSpecificIntermediateOutputPath)" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.ABTesting.13.3.0.0.unpacked')" />
+    <Touch Files="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.ABTesting.13.3.0.0.unpacked" AlwaysCreate="true" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.ABTesting.13.3.0.0.unpacked')" />
+    <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != ''">
+      <FileWrites Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.ABTesting.13.3.0.0.unpacked" />
+      <_LinkNativeExecutableInputs Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.ABTesting.13.3.0.0.unpacked" />
+    </ItemGroup>
     <ItemGroup>
       <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/FirebaseABTesting.xcframework.zip">
         <LinkerFlags>-ObjC -lc++ -lz</LinkerFlags>

@@ -18,7 +18,7 @@
     <ProvisioningType>manual</ProvisioningType>
     <!-- As in the macOS host: types registered at run time, the .NET 11 simulator default, leave out the
          Objective-C protocols the bindings declare, and the surface probes look those up. -->
-    <Registrar>static</Registrar>
+    <Registrar Condition="'$(E2EDotnetVersion)' == 'net11.0'">static</Registrar>
     <EnableNullabilityValidation>false</EnableNullabilityValidation>
     <RuntimeDriftCase></RuntimeDriftCase>
     <RuntimeDriftCaseMethod></RuntimeDriftCaseMethod>

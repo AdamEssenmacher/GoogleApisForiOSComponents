@@ -1,5 +1,17 @@
 <Project>
   <Target Name="_FirebaseNative_AdamE_Firebase_iOS_CloudFunctions" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
+    <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFunctions.13.3.0.0.unpacked')">
+      <_FirebaseUnpacked_AdamE_Firebase_iOS_CloudFunctions Include="$(DeviceSpecificIntermediateOutputPath)FirebaseFunctions.xcframework.zip" />
+      <_FirebaseUnpacked_AdamE_Firebase_iOS_CloudFunctions_Marker Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFunctions.*.unpacked" />
+    </ItemGroup>
+    <RemoveDir Directories="@(_FirebaseUnpacked_AdamE_Firebase_iOS_CloudFunctions)" />
+    <Delete Files="@(_FirebaseUnpacked_AdamE_Firebase_iOS_CloudFunctions_Marker)" />
+    <MakeDir Directories="$(DeviceSpecificIntermediateOutputPath)" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFunctions.13.3.0.0.unpacked')" />
+    <Touch Files="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFunctions.13.3.0.0.unpacked" AlwaysCreate="true" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFunctions.13.3.0.0.unpacked')" />
+    <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != ''">
+      <FileWrites Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFunctions.13.3.0.0.unpacked" />
+      <_LinkNativeExecutableInputs Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Firebase.iOS.CloudFunctions.13.3.0.0.unpacked" />
+    </ItemGroup>
     <ItemGroup>
       <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/FirebaseFunctions.xcframework.zip">
         <LinkerFlags>-ObjC -lc++</LinkerFlags>
