@@ -245,7 +245,7 @@ Notes on the Firebase 12 releases are in the [12.19.3](docs/firebase-12.19.3-upd
 | `Places` | `7.4.0.4` | `7.4.0.4` |
 | `SignIn` | `10.1.0.3` | `10.1.0.2` |
 
-This checkout already contains newer package revisions of Maps (`9.2.0.11`) and Places (`7.4.0.5`), which are not published. Their bindings and native SDK versions are unchanged.
+This checkout already contains Maps `9.3.0`, with the Maps 9.3.0 SDK and .NET 11 targets, and Places `7.4.0.5`, whose binding and native SDK are unchanged. Neither is published.
 
 #### Google support packages (`AdamE.Google.iOS.*`)
 
