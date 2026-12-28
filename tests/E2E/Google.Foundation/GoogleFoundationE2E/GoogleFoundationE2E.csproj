@@ -21,7 +21,7 @@
   <PropertyGroup>
     <GoogleE2ETarget Condition="'$(GoogleE2ETarget)' == ''">Places</GoogleE2ETarget>
     <PlacesPackageVersion Condition="'$(PlacesPackageVersion)' == ''">7.4.0.5</PlacesPackageVersion>
-    <MapsPackageVersion Condition="'$(MapsPackageVersion)' == ''">9.3.0</MapsPackageVersion>
+    <MapsPackageVersion Condition="'$(MapsPackageVersion)' == ''">9.4.0</MapsPackageVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Platform)' == ''">
