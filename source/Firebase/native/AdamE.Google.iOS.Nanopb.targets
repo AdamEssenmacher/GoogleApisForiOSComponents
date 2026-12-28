@@ -1,16 +1,16 @@
 <Project>
   <Target Name="_FirebaseNative_AdamE_Google_iOS_Nanopb" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
-    <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.Nanopb.3.30910.0.11.unpacked')">
+    <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.Nanopb.3.30910.0.12.unpacked')">
       <_FirebaseUnpacked_AdamE_Google_iOS_Nanopb Include="$(DeviceSpecificIntermediateOutputPath)nanopb.xcframework.zip" />
       <_FirebaseUnpacked_AdamE_Google_iOS_Nanopb_Marker Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.Nanopb.*.unpacked" />
     </ItemGroup>
     <RemoveDir Directories="@(_FirebaseUnpacked_AdamE_Google_iOS_Nanopb)" />
     <Delete Files="@(_FirebaseUnpacked_AdamE_Google_iOS_Nanopb_Marker)" />
-    <MakeDir Directories="$(DeviceSpecificIntermediateOutputPath)" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.Nanopb.3.30910.0.11.unpacked')" />
-    <Touch Files="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.Nanopb.3.30910.0.11.unpacked" AlwaysCreate="true" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.Nanopb.3.30910.0.11.unpacked')" />
+    <MakeDir Directories="$(DeviceSpecificIntermediateOutputPath)" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.Nanopb.3.30910.0.12.unpacked')" />
+    <Touch Files="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.Nanopb.3.30910.0.12.unpacked" AlwaysCreate="true" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.Nanopb.3.30910.0.12.unpacked')" />
     <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != ''">
-      <FileWrites Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.Nanopb.3.30910.0.11.unpacked" />
-      <_LinkNativeExecutableInputs Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.Nanopb.3.30910.0.11.unpacked" />
+      <FileWrites Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.Nanopb.3.30910.0.12.unpacked" />
+      <_LinkNativeExecutableInputs Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.Nanopb.3.30910.0.12.unpacked" />
     </ItemGroup>
     <ItemGroup>
       <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/nanopb.xcframework.zip">

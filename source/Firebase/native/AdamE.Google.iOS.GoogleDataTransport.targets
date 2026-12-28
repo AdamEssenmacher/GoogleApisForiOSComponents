@@ -1,16 +1,16 @@
 <Project>
   <Target Name="_FirebaseNative_AdamE_Google_iOS_GoogleDataTransport" BeforeTargets="_BeforeCoreCompileInterfaceDefinitions" Condition="'$(IsBindingProject)' != 'true' And '$(DesignTimeBuild)' != 'true' And '$(IsCrossTargetingBuild)' != 'true' And ('$(TargetPlatformIdentifier)' == 'ios' Or '$(TargetPlatformIdentifier)' == 'maccatalyst' Or '$(TargetPlatformIdentifier)' == 'macos') And ('$(OutputType)' != 'Library' Or '$(IsAppExtension)' == 'True')">
-    <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.2.unpacked')">
+    <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.3.unpacked')">
       <_FirebaseUnpacked_AdamE_Google_iOS_GoogleDataTransport Include="$(DeviceSpecificIntermediateOutputPath)GoogleDataTransport.xcframework.zip" />
       <_FirebaseUnpacked_AdamE_Google_iOS_GoogleDataTransport_Marker Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.*.unpacked" />
     </ItemGroup>
     <RemoveDir Directories="@(_FirebaseUnpacked_AdamE_Google_iOS_GoogleDataTransport)" />
     <Delete Files="@(_FirebaseUnpacked_AdamE_Google_iOS_GoogleDataTransport_Marker)" />
-    <MakeDir Directories="$(DeviceSpecificIntermediateOutputPath)" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.2.unpacked')" />
-    <Touch Files="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.2.unpacked" AlwaysCreate="true" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.2.unpacked')" />
+    <MakeDir Directories="$(DeviceSpecificIntermediateOutputPath)" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.3.unpacked')" />
+    <Touch Files="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.3.unpacked" AlwaysCreate="true" Condition="'$(DeviceSpecificIntermediateOutputPath)' != '' And !Exists('$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.3.unpacked')" />
     <ItemGroup Condition="'$(DeviceSpecificIntermediateOutputPath)' != ''">
-      <FileWrites Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.2.unpacked" />
-      <_LinkNativeExecutableInputs Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.2.unpacked" />
+      <FileWrites Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.3.unpacked" />
+      <_LinkNativeExecutableInputs Include="$(DeviceSpecificIntermediateOutputPath)AdamE.Google.iOS.GoogleDataTransport.10.1.1.3.unpacked" />
     </ItemGroup>
     <ItemGroup>
       <NativeReference Include="$(MSBuildThisFileDirectory)frameworks/$(TargetPlatformIdentifier.ToLowerInvariant())/GoogleDataTransport.xcframework.zip">
