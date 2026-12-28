@@ -117,8 +117,11 @@ def packaged_path(name):
     return RESOURCES + name[len('resources/'):] if name.startswith('resources/') else name
 
 
-def inspect(data, pins, frameworks, managed_source):
-    """Compare the package with the record of the native build it was packed from."""
+def inspect(data, pins, frameworks, managed_source, targets):
+    """Compare the package with the record of the native build it was packed from.
+
+    targets are the project's target frameworks; each has its own assembly and copy of the frameworks.
+    """
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         names = {n for n in archive.namelist() if not n.endswith('/')}
         record = json.loads(archive.read('native-provenance/NATIVE-BUILD.json'))
@@ -136,17 +139,17 @@ def inspect(data, pins, frameworks, managed_source):
             if not any(n.startswith('native-notices/' + repository + '-') for n in loose):
                 raise ValueError('Missing upstream licence: ' + repository)
         assemblies = [n for n in names if n.endswith('/Google.SignIn.dll')]
-        if len(assemblies) != 2 or any(b'{BUILD_' in archive.read(n) for n in assemblies):
+        if len(assemblies) != len(targets) or any(b'{BUILD_' in archive.read(n) for n in assemblies):
             raise ValueError('Missing assemblies, or build information left unfilled')
-        for platform in ('ios', 'maccatalyst'):
-            sidecars = [n for n in names if n.startswith('lib/net10.0-' + platform) and n.endswith('.resources.zip')]
+        for target in targets:
+            sidecars = [n for n in names if n.startswith('lib/') and release.built_for(n.split('/')[1], target) and n.endswith('.resources.zip')]
             if len(sidecars) != 1:
-                raise ValueError('Missing/duplicate native resources: ' + platform)
+                raise ValueError('Missing/duplicate native resources: ' + target)
             with zipfile.ZipFile(io.BytesIO(archive.read(sidecars[0]))) as sidecar:
                 read, entries = sidecar.read, {n for n in sidecar.namelist() if not n.endswith('/')}
                 references = {r.attrib['Name'] for r in ET.fromstring(read('manifest')).findall('NativeReference')}
                 if references != {f + '.xcframework' for f in frameworks} or entries != set(native) | {'manifest'}:
-                    raise ValueError('Packed frameworks differ from the native build: ' + platform)
+                    raise ValueError('Packed frameworks differ from the native build: ' + target)
                 for name, expected in native.items():
                     if hashlib.sha256(read(name)).hexdigest() != expected:
                         raise ValueError('Altered native file: ' + name)
@@ -174,7 +177,8 @@ def main():
         if any(d['id'] == 'Xamarin.Build.Download' for d in release.package_info(data)['dependencies']):
             raise ValueError('Packed Sign-In closure unexpectedly depends on XBD')
         if package['id'] == release.SIGNIN_ROOT_ID:
-            inspect(data, pins, native.TARGETS, (ROOT / 'source/Google/SignIn/Enums.cs').read_text())
+            inspect(data, pins, native.TARGETS, (ROOT / 'source/Google/SignIn/Enums.cs').read_text(),
+                    release.declared_targets(ET.parse(native.PROJECT)))
             evidence = ROOT / 'output/signin-resolution'
             evidence.mkdir(parents=True, exist_ok=True)
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
