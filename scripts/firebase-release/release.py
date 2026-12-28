@@ -46,7 +46,9 @@ SIGNIN_CHECKS |= {f"{v.removesuffix('.0')}-ios-direct-iossimulator-arm64-rebuild
 # one it depends on does, so its version can name every release.
 DOWNLOAD_CHANNELS = {
     'maps': {'label': 'Google Maps', 'tagPrefix': 'google-maps-v', 'root': 'AdamE.Google.iOS.Maps', 'target': 'Maps',
-             'packages': ('AdamE.Google.iOS.Maps',)},
+             'packages': ('AdamE.Google.iOS.Maps',),
+             # Each .NET version the package targets has simulator evidence of its own.
+             'dotnet': ('net10.0', 'net11.0')},
     'places': {'label': 'Google Places', 'tagPrefix': 'google-places-v', 'root': 'AdamE.Google.iOS.Places', 'target': 'Places',
                'packages': ('AdamE.Google.iOS.Places',)},
     'mlkit': {'label': 'ML Kit Barcode Scanning', 'tagPrefix': 'mlkit-barcode-scanning-v',
@@ -738,7 +740,15 @@ def binding_assembly(package_id):
     return package_id.removeprefix('AdamE.').replace('.iOS.', '.')
 
 
-def download_package_files(package_id, icon):
+def download_targets(package):
+    """The target frameworks a download-only package's project builds."""
+    project = ET.parse(ROOT / package['project'])
+    declared = [e.text for name in ('TargetFrameworks', 'TargetFramework') for e in project.iter(name) if e.text]
+    require(bool(declared), f"No target framework in {package['project']}")
+    return declared[0].split(';')
+
+
+def download_package_files(package_id, icon, targets):
     """Every file a download-only package may hold: the binding, its hook, and NuGet's own metadata."""
     assembly = re.escape(binding_assembly(package_id))
     name = re.escape(package_id)
@@ -748,7 +758,7 @@ def download_package_files(package_id, icon):
     return re.compile(
         rf'{notices}{name}\.nuspec|_rels/\.rels|\[Content_Types\]\.xml|\.signature\.p7s|License\.md|{re.escape(icon)}|'
         rf'package/services/metadata/core-properties/[^/]+\.psmdcp|(build|buildTransitive)/{name}\.targets|'
-        rf'lib/net10\.0-ios[0-9.]*/{assembly}\.({kinds})')
+        rf"lib/({'|'.join(map(re.escape, targets))})[0-9.]*/{assembly}\.({kinds})")
 
 
 def embedded_framework_files(framework):
@@ -786,12 +796,14 @@ def inspect_download_package(data, package, packages=None, new_commit=None):
     # An allow-list, because an SDK binary can be packed under any name or folder.
     icon = info['icon'] or ''
     require(bool(re.fullmatch(r'[^/]+\.png', icon)), f"Expected a root PNG package icon: {info['id']}")
-    allowed = download_package_files(info['id'], icon)
+    targets = download_targets(package)
+    allowed = download_package_files(info['id'], icon, targets)
     unexpected = sorted(n for n in names if not n.endswith('/') and not allowed.fullmatch(n))
     require(not unexpected, f"Unexpected files in a download-only package: {info['id']} ({', '.join(unexpected[:5])})")
     assembly = binding_assembly(info['id']) + '.dll'
-    require(any(re.fullmatch(r'lib/net10\.0-ios[0-9.]*/' + re.escape(assembly), n) for n in names),
-            f"Missing net10.0-ios assembly {assembly}: {info['id']}")
+    for target in targets:
+        require(any(n.startswith('lib/') and n.endswith('/' + assembly) and built_for(n.split('/')[1], target) for n in names),
+                f"Missing {target} assembly {assembly}: {info['id']}")
     # A pod is downloaded by the consumer unless it is the framework this package builds and carries.
     embedded = extras.get('framework')
     downloaded = [p for p in package.get('pods') or [] if f"{p['Name']}.xcframework" != embedded]
@@ -1013,8 +1025,9 @@ def collect_validation(args):
     for name, variable in outcomes.items():
         require(os.environ.get(variable) == 'success', f'{name} did not succeed')
         results[name] = 'passed'
-    for name in [v for v in VALIDATIONS if v not in outcomes]:
-        result = read(Path(args.results_dir) / (name + '.json'))
+    versions = DOWNLOAD_CHANNELS.get(CHANNEL, {}).get('dotnet')
+    for name, dotnet in [(v, d) for v in VALIDATIONS if v not in outcomes for d in versions or (None,)]:
+        result = read(Path(args.results_dir) / (f'{name}-{dotnet}.json' if dotnet else name + '.json'))
         require(result.get('Success') is True and not result.get('FatalError'), f'{name} failed')
         cases = result.get('Cases', [])
         require(cases and all(c.get('Success') is True for c in cases), f'{name} has missing or failed cases')
@@ -1025,6 +1038,8 @@ def collect_validation(args):
             require(result.get('Target') == DOWNLOAD_CHANNELS[CHANNEL]['target'], f'{name} evidence is for another package')
             require(version(result.get('PackageVersion') or '0.0.0') == version(root_package(manifest['packages'])['version']),
                     f'{name} evidence is for another package version')
+            require(not dotnet or 'net{0}.{1}'.format(*(result.get('DotnetVersion') or '0.0').split('.')) == dotnet,
+                    f'{name} evidence is not from {dotnet}')
             missing = sorted(DOWNLOAD_CHANNELS[CHANNEL].get('cases', set()) - {c.get('Name') for c in cases})
             require(not missing, f"{name} evidence is missing cases: {', '.join(missing)}")
         if CHANNEL == 'signin':

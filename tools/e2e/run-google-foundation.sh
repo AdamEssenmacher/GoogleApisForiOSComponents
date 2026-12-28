@@ -9,6 +9,7 @@ Usage: tools/e2e/run-google-foundation.sh [options]
   --configuration <cfg>      Debug or Release (default: Debug)
   --target <name>            Binding target to exercise (default: Places)
   --package-version <ver>    Version of the target package to restore
+  --dotnet <version>         .NET version to build for: net10.0 (default) or net11.0
   --allow-xcode-mismatch     Set ValidateXcodeVersion=false. Opt-in escape hatch for local machines
                              whose Xcode does not exactly match the .NET for iOS workload band.
                              Leave this off in CI.
@@ -30,6 +31,7 @@ configuration="Debug"
 target="Places"
 package_version=""
 package_dir="$repo_root/output"
+dotnet="net10.0"
 allow_xcode_mismatch="false"
 
 artifacts_dir="$harness_root/artifacts"
@@ -37,6 +39,7 @@ artifacts_dir="$harness_root/artifacts"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --package-dir) package_dir="$2"; shift 2 ;;
+    --dotnet) dotnet="$2"; shift 2 ;;
     --configuration) configuration="$2"; shift 2 ;;
     --target) target="$2"; shift 2 ;;
     --package-version) package_version="$2"; shift 2 ;;
@@ -124,6 +127,7 @@ fi
 msbuild_args=(
   "-p:GoogleE2ETarget=$target"
   "-p:$package_version_property=$package_version"
+  "-p:E2EDotnetVersion=$dotnet"
 )
 if [[ "$allow_xcode_mismatch" == "true" ]]; then
   echo "WARNING: ValidateXcodeVersion=false -- building against a non-matching Xcode." >&2
@@ -167,7 +171,7 @@ dotnet restore "$project_file" \
 echo "Cleaning GoogleFoundationE2E"
 dotnet clean "$project_file" \
   --configuration "$configuration" \
-  --framework net10.0-ios \
+  --framework "$dotnet-ios" \
   -p:Platform="$platform" \
   -p:RuntimeIdentifier="$rid" \
   "${msbuild_args[@]}" >/dev/null
@@ -175,13 +179,13 @@ dotnet clean "$project_file" \
 echo "Building GoogleFoundationE2E for $rid"
 dotnet build "$project_file" \
   --configuration "$configuration" \
-  --framework net10.0-ios \
+  --framework "$dotnet-ios" \
   --no-restore \
   -p:Platform="$platform" \
   -p:RuntimeIdentifier="$rid" \
   "${msbuild_args[@]}"
 
-app_path="$(find "$project_dir/bin" -path "*$platform/$configuration/net10.0-ios/$rid/GoogleFoundationE2E.app" -print -quit)"
+app_path="$(find "$project_dir/bin" -path "*$platform/$configuration/$dotnet-ios/$rid/GoogleFoundationE2E.app" -print -quit)"
 if [[ ! -d "$app_path" ]]; then
   echo "Built app not found under $project_dir/bin" >&2
   exit 1
