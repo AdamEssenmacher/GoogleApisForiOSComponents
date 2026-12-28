@@ -165,6 +165,10 @@ If your project targets multiple platforms, keep these packages inside Apple-onl
 
 Use the equivalent `maccatalyst` condition for Mac Catalyst targets, and `macos` for native macOS targets of packages that provide one.
 
+### Delete `bin` and `obj` after updating Firebase packages
+
+After you change the version of the Firebase packages in an app, delete the app project's `bin` and `obj` folders before you build. Otherwise the build can link the previous version's native frameworks with the new bindings, without a warning. The Apple SDK unpacks the frameworks into `obj` and can keep the old copies after an update.
+
 ### Windows and Visual Studio users should expect long-path limitations
 
 These packages include native xcframework contents, which can create very long file paths once NuGet expands them locally. On Windows and in Visual Studio, that can surface as restore failures, build failures, or archive failures.
