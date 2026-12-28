@@ -21,7 +21,8 @@ URL = 'https://dl.google.com/dl/cpdc/0123456789abcdef/GoogleMaps-9.2.0.tar.gz'
 
 
 def package(url=URL, commit='abc', dependency='<dependency id="Xamarin.Build.Download" version="0.11.4" />', extra=(),
-            item='XamarinBuildDownload', assembly='lib/net10.0-ios26.0/Google.Maps.dll'):
+            item='XamarinBuildDownload',
+            assemblies=('lib/net10.0-ios26.0/Google.Maps.dll', 'lib/net11.0-ios27.2/Google.Maps.dll')):
     targets = f'<Project><ItemGroup><{item} Include="x"><Url>{url}</Url></{item}></ItemGroup></Project>'
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w') as archive:
@@ -29,7 +30,7 @@ def package(url=URL, commit='abc', dependency='<dependency id="Xamarin.Build.Dow
                          '<package><metadata><id>AdamE.Google.iOS.Maps</id><version>9.2.0.10</version>'
                          f'<icon>googleiosmaps_128x128.png</icon><repository type="git" commit="{commit}" /><dependencies>{dependency}</dependencies>'
                          '</metadata></package>')
-        if assembly:
+        for assembly in assemblies:
             archive.writestr(assembly, b'managed')
         for name in ('_rels/.rels', '[Content_Types].xml', 'License.md', 'googleiosmaps_128x128.png',
                      'package/services/metadata/core-properties/nuget.psmdcp'):
@@ -93,9 +94,10 @@ class DownloadChannelTests(unittest.TestCase):
         for assembly in ('lib/net10.0-ios26.0/Google.Places.dll', 'lib/net10.0-ios26.0/fr/Google.Maps.resources.dll',
                          'lib/net10.0-maccatalyst26.0/Google.Maps.dll'):
             with self.assertRaisesRegex(ValueError, 'Unexpected files|Missing net10.0-ios assembly'):
-                release.inspect_package(package(assembly=assembly), MAPS, {MAPS['id']: MAPS})
-        with self.assertRaisesRegex(ValueError, 'Missing net10.0-ios assembly Google.Maps.dll'):
-            release.inspect_package(package(assembly=None), MAPS, {MAPS['id']: MAPS})
+                release.inspect_package(package(extra=[assembly]), MAPS, {MAPS['id']: MAPS})
+        for present, missing in (('net11.0-ios27.2', 'net10.0-ios'), ('net10.0-ios26.0', 'net11.0-ios')):
+            with self.assertRaisesRegex(ValueError, f'Missing {missing} assembly Google.Maps.dll'):
+                release.inspect_package(package(assemblies=[f'lib/{present}/Google.Maps.dll']), MAPS, {MAPS['id']: MAPS})
 
     def test_the_url_has_to_sit_on_a_download_item(self):
         with self.assertRaisesRegex(ValueError, 'exactly 1 XamarinBuildDownload item'):
@@ -120,9 +122,11 @@ class DownloadChannelTests(unittest.TestCase):
         release.write(folder / 'candidate/manifest.json', {'channel': 'maps', 'releaseVersion': None, 'sourceCommit': 'abc',
                                                            'packages': [{**MAPS, 'sha256': 'maps-bytes', 'file': 'maps.nupkg',
                                                                          'destinations': [], 'reused': False}]})
-        release.write(folder / 'results/simulator.json',
-                      {'Success': True, 'FatalError': None, 'Target': 'Maps', 'PackageVersion': '9.2.0.10',
-                       'Cases': [{'Name': 'maps-managed-binding-loads', 'Success': True}], **changes})
+        for dotnet in ('10.0', '11.0'):
+            release.write(folder / f'results/simulator-net{dotnet}.json',
+                          {'Success': True, 'FatalError': None, 'Target': 'Maps', 'PackageVersion': '9.2.0.10',
+                           'DotnetVersion': dotnet + '.1',
+                           'Cases': [{'Name': 'maps-managed-binding-loads', 'Success': True}], **changes})
         return types.SimpleNamespace(results_dir=folder / 'results', package_dir=folder / 'candidate')
 
     def test_validation_needs_three_step_outcomes_and_matching_simulator_evidence(self):
@@ -138,6 +142,8 @@ class DownloadChannelTests(unittest.TestCase):
                 for changes, message in (({'Target': 'Places'}, 'another package'),
                                          ({'PackageVersion': '9.2.0.8'}, 'another package version'),
                                          ({'Cases': []}, 'missing or failed cases'),
+                                         ({'DotnetVersion': '10.0.1'}, 'not from net11.0'),
+                                         ({'DotnetVersion': None}, 'not from net10.0'),
                                          ({'Success': False}, 'simulator failed')):
                     with self.assertRaisesRegex(ValueError, message):
                         release.collect_validation(self.evidence(folder, **changes))

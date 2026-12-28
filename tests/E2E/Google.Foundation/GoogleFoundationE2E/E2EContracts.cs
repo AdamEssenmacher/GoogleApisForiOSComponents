@@ -5,6 +5,7 @@ public sealed class GoogleE2ERunResult
     public string BundleId { get; set; } = string.Empty;
     public string Target { get; set; } = string.Empty;
     public string? PackageVersion { get; set; }
+    public string DotnetVersion { get; set; } = Environment.Version.ToString();
     public bool Success { get; set; }
     public DateTimeOffset StartedAtUtc { get; set; }
     public DateTimeOffset CompletedAtUtc { get; set; }

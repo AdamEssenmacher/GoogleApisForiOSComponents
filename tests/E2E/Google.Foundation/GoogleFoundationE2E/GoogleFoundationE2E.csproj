@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <!-- Matches the packages: the repo targets net10 only. See README for the Xcode pairing. -->
-    <TargetFramework>net10.0-ios</TargetFramework>
+    <!-- The runner's framework option picks the .NET version. See README for the Xcode pairing. -->
+    <E2EDotnetVersion Condition="'$(E2EDotnetVersion)' == ''">net10.0</E2EDotnetVersion>
+    <TargetFramework>$(E2EDotnetVersion)-ios</TargetFramework>
     <RuntimeIdentifiers Condition="!Exists('$(ProjectAssetsFile)')">iossimulator-arm64</RuntimeIdentifiers>
     <RuntimeIdentifiers Condition="Exists('$(ProjectAssetsFile)')"></RuntimeIdentifiers>
     <OutputType>Exe</OutputType>
@@ -20,14 +21,14 @@
   <PropertyGroup>
     <GoogleE2ETarget Condition="'$(GoogleE2ETarget)' == ''">Places</GoogleE2ETarget>
     <PlacesPackageVersion Condition="'$(PlacesPackageVersion)' == ''">7.4.0.5</PlacesPackageVersion>
-    <MapsPackageVersion Condition="'$(MapsPackageVersion)' == ''">9.2.0.11</MapsPackageVersion>
+    <MapsPackageVersion Condition="'$(MapsPackageVersion)' == ''">9.3.0</MapsPackageVersion>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-ios' and '$(Platform)' == ''">
+  <PropertyGroup Condition="'$(Platform)' == ''">
     <Platform>iPhoneSimulator</Platform>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-ios' and '$(RuntimeIdentifier)' == ''">
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == ''">
     <RuntimeIdentifier>iossimulator-arm64</RuntimeIdentifier>
   </PropertyGroup>
 

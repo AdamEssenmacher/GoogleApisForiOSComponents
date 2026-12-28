@@ -6,6 +6,7 @@ using ObjCRuntime;
 using UIKit;
 using GeometryUtils = Google.Maps.GeometryUtils;
 using MapPoint = Google.Maps.MapPoint;
+using MapServices = Google.Maps.MapServices;
 using MapsMapView = Google.Maps.MapView;
 
 namespace GoogleFoundationE2E;
@@ -20,7 +21,7 @@ namespace GoogleFoundationE2E;
 public static class MapsCases
 {
     const string BundleName = "GoogleMaps";
-    const int ExpectedBundleFileCount = 190;
+    const int ExpectedBundleFileCount = 235;
 
     public static async Task RunAsync(
         GoogleE2ERunResult result,
@@ -28,6 +29,7 @@ public static class MapsCases
         Func<GoogleE2ERunResult, StatusViewController, string, Func<Task<string>>, Task> execute)
     {
         await execute(result, status, "maps-managed-binding-loads", VerifyManagedBindingLoadsAsync);
+        await execute(result, status, "maps-sdk-version", () => VerifySdkVersionAsync(result.PackageVersion));
         await execute(result, status, "maps-pinvoke-linkage", VerifyPInvokeLinkageAsync);
         await execute(result, status, "maps-objc-class-lookup", VerifyObjCClassLookupAsync);
         await execute(result, status, "maps-geometry-helpers", VerifyGeometryHelpersAsync);
@@ -42,6 +44,20 @@ public static class MapsCases
         var name = type.Assembly.GetName();
 
         return Task.FromResult($"{type.FullName} loaded from {name.Name} {name.Version}.");
+    }
+
+    /// <summary>The SDK that the build downloaded has to be the one the package version names.</summary>
+    static Task<string> VerifySdkVersionAsync(string? packageVersion)
+    {
+        var expected = string.Join('.', (packageVersion ?? string.Empty).Split('.').Take(3));
+        var actual = MapServices.SdkVersion;
+        if (actual.Split(' ')[0] != expected)
+        {
+            throw new InvalidOperationException($"The app links Maps SDK {actual}; expected {expected}.");
+        }
+
+        MapServices.AddInternalUsageAttributionId(string.Empty);
+        return Task.FromResult($"The app links Maps SDK {actual}.");
     }
 
     [DllImport("__Internal", EntryPoint = "GMSGeometryDistance")]
@@ -336,7 +352,7 @@ public static class MapsCases
         {
             throw new InvalidOperationException(
                 $"{BundleName}.bundle contains {fileCount} files; expected the " +
-                $"{ExpectedBundleFileCount}-file Maps 9.2.0 delivery baseline.");
+                $"{ExpectedBundleFileCount}-file Maps 9.3.0 delivery baseline.");
         }
 
         return Task.FromResult(

@@ -7,6 +7,7 @@ Usage: tools/e2e/check-consumer-shapes.sh --target <Maps|Places> [options]
 
   --package-dir <dir>        Local NuGet feed (default: output)
   --package-version <ver>    Exact package version (required when the feed contains multiple)
+  --dotnet <version>         .NET version to build for: net10.0 (default) or net11.0
   --allow-xcode-mismatch     Pass ValidateXcodeVersion=false (local escape hatch, not for CI)
 
 Scaffolds throwaway consumer projects in a temp directory and builds them against the packed
@@ -30,6 +31,7 @@ repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 target="Places"
 package_version=""
 package_dir="$repo_root/output"
+dotnet="net10.0"
 allow_xcode_mismatch="false"
 
 while [[ $# -gt 0 ]]; do
@@ -37,6 +39,7 @@ while [[ $# -gt 0 ]]; do
     --target) target="$2"; shift 2 ;;
     --package-version) package_version="$2"; shift 2 ;;
     --package-dir) package_dir="$2"; shift 2 ;;
+    --dotnet) dotnet="$2"; shift 2 ;;
     --allow-xcode-mismatch) allow_xcode_mismatch="true"; shift ;;
     --help|-h) usage; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; usage >&2; exit 1 ;;
@@ -55,7 +58,7 @@ case "$target" in
     lib_project="MapsLib"
     probe_symbol="GMSGeometryDistance"
     probe_symbol_exact="_GMSGeometryDistance"
-    expected_resource_file_count=190
+    expected_resource_file_count=235
     compare_expected_bundle="true"
     forbidden_dynamic_framework="GoogleMaps.framework"
     source_targets="$repo_root/source/Google/Maps/Maps.targets"
@@ -220,7 +223,7 @@ cat > "$work/NuGet.config" <<EOF
 EOF
 
 app_props='
-    <TargetFramework>net10.0-ios</TargetFramework>
+    <TargetFramework>'"$dotnet"'-ios</TargetFramework>
     <OutputType>Exe</OutputType>
     <Nullable>enable</Nullable>
     <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
@@ -474,7 +477,7 @@ mkdir -p "$lib_root/Lib"
 cat > "$lib_root/Lib/$lib_project.csproj" <<EOF
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0-ios</TargetFramework>
+    <TargetFramework>$dotnet-ios</TargetFramework>
     <OutputType>Library</OutputType>
     <Nullable>enable</Nullable>
     <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>

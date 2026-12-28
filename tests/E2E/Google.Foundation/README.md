@@ -11,7 +11,7 @@ binding-layer failures such as `EntryPointNotFoundException`, `DllNotFoundExcept
 ## Current scope and baseline
 
 Runtime adapters currently cover `AdamE.Google.iOS.Places` 7.4.0.5 and
-`AdamE.Google.iOS.Maps` 9.2.0.11.
+`AdamE.Google.iOS.Maps` 9.3.0.
 
 Both packages use `Xamarin.Build.Download` to fetch Google's SDK during the consumer build. That is
 deliberate: the Maps and Places SDKs are proprietary, so these packages ship the binding and a
@@ -48,7 +48,7 @@ checks are independent of how the SDK arrives. The Maps adapter verifies:
   in the binding and the native class has its setter; the setter is not called, because an indoor
   display only exists inside a map view, which needs an API key.
 - Exactly one `GoogleMaps.bundle` is present at the app root.
-- The bundle contains the upstream SDK's 190 files, including representative privacy, asset, model,
+- The bundle contains the upstream SDK's 235 files, including representative privacy, asset, model,
   and nested resource files.
 
 The harness does not compare stored baselines, exercise a physical device, or test Google backends.
@@ -127,8 +127,8 @@ can carry bundles inside `App.app/Frameworks`.
 
 ## Target framework and Xcode
 
-The harness targets `net10.0-ios`, matching the repository's current packages. `global.json` pins the
-workload set used by the repository, and .NET for iOS enforces the compatible Xcode major/minor
+The harness targets `net10.0-ios` by default. Maps also targets .NET 11: pass `--dotnet net11.0` to test
+that. `global.json` pins the workload set used by the repository, and .NET for iOS enforces the compatible Xcode major/minor
 version.
 
 For a deliberate local toolchain experiment, `--allow-xcode-mismatch` passes
