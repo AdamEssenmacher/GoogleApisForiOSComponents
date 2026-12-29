@@ -11,7 +11,7 @@ binding-layer failures such as `EntryPointNotFoundException`, `DllNotFoundExcept
 ## Current scope and baseline
 
 Runtime adapters currently cover `AdamE.Google.iOS.Places` 7.4.0.5 and
-`AdamE.Google.iOS.Maps` 10.4.0.
+`AdamE.Google.iOS.Maps` 10.6.0.
 
 Both packages use `Xamarin.Build.Download` to fetch Google's SDK during the consumer build. That is
 deliberate: the Maps and Places SDKs are proprietary, so these packages ship the binding and a
@@ -44,9 +44,9 @@ checks are independent of how the SDK arrives. The Maps adapter verifies:
   `StyleSpans`) give sensible answers for a small triangle.
 - `StrokeStyle.StampStyle` can be set, read back, and cleared, and `MutableFeatureStyle` keeps its
   four values. `MapServices.SetAbnormalTerminationReportingEnabled` returns nothing; it is not
-  called, because that would start the SDK. `IndoorDisplay.ActiveLevel` is writable
-  in the binding and the native class has its setter; the setter is not called, because an indoor
-  display only exists inside a map view, which needs an API key.
+  called, because that would start the SDK. `IndoorDisplay.ActiveLevel` and `MapView.TransitEnabled`
+  are writable in the binding and the native classes have their methods; those are not called, because
+  a map view needs an API key and an indoor display only exists inside one.
 - Exactly one `GoogleMaps.bundle` is present at the app root.
 - The bundle contains the upstream SDK's 289 files, including representative privacy, asset, model,
   and nested resource files.

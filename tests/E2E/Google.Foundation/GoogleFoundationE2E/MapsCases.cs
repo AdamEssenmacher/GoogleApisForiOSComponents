@@ -207,9 +207,9 @@ public static class MapsCases
     static extern IntPtr class_getInstanceMethod(IntPtr cls, IntPtr selector);
 
     /// <summary>
-    /// Two properties the native SDK declares readwrite. The stroke style is set and read back on a
-    /// real object. An indoor display only exists inside a map view, which needs an API key, so its
-    /// setter is checked on the class and on the managed property instead.
+    /// Properties the native SDK declares readwrite. The stroke style is set and read back on a real
+    /// object. A map view and its indoor display need an API key, so their accessors are checked on the
+    /// class and on the managed property instead.
     /// </summary>
     static Task<string> VerifyWritablePropertiesAsync()
     {
@@ -265,9 +265,22 @@ public static class MapsCases
             throw new InvalidOperationException("IndoorDisplay.ActiveLevel has no setter in the binding.");
         }
 
+        foreach (var selector in new[] { "isTransitEnabled", "setTransitEnabled:" })
+        {
+            if (class_getInstanceMethod(Class.GetHandle("GMSMapView"), Selector.GetHandle(selector)) == IntPtr.Zero)
+            {
+                throw new InvalidOperationException($"GMSMapView has no {selector} method.");
+            }
+        }
+
+        if (typeof(MapsMapView).GetProperty("TransitEnabled") is not { CanRead: true, CanWrite: true })
+        {
+            throw new InvalidOperationException("MapView.TransitEnabled is not readable and writable in the binding.");
+        }
+
         return Task.FromResult(
             "StrokeStyle.StampStyle set, read back and cleared; MutableFeatureStyle keeps its four values; " +
-            "IndoorDisplay.ActiveLevel is writable.");
+            "IndoorDisplay.ActiveLevel and MapView.TransitEnabled are writable.");
     }
 
     static Task<string> VerifyObjCClassLookupAsync()
@@ -352,7 +365,7 @@ public static class MapsCases
         {
             throw new InvalidOperationException(
                 $"{BundleName}.bundle contains {fileCount} files; expected the " +
-                $"{ExpectedBundleFileCount}-file Maps 10.4.0 delivery baseline.");
+                $"{ExpectedBundleFileCount}-file Maps 10.6.0 delivery baseline.");
         }
 
         return Task.FromResult(
