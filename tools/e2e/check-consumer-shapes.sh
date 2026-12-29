@@ -51,7 +51,7 @@ done
 case "$target" in
   Maps)
     package_id="AdamE.Google.iOS.Maps"
-    minimum_ios="16.0"
+    minimum_ios="17.0"
     # GoogleMaps.xcframework holds a static library. Its resource bundle comes from an upstream
     # archive of its own and must arrive exactly once at the app root.
     resource_bundle="GoogleMaps.bundle"
@@ -59,7 +59,7 @@ case "$target" in
     lib_project="MapsLib"
     probe_symbol="GMSGeometryDistance"
     probe_symbol_exact="_GMSGeometryDistance"
-    expected_resource_file_count=287
+    expected_resource_file_count=284
     compare_expected_bundle="true"
     forbidden_dynamic_framework="GoogleMaps.framework"
     source_targets="$repo_root/source/Google/Maps/Maps.targets"
