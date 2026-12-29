@@ -23,7 +23,8 @@ URL = 'https://dl.google.com/dl/cpdc/0123456789abcdef/GoogleMaps-9.2.0.tar.gz'
 def package(url=URL, commit='abc', dependency='<dependency id="Xamarin.Build.Download" version="0.11.4" />', extra=(),
             item='XamarinBuildDownload',
             assemblies=('lib/net10.0-ios26.0/Google.Maps.dll', 'lib/net11.0-ios27.2/Google.Maps.dll')):
-    targets = f'<Project><ItemGroup><{item} Include="x"><Url>{url}</Url></{item}></ItemGroup></Project>'
+    items = ''.join(f'<{item} Include="x"><Url>{u}</Url></{item}>' for u in ([url] if isinstance(url, str) else url))
+    targets = f'<Project><ItemGroup>{items}</ItemGroup></Project>'
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w') as archive:
         archive.writestr('AdamE.Google.iOS.Maps.nuspec',
@@ -108,6 +109,21 @@ class DownloadChannelTests(unittest.TestCase):
                     URL.replace('https:', 'http:'), URL.replace('GoogleMaps', 'GooglePlaces')):
             with self.assertRaisesRegex(ValueError, 'does not download GoogleMaps-9.2.0.tar.gz'):
                 release.inspect_package(package(url=url), MAPS, {MAPS['id']: MAPS})
+
+    def test_maps_11_downloads_both_archives_of_its_swift_package(self):
+        maps = {**MAPS, 'pods': [{'Name': 'GoogleMaps', 'Version': '11.0.0'}]}
+        base = 'https://dl.google.com/geosdk/swiftpm/11.0.0/'
+        sdk, resources = base + 'GoogleMaps_3p.xcframework.zip', base + 'GoogleMapsResources.zip'
+        release.inspect_package(package(url=[sdk, resources]), maps, {MAPS['id']: maps})
+        with self.assertRaisesRegex(ValueError, 'exactly 2 XamarinBuildDownload item'):
+            release.inspect_package(package(url=sdk), maps, {MAPS['id']: maps})
+        for urls in ([sdk, sdk], [sdk, resources.replace('11.0.0', '11.3.0')],
+                     [sdk.replace('/geosdk/', '/dl/geosdk/'), resources],
+                     [sdk, resources.replace('/geosdk/', '/dl/geosdk/')],
+                     [sdk.replace('dl.google.com', 'example.com'), resources]):
+            with self.subTest(urls=urls), self.assertRaisesRegex(
+                    ValueError, 'does not download .*GoogleMapsResources.zip.*GoogleMaps_3p.xcframework.zip'):
+                release.inspect_package(package(url=urls), maps, {MAPS['id']: maps})
 
     def test_commit_and_dependencies_are_checked(self):
         with self.assertRaisesRegex(ValueError, 'Wrong repository commit'):

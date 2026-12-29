@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate Google Maps resources against the pinned SDK archive."""
+"""Validate Google Maps resources against the pinned SDK resources archive."""
 
 from __future__ import annotations
 
@@ -8,20 +8,21 @@ from collections import Counter
 import hashlib
 from pathlib import Path, PurePosixPath
 import shutil
+import stat
 import sys
-import tarfile
 import tempfile
 import time
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 import xml.etree.ElementTree as ET
+import zipfile
 
 
 EXPECTED_ARCHIVE_SHA256 = (
-    "4df3443b2edf3e0c12d599d9e39096dde98b54b7c640d2ece341da1a3252fda8"
+    "d1f583de95caf25ba7c1428a8dc5924260e92e964d157152e618fb2e86c8811f"
 )
-ARCHIVE_URL = "https://dl.google.com/dl/cpdc/cd338707f17a285a/GoogleMaps-10.14.0.tar.gz"
-ARCHIVE_RESOURCE_ROOT = "Maps/Resources/GoogleMapsResources/GoogleMaps.bundle"
+ARCHIVE_URL = "https://dl.google.com/geosdk/swiftpm/11.0.0/GoogleMapsResources.zip"
+ARCHIVE_RESOURCE_ROOT = "GoogleMapsResources/GoogleMaps.bundle"
 EXPECTED_RESOURCE_FILE_COUNT = 287
 RESOURCE_PROPERTY = "_GoogleMapsResourcesBaseFolder"
 RESOURCE_TOKEN = f"$({RESOURCE_PROPERTY})"
@@ -43,7 +44,7 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--archive",
         type=Path,
-        help="Use an existing Google Maps .tar.gz instead of downloading the pinned URL",
+        help="Use an existing GoogleMapsResources.zip instead of downloading the pinned URL",
     )
     parser.add_argument(
         "--copy-bundle-to",
@@ -154,6 +155,11 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def is_regular_file(member: zipfile.ZipInfo) -> bool:
+    """A zip keeps a link as an entry whose Unix mode says so."""
+    return not member.is_dir() and stat.S_IFMT(member.external_attr >> 16) in (0, stat.S_IFREG)
+
+
 def archive_resource_files(archive_path: Path, resource_root: str) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     files: list[str] = []
@@ -161,21 +167,19 @@ def archive_resource_files(archive_path: Path, resource_root: str) -> tuple[list
     prefix = f"{normalized_root}/"
 
     try:
-        with tarfile.open(archive_path, "r:gz") as archive:
-            for member in archive.getmembers():
-                name = member.name
-                while name.startswith("./"):
-                    name = name[2:]
+        with zipfile.ZipFile(archive_path) as archive:
+            for member in archive.infolist():
+                name = member.filename
                 if not name.startswith(prefix):
                     continue
                 relative = name[len(prefix) :]
                 if not relative:
                     continue
-                if member.isfile():
+                if is_regular_file(member):
                     files.append(normalize_relative_path(relative, "archive member", errors))
-                elif not member.isdir():
+                elif not member.is_dir():
                     errors.append(f"archive contains a non-file resource member: {name}")
-    except (OSError, tarfile.TarError) as exc:
+    except (OSError, zipfile.BadZipFile) as exc:
         raise RuntimeError(f"could not inspect {archive_path}: {exc}") from exc
 
     if not files:
@@ -206,7 +210,7 @@ def copy_verified_bundle(
     relative_files: list[str],
     destination_parent: Path,
 ) -> Path:
-    """Copy regular bundle files from a verified archive without trusting tar paths."""
+    """Copy regular bundle files from a verified archive without trusting its paths."""
 
     destination_parent = destination_parent.expanduser().resolve()
     if destination_parent.exists() and not destination_parent.is_dir():
@@ -224,20 +228,18 @@ def copy_verified_bundle(
     try:
         with tempfile.TemporaryDirectory(
             prefix=".googlemaps-bundle-", dir=destination_parent
-        ) as staging_directory, tarfile.open(archive_path, "r:gz") as archive:
+        ) as staging_directory, zipfile.ZipFile(archive_path) as archive:
             staging_bundle = Path(staging_directory) / LOGICAL_ROOT
 
-            for member in archive.getmembers():
-                member_name = member.name
-                while member_name.startswith("./"):
-                    member_name = member_name[2:]
+            for member in archive.infolist():
+                member_name = member.filename
                 if not member_name.startswith(prefix):
                     continue
 
                 relative_name = member_name[len(prefix) :]
                 if not relative_name:
                     continue
-                if member.isdir():
+                if member.is_dir():
                     relative_name = relative_name.rstrip("/")
                 relative_path = PurePosixPath(relative_name)
                 if (
@@ -245,20 +247,17 @@ def copy_verified_bundle(
                     or relative_path.as_posix() != relative_name
                     or any(part in ("", ".", "..") for part in relative_path.parts)
                 ):
-                    raise RuntimeError(f"unsafe archive resource path: {member.name!r}")
+                    raise RuntimeError(f"unsafe archive resource path: {member.filename!r}")
 
                 output_path = staging_bundle.joinpath(*relative_path.parts)
-                if member.isdir():
+                if member.is_dir():
                     output_path.mkdir(parents=True, exist_ok=True)
                     continue
-                if not member.isfile():
-                    raise RuntimeError(f"archive resource is not a regular file: {member.name}")
+                if not is_regular_file(member):
+                    raise RuntimeError(f"archive resource is not a regular file: {member.filename}")
 
                 output_path.parent.mkdir(parents=True, exist_ok=True)
-                source = archive.extractfile(member)
-                if source is None:
-                    raise RuntimeError(f"could not read archive resource: {member.name}")
-                with source, output_path.open("xb") as destination:
+                with archive.open(member) as source, output_path.open("xb") as destination:
                     shutil.copyfileobj(source, destination)
 
             copied_files = sorted(
@@ -270,7 +269,7 @@ def copy_verified_bundle(
                 raise RuntimeError("copied bundle file set differs from the verified archive manifest")
 
             staging_bundle.rename(destination_bundle)
-    except (OSError, tarfile.TarError) as exc:
+    except (OSError, zipfile.BadZipFile) as exc:
         raise RuntimeError(f"could not copy verified Google Maps resources: {exc}") from exc
 
     return destination_bundle
@@ -286,7 +285,7 @@ def main() -> int:
             if args.archive:
                 archive_path = args.archive.resolve()
             else:
-                archive_path = Path(temp_dir) / "GoogleMaps.tar.gz"
+                archive_path = Path(temp_dir) / "GoogleMapsResources.zip"
                 download_archive(ARCHIVE_URL, archive_path)
 
             actual_sha256 = sha256(archive_path)

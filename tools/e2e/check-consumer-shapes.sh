@@ -52,8 +52,8 @@ case "$target" in
   Maps)
     package_id="AdamE.Google.iOS.Maps"
     minimum_ios="16.0"
-    # GoogleMaps.xcframework is static. Its resource bundle is distributed beside the framework in
-    # the upstream archive and must arrive exactly once at the app root.
+    # GoogleMaps.xcframework holds a static library. Its resource bundle comes from an upstream
+    # archive of its own and must arrive exactly once at the app root.
     resource_bundle="GoogleMaps.bundle"
     managed_probe_expression='Google.Maps.GeometryUtils.Distance(new CoreLocation.CLLocationCoordinate2D(0, 0), new CoreLocation.CLLocationCoordinate2D(1, 1))'
     lib_project="MapsLib"
@@ -139,6 +139,10 @@ export NUGET_PACKAGES="$work/packages"
 # XBD-delivered packages use this fresh directory; embedded packages safely ignore the property.
 # The trailing slash is required by legacy targets that concatenate the property with a folder name.
 xbd_dir="$work/xbd/"
+if [[ "$target" == "Maps" ]]; then
+  # The resource permission step must preserve spaces and literal dollar signs in the cache path.
+  xbd_dir="$work/Cache \$2026/"
+fi
 mkdir -p "$NUGET_PACKAGES" "$xbd_dir"
 msbuild_args=("-p:XamarinBuildDownloadDir=$xbd_dir")
 [[ "$allow_xcode_mismatch" == "true" ]] && msbuild_args+=("-p:ValidateXcodeVersion=false")
