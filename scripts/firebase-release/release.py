@@ -772,11 +772,11 @@ def embedded_framework_files(framework):
 
 
 def sdk_downloads(pod):
-    """The end of each URL an SDK version downloads from."""
+    """Pinned SwiftPM archive paths or CocoaPods archive filenames."""
     name, value = pod['Name'], pod['Version']
     # Google ships Maps as a Swift package from 11.0, with no pod.
     if name == 'GoogleMaps' and version(value) >= version('11.0.0'):
-        return [f'geosdk/swiftpm/{value}/{archive}' for archive in ('GoogleMaps_3p.xcframework.zip', 'GoogleMapsResources.zip')]
+        return [f'/geosdk/swiftpm/{value}/{archive}' for archive in ('GoogleMaps_3p.xcframework.zip', 'GoogleMapsResources.zip')]
     return [f'{name}-{value}.tar.gz']
 
 
@@ -817,7 +817,7 @@ def inspect_download_package(data, package, packages=None, new_commit=None):
     embedded = extras.get('framework')
     downloaded = [p for p in package.get('pods') or [] if f"{p['Name']}.xcframework" != embedded]
     require(bool(downloaded), f"Expected a native pod to download: {info['id']}")
-    archives = sorted(end for p in downloaded for end in sdk_downloads(p))
+    archives = sorted(archive for p in downloaded for archive in sdk_downloads(p))
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         if embedded:
             resources = [n for n in names if n.endswith('.resources.zip')]
@@ -836,9 +836,11 @@ def inspect_download_package(data, package, packages=None, new_commit=None):
             items = [e for e in ET.fromstring(archive.read(name)).iter('XamarinBuildDownload') if e.get('Include')]
             urls = [e.findtext('Url') or '' for e in items]
             require(len(urls) == len(archives), f'Expected exactly {len(archives)} XamarinBuildDownload item(s) in {name}')
-            found = [url.path for url in map(urllib.parse.urlsplit, urls)
-                     if url.scheme == 'https' and url.netloc == 'dl.google.com']
-            require(all(any(path.endswith('/' + end) for path in found) for end in archives),
+            # CocoaPods tarballs have an opaque directory prefix. SwiftPM pins the entire path.
+            found = sorted(url.path.rsplit('/', 1)[-1] if url.path.endswith('.tar.gz') else url.path
+                           for url in map(urllib.parse.urlsplit, urls)
+                           if url.scheme == 'https' and url.netloc == 'dl.google.com')
+            require(found == archives,
                     f"{name} does not download {', '.join(archives)} from dl.google.com")
     return info['dependencies']
 
