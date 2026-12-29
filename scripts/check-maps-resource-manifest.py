@@ -19,9 +19,9 @@ import zipfile
 
 
 EXPECTED_ARCHIVE_SHA256 = (
-    "7d5be30d16adfd9ed46e43b6001f9edfb824f88cca4612e14b154967c77ae888"
+    "cc1af9ffc1bb6d536f09d2c7689ebc88b3e13fcc483d7ec818487cf1fde2e3a3"
 )
-ARCHIVE_URL = "https://dl.google.com/geosdk/swiftpm/11.3.0/GoogleMapsResources.zip"
+ARCHIVE_URL = "https://dl.google.com/geosdk/swiftpm/11.4.0/GoogleMapsResources.zip"
 ARCHIVE_RESOURCE_ROOT = "GoogleMapsResources/GoogleMaps.bundle"
 EXPECTED_RESOURCE_FILE_COUNT = 284
 RESOURCE_PROPERTY = "_GoogleMapsResourcesBaseFolder"

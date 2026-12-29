@@ -1,18 +1,18 @@
 <Project>
   <PropertyGroup>
-    <_GoogleMapsItemsFolder>GMps-11.3.0</_GoogleMapsItemsFolder>
-    <_GoogleMapsResourcesItemsFolder>GMpsResources-11.3.0</_GoogleMapsResourcesItemsFolder>
+    <_GoogleMapsItemsFolder>GMps-11.4.0</_GoogleMapsItemsFolder>
+    <_GoogleMapsResourcesItemsFolder>GMpsResources-11.4.0</_GoogleMapsResourcesItemsFolder>
     <_GoogleMapsSDKBaseFolder>$(XamarinBuildDownloadDir)$(_GoogleMapsItemsFolder)\</_GoogleMapsSDKBaseFolder>
     <_GoogleMapsResourcesBaseFolder>$(XamarinBuildDownloadDir)$(_GoogleMapsResourcesItemsFolder)\GoogleMapsResources\GoogleMaps.bundle\</_GoogleMapsResourcesBaseFolder>
   </PropertyGroup>
   <ItemGroup Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True')">
     <XamarinBuildDownload Include="$(_GoogleMapsItemsFolder)">
-      <!-- From https://github.com/googlemaps/ios-maps-sdk/blob/11.3.0/Package.swift. Maps has no CocoaPods pod from 11.0. -->
-      <Url>https://dl.google.com/geosdk/swiftpm/11.3.0/GoogleMaps_3p.xcframework.zip</Url>
+      <!-- From https://github.com/googlemaps/ios-maps-sdk/blob/11.4.0/Package.swift. Maps has no CocoaPods pod from 11.0. -->
+      <Url>https://dl.google.com/geosdk/swiftpm/11.4.0/GoogleMaps_3p.xcframework.zip</Url>
       <Kind>Zip</Kind>
     </XamarinBuildDownload>
     <XamarinBuildDownload Include="$(_GoogleMapsResourcesItemsFolder)">
-      <Url>https://dl.google.com/geosdk/swiftpm/11.3.0/GoogleMapsResources.zip</Url>
+      <Url>https://dl.google.com/geosdk/swiftpm/11.4.0/GoogleMapsResources.zip</Url>
       <Kind>Zip</Kind>
     </XamarinBuildDownload>
     <NativeReference Include="$(_GoogleMapsSDKBaseFolder)GoogleMaps.xcframework">
