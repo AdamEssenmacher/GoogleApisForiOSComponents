@@ -59,7 +59,7 @@ case "$target" in
     lib_project="MapsLib"
     probe_symbol="GMSGeometryDistance"
     probe_symbol_exact="_GMSGeometryDistance"
-    expected_resource_file_count=287
+    expected_resource_file_count=289
     compare_expected_bundle="true"
     forbidden_dynamic_framework="GoogleMaps.framework"
     source_targets="$repo_root/source/Google/Maps/Maps.targets"
