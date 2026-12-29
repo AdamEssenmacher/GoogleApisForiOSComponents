@@ -649,6 +649,9 @@ namespace Google.Maps
 		[Export ("trafficEnabled")]
 		bool TrafficEnabled { [Bind ("isTrafficEnabled")] get; set; }
 
+		[Export ("transitEnabled")]
+		bool TransitEnabled { [Bind ("isTransitEnabled")] get; set; }
+
 		[Export ("mapType")]
 		MapViewType MapType { get; set; }
 

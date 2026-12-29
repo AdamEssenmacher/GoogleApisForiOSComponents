@@ -18,9 +18,9 @@ import xml.etree.ElementTree as ET
 
 
 EXPECTED_ARCHIVE_SHA256 = (
-    "90cce7ef178d3432bded369f0406a98d35537e187530c79cb619ff7754e8d571"
+    "b664f1770a4e2d97b9e5a464c2612e8c96aabb87c59fffd51d64ec1968946000"
 )
-ARCHIVE_URL = "https://dl.google.com/dl/cpdc/bbf33b2f50b07ffe/GoogleMaps-10.4.0.tar.gz"
+ARCHIVE_URL = "https://dl.google.com/dl/cpdc/67d1813a8e3db097/GoogleMaps-10.6.0.tar.gz"
 ARCHIVE_RESOURCE_ROOT = "Maps/Resources/GoogleMapsResources/GoogleMaps.bundle"
 EXPECTED_RESOURCE_FILE_COUNT = 289
 RESOURCE_PROPERTY = "_GoogleMapsResourcesBaseFolder"
