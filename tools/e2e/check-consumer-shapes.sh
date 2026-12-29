@@ -51,6 +51,7 @@ done
 case "$target" in
   Maps)
     package_id="AdamE.Google.iOS.Maps"
+    minimum_ios="16.0"
     # GoogleMaps.xcframework is static. Its resource bundle is distributed beside the framework in
     # the upstream archive and must arrive exactly once at the app root.
     resource_bundle="GoogleMaps.bundle"
@@ -68,6 +69,7 @@ case "$target" in
     ;;
   Places)
     package_id="AdamE.Google.iOS.Places"
+    minimum_ios="15.0"
     # GooglePlaces.xcframework is a static framework: the SDK links it into the app binary and
     # does not copy any .framework directory, so the package has to place the bundle at the app root.
     resource_bundle="GooglePlaces.bundle"
@@ -226,7 +228,7 @@ app_props='
     <TargetFramework>'"$dotnet"'-ios</TargetFramework>
     <OutputType>Exe</OutputType>
     <Nullable>enable</Nullable>
-    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion>'"$minimum_ios"'</SupportedOSPlatformVersion>
     <RuntimeIdentifier>iossimulator-arm64</RuntimeIdentifier>
     <Platform>iPhoneSimulator</Platform>
     <IsPackable>false</IsPackable>
@@ -480,7 +482,7 @@ cat > "$lib_root/Lib/$lib_project.csproj" <<EOF
     <TargetFramework>$dotnet-ios</TargetFramework>
     <OutputType>Library</OutputType>
     <Nullable>enable</Nullable>
-    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion>$minimum_ios</SupportedOSPlatformVersion>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
