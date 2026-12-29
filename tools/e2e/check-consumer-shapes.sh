@@ -139,6 +139,10 @@ export NUGET_PACKAGES="$work/packages"
 # XBD-delivered packages use this fresh directory; embedded packages safely ignore the property.
 # The trailing slash is required by legacy targets that concatenate the property with a folder name.
 xbd_dir="$work/xbd/"
+if [[ "$target" == "Maps" ]]; then
+  # The resource permission step must preserve spaces and literal dollar signs in the cache path.
+  xbd_dir="$work/Cache \$2026/"
+fi
 mkdir -p "$NUGET_PACKAGES" "$xbd_dir"
 msbuild_args=("-p:XamarinBuildDownloadDir=$xbd_dir")
 [[ "$allow_xcode_mismatch" == "true" ]] && msbuild_args+=("-p:ValidateXcodeVersion=false")

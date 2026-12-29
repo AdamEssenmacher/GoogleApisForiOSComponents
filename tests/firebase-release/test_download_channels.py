@@ -118,9 +118,11 @@ class DownloadChannelTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'exactly 2 XamarinBuildDownload item'):
             release.inspect_package(package(url=sdk), maps, {MAPS['id']: maps})
         for urls in ([sdk, sdk], [sdk, resources.replace('11.0.0', '11.3.0')],
+                     [sdk.replace('/geosdk/', '/dl/geosdk/'), resources],
+                     [sdk, resources.replace('/geosdk/', '/dl/geosdk/')],
                      [sdk.replace('dl.google.com', 'example.com'), resources]):
-            with self.assertRaisesRegex(ValueError, 'does not download geosdk/swiftpm/11.0.0/GoogleMapsResources.zip'
-                                        if urls[0] == sdk else 'does not download .*GoogleMaps_3p.xcframework.zip'):
+            with self.subTest(urls=urls), self.assertRaisesRegex(
+                    ValueError, 'does not download .*GoogleMapsResources.zip.*GoogleMaps_3p.xcframework.zip'):
                 release.inspect_package(package(url=urls), maps, {MAPS['id']: maps})
 
     def test_commit_and_dependencies_are_checked(self):

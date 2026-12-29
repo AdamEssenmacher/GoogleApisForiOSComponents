@@ -26,7 +26,7 @@
   </ItemGroup>
   <!-- The resources unpack as read-only files, and an app cannot sign read-only copies of the shaders. -->
   <Target Name="_GMpsMakeResourcesWritable" AfterTargets="_XamarinBuildDownloadCore" Condition="$([MSBuild]::IsOSPlatform('osx')) And Exists('$(_GoogleMapsResourcesBaseFolder)')">
-    <Exec Command="find &quot;$(_GoogleMapsResourcesBaseFolder)&quot; ! -perm -u+w -exec chmod u+w {} +" />
+    <Exec WorkingDirectory="$(_GoogleMapsResourcesBaseFolder)" Command="find . ! -perm -u+w -exec chmod u+w {} +" />
   </Target>
   <Target Name="_GMpsDownloadedItems">
     <ItemGroup>
