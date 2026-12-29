@@ -21,7 +21,7 @@ namespace GoogleFoundationE2E;
 public static class MapsCases
 {
     const string BundleName = "GoogleMaps";
-    const int ExpectedBundleFileCount = 235;
+    const int ExpectedBundleFileCount = 287;
 
     public static async Task RunAsync(
         GoogleE2ERunResult result,
@@ -352,7 +352,7 @@ public static class MapsCases
         {
             throw new InvalidOperationException(
                 $"{BundleName}.bundle contains {fileCount} files; expected the " +
-                $"{ExpectedBundleFileCount}-file Maps 10.2.0 delivery baseline.");
+                $"{ExpectedBundleFileCount}-file Maps 10.3.0 delivery baseline.");
         }
 
         return Task.FromResult(

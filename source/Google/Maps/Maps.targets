@@ -1,14 +1,14 @@
 <Project>
   <PropertyGroup>
     <_GoogleMapsAssemblyName>Google.Maps, Version=9.2.0.7, Culture=neutral, PublicKeyToken=null</_GoogleMapsAssemblyName>
-    <_GoogleMapsItemsFolder>GMps-10.2.0</_GoogleMapsItemsFolder>
+    <_GoogleMapsItemsFolder>GMps-10.3.0</_GoogleMapsItemsFolder>
     <_GoogleMapsSDKBaseFolder>$(XamarinBuildDownloadDir)$(_GoogleMapsItemsFolder)\Maps\Frameworks\</_GoogleMapsSDKBaseFolder>
     <_GoogleMapsResourcesBaseFolder>$(XamarinBuildDownloadDir)$(_GoogleMapsItemsFolder)\Maps\Resources\GoogleMapsResources\GoogleMaps.bundle\</_GoogleMapsResourcesBaseFolder>
   </PropertyGroup>
   <ItemGroup Condition="('$(OutputType)'!='Library' OR '$(IsAppExtension)'=='True')">
     <XamarinBuildDownload Include="$(_GoogleMapsItemsFolder)">
       <!-- From pod at https://github.com/CocoaPods/Specs/tree/master/Specs/a/d/d/GoogleMaps-->
-      <Url>https://dl.google.com/dl/cpdc/4e5c05257c0dd7fc/GoogleMaps-10.2.0.tar.gz</Url>
+      <Url>https://dl.google.com/dl/cpdc/c71f67408f2e9259/GoogleMaps-10.3.0.tar.gz</Url>
       <Kind>Tgz</Kind>
     </XamarinBuildDownload>
     <NativeReference Include="$(_GoogleMapsSDKBaseFolder)GoogleMaps.xcframework">
@@ -514,6 +514,15 @@
       <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)GMSCoreResources.bundle\measle_N@3x.png" Visible="False">
         <LogicalName>GoogleMaps.bundle\GMSCoreResources.bundle\measle_N@3x.png</LogicalName>
       </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)GMSCoreResources.bundle\measle_neutral_deviation.png" Visible="False">
+        <LogicalName>GoogleMaps.bundle\GMSCoreResources.bundle\measle_neutral_deviation.png</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)GMSCoreResources.bundle\measle_neutral_deviation@2x.png" Visible="False">
+        <LogicalName>GoogleMaps.bundle\GMSCoreResources.bundle\measle_neutral_deviation@2x.png</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)GMSCoreResources.bundle\measle_neutral_deviation@3x.png" Visible="False">
+        <LogicalName>GoogleMaps.bundle\GMSCoreResources.bundle\measle_neutral_deviation@3x.png</LogicalName>
+      </BundleResource>
       <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)GMSCoreResources.bundle\measle_O.png" Visible="False">
         <LogicalName>GoogleMaps.bundle\GMSCoreResources.bundle\measle_O.png</LogicalName>
       </BundleResource>
@@ -759,9 +768,6 @@
       <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)GMSCoreResources.bundle\pl.lproj\GMSCore.strings" Visible="False">
         <LogicalName>GoogleMaps.bundle\GMSCoreResources.bundle\pl.lproj\GMSCore.strings</LogicalName>
       </BundleResource>
-      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)GMSCoreResources.bundle\pt.lproj\GMSCore.strings" Visible="False">
-        <LogicalName>GoogleMaps.bundle\GMSCoreResources.bundle\pt.lproj\GMSCore.strings</LogicalName>
-      </BundleResource>
       <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)GMSCoreResources.bundle\pt_BR.lproj\GMSCore.strings" Visible="False">
         <LogicalName>GoogleMaps.bundle\GMSCoreResources.bundle\pt_BR.lproj\GMSCore.strings</LogicalName>
       </BundleResource>
@@ -812,6 +818,156 @@
       </BundleResource>
       <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)GMSCoreResources.bundle\zh_TW.lproj\GMSCore.strings" Visible="False">
         <LogicalName>GoogleMaps.bundle\GMSCoreResources.bundle\zh_TW.lproj\GMSCore.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)ar.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\ar.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)az.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\az.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)ca.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\ca.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)cs.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\cs.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)da.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\da.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)de.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\de.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)el.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\el.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)en.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\en.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)en_AU.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\en_AU.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)en_GB.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\en_GB.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)en_IN.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\en_IN.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)es.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\es.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)es_419.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\es_419.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)es_MX.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\es_MX.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)fi.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\fi.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)fr.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\fr.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)fr_CA.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\fr_CA.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)he.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\he.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)hi.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\hi.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)hr.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\hr.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)hu.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\hu.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)hy.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\hy.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)id.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\id.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)it.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\it.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)ja.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\ja.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)ka.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\ka.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)ko.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\ko.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)lt.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\lt.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)ms.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\ms.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)my.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\my.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)nb.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\nb.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)nl.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\nl.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)pl.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\pl.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)pt_BR.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\pt_BR.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)pt_PT.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\pt_PT.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)ro.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\ro.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)ru.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\ru.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)sk.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\sk.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)sq.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\sq.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)sr.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\sr.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)sv.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\sv.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)sw.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\sw.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)th.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\th.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)tr.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\tr.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)uk.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\uk.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)uz.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\uz.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)vi.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\vi.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)zh_CN.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\zh_CN.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)zh_HK.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\zh_HK.lproj\MapsSDKAccessibility.strings</LogicalName>
+      </BundleResource>
+      <BundleResource Include="$(_GoogleMapsResourcesBaseFolder)zh_TW.lproj\MapsSDKAccessibility.strings" Visible="False">
+        <LogicalName>GoogleMaps.bundle\zh_TW.lproj\MapsSDKAccessibility.strings</LogicalName>
       </BundleResource>
     </ItemGroup>
   </Target>
