@@ -52,8 +52,8 @@ case "$target" in
   Maps)
     package_id="AdamE.Google.iOS.Maps"
     minimum_ios="16.0"
-    # GoogleMaps.xcframework is static. Its resource bundle is distributed beside the framework in
-    # the upstream archive and must arrive exactly once at the app root.
+    # GoogleMaps.xcframework holds a static library. Its resource bundle comes from an upstream
+    # archive of its own and must arrive exactly once at the app root.
     resource_bundle="GoogleMaps.bundle"
     managed_probe_expression='Google.Maps.GeometryUtils.Distance(new CoreLocation.CLLocationCoordinate2D(0, 0), new CoreLocation.CLLocationCoordinate2D(1, 1))'
     lib_project="MapsLib"

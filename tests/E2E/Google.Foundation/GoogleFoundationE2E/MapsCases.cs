@@ -365,7 +365,7 @@ public static class MapsCases
         {
             throw new InvalidOperationException(
                 $"{BundleName}.bundle contains {fileCount} files; expected the " +
-                $"{ExpectedBundleFileCount}-file Maps 10.14.0 delivery baseline.");
+                $"{ExpectedBundleFileCount}-file Maps 11.0.0 delivery baseline.");
         }
 
         return Task.FromResult(

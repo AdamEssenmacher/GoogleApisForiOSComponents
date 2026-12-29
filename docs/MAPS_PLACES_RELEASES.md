@@ -18,7 +18,7 @@ MSBuild hook that downloads the SDK from Google during the consumer's build, thr
 - the only files are the binding assembly for each target framework (`net10.0-ios`, and for Maps also
   `net11.0-ios`), the `build` and `buildTransitive`
   targets, the license, the declared icon, and NuGet's own metadata;
-- the targets download exactly the pinned SDK archive from `dl.google.com`;
+- the targets download exactly the pinned SDK archives from `dl.google.com`;
 - the package depends on `Xamarin.Build.Download` and on no other package from this repository.
 
 A package holding any other file, including an SDK binary or resource under any name, fails

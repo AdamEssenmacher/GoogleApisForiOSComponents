@@ -245,7 +245,7 @@ Notes on the Firebase 12 releases are in the [12.19.3](docs/firebase-12.19.3-upd
 | `Places` | `7.4.0.4` | `7.4.0.4` |
 | `SignIn` | `10.1.0.4` | `10.1.0.2` |
 
-This checkout already contains Maps `10.14.0`, with the Maps 10.14.0 SDK, and Places `7.4.0.5`, whose binding and native SDK are unchanged. Neither is published. Maps `10.0.0` and later need iOS 16 or later. For what changed in each Maps SDK, see [Google's release notes](https://developers.google.com/maps/documentation/ios-sdk/release-notes).
+This checkout already contains Maps `11.0.0`, with the Maps 11.0.0 SDK, and Places `7.4.0.5`, whose binding and native SDK are unchanged. Neither is published. Maps `10.0.0` and later need iOS 16 or later. For what changed in each Maps SDK, see [Google's release notes](https://developers.google.com/maps/documentation/ios-sdk/release-notes).
 
 #### Google support packages (`AdamE.Google.iOS.*`)
 

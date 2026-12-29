@@ -771,6 +771,15 @@ def embedded_framework_files(framework):
     return re.compile(rf'{name}\.xcframework/(Info\.plist|[^/]+/{name}\.framework/(Versions/Current|(Versions/A/)?({content})))')
 
 
+def sdk_downloads(pod):
+    """The end of each URL an SDK version downloads from."""
+    name, value = pod['Name'], pod['Version']
+    # Google ships Maps as a Swift package from 11.0, with no pod.
+    if name == 'GoogleMaps' and version(value) >= version('11.0.0'):
+        return [f'geosdk/swiftpm/{value}/{archive}' for archive in ('GoogleMaps_3p.xcframework.zip', 'GoogleMapsResources.zip')]
+    return [f'{name}-{value}.tar.gz']
+
+
 def inspect_download_package(data, package, packages=None, new_commit=None):
     """Inspect a binding whose native SDK the consumer's build downloads.
 
@@ -808,7 +817,7 @@ def inspect_download_package(data, package, packages=None, new_commit=None):
     embedded = extras.get('framework')
     downloaded = [p for p in package.get('pods') or [] if f"{p['Name']}.xcframework" != embedded]
     require(bool(downloaded), f"Expected a native pod to download: {info['id']}")
-    archive_names = sorted(f"{p['Name']}-{p['Version']}.tar.gz" for p in downloaded)
+    archives = sorted(end for p in downloaded for end in sdk_downloads(p))
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         if embedded:
             resources = [n for n in names if n.endswith('.resources.zip')]
@@ -826,10 +835,11 @@ def inspect_download_package(data, package, packages=None, new_commit=None):
             require(name in names, f"Missing {name}: {info['id']}")
             items = [e for e in ET.fromstring(archive.read(name)).iter('XamarinBuildDownload') if e.get('Include')]
             urls = [e.findtext('Url') or '' for e in items]
-            require(len(urls) == len(archive_names), f'Expected exactly {len(archive_names)} XamarinBuildDownload item(s) in {name}')
-            found = sorted(url.path.rsplit('/', 1)[-1] for url in map(urllib.parse.urlsplit, urls)
-                           if url.scheme == 'https' and url.netloc == 'dl.google.com')
-            require(found == archive_names, f"{name} does not download {', '.join(archive_names)} from dl.google.com")
+            require(len(urls) == len(archives), f'Expected exactly {len(archives)} XamarinBuildDownload item(s) in {name}')
+            found = [url.path for url in map(urllib.parse.urlsplit, urls)
+                     if url.scheme == 'https' and url.netloc == 'dl.google.com']
+            require(all(any(path.endswith('/' + end) for path in found) for end in archives),
+                    f"{name} does not download {', '.join(archives)} from dl.google.com")
     return info['dependencies']
 
 
@@ -1004,7 +1014,7 @@ def finalize(args):
                   'statically against the Firebase 13 support packages.').format_map(pins)]
     if CHANNEL in DOWNLOAD_CHANNELS:
         pods = sorted({(pod['Name'], pod['Version']) for p in manifest['packages'] for pod in p['pods']})
-        lines += ['', 'Native CocoaPods versions: ' + ', '.join(f'{name} {value}' for name, value in pods)]
+        lines += ['', 'Native SDK versions: ' + ', '.join(f'{name} {value}' for name, value in pods)]
     if CHANNEL in DOWNLOAD_CHANNELS:
         lines += ['', "These packages contain no Google SDK. The consumer's build downloads it from Google."]
     (folder / 'release-notes.md').write_text('\n'.join(lines) + '\n')
