@@ -11,7 +11,7 @@ binding-layer failures such as `EntryPointNotFoundException`, `DllNotFoundExcept
 ## Current scope and baseline
 
 Runtime adapters currently cover `AdamE.Google.iOS.Places` 7.4.0.5 and
-`AdamE.Google.iOS.Maps` 10.0.0.
+`AdamE.Google.iOS.Maps` 10.2.0.
 
 Both packages use `Xamarin.Build.Download` to fetch Google's SDK during the consumer build. That is
 deliberate: the Maps and Places SDKs are proprietary, so these packages ship the binding and a
