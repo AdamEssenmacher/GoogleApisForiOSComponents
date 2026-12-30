@@ -1,4 +1,6 @@
 #if ENABLE_TARGET_PLACES
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using CoreLocation;
 using Foundation;
@@ -17,7 +19,7 @@ namespace GoogleFoundationE2E;
 public static class PlacesCases
 {
     const string BundleName = "GooglePlaces";
-    const int ExpectedBundleFileCount = 59;
+    const int ExpectedBundleFileCount = 62;
 
     public static async Task RunAsync(
         GoogleE2ERunResult result,
@@ -25,9 +27,14 @@ public static class PlacesCases
         Func<GoogleE2ERunResult, StatusViewController, string, Func<Task<string>>, Task> execute)
     {
         await execute(result, status, "places-managed-binding-loads", VerifyManagedBindingLoadsAsync);
+        await execute(result, status, "places-sdk-version", () => VerifySdkVersionAsync(result.PackageVersion));
         await execute(result, status, "places-pinvoke-linkage", VerifyPInvokeLinkageAsync);
         await execute(result, status, "places-rectangular-location-option", VerifyRectangularLocationOptionAsync);
+        await execute(result, status, "places-autocomplete-filter", VerifyAutocompleteFilterAsync);
+        await execute(result, status, "places-types", VerifyPlaceTypesAsync);
+        await execute(result, status, "places-opening-hours", VerifyOpeningHoursAsync);
         await execute(result, status, "places-objc-class-lookup", VerifyObjCClassLookupAsync);
+        await execute(result, status, "places-native-members", VerifyNativeMembersAsync);
         await execute(result, status, "places-resource-bundle-present", VerifyResourceBundlePresentAsync);
         await execute(result, status, "places-resource-bundle-contents", VerifyResourceBundleContentsAsync);
     }
@@ -44,6 +51,19 @@ public static class PlacesCases
         var name = type.Assembly.GetName();
 
         return Task.FromResult($"{type.FullName} loaded from {name.Name} {name.Version}.");
+    }
+
+    /// <summary>The SDK that the build downloaded has to be the one the package version names.</summary>
+    static Task<string> VerifySdkVersionAsync(string? packageVersion)
+    {
+        var expected = string.Join('.', (packageVersion ?? string.Empty).Split('.').Take(3));
+        var actual = PlacesClient.SdkVersion;
+        if (actual.Split(' ')[0] != expected)
+        {
+            throw new InvalidOperationException($"The app links Places SDK {actual}; expected {expected}.");
+        }
+
+        return Task.FromResult($"The app links Places SDK {actual}.");
     }
 
     /// <summary>
@@ -112,7 +132,96 @@ public static class PlacesCases
             throw new InvalidOperationException("AutocompleteFilter.LocationBias did not hand back the object it was given.");
         }
 
-        return Task.FromResult($"PlaceRectangularLocationOption returned a {option.Class.Name} the filter accepts as its location bias.");
+        // The binding's protocol types have to reach the same object.
+        var bias = Runtime.GetINativeObject<IPlaceLocationBias>(option.Handle, false)?.LocationBiasUrlQueryItem;
+        var restriction = Runtime.GetINativeObject<IPlaceLocationRestriction>(option.Handle, false)?.LocationRestrictionUrlQueryItem;
+        if (string.IsNullOrEmpty(bias?.Value) || string.IsNullOrEmpty(restriction?.Value))
+        {
+            throw new InvalidOperationException("The location option returned no bias or restriction query item.");
+        }
+
+        return Task.FromResult(
+            $"PlaceRectangularLocationOption returned a {option.Class.Name} the filter accepts as its location bias; " +
+            $"its query items are {bias.Name} and {restriction.Name}.");
+    }
+
+    /// <summary>Sets the filter's lists, reads them back, and clears them.</summary>
+    static Task<string> VerifyAutocompleteFilterAsync()
+    {
+        string[] types = [PlaceType.CollectionCity.GetConstant()!];
+        string[] countries = ["us", "ca"];
+        using var filter = new AutocompleteFilter { Types = types, Countries = countries };
+        if (filter.Types?.SequenceEqual(types) != true || filter.Countries?.SequenceEqual(countries) != true)
+        {
+            throw new InvalidOperationException("AutocompleteFilter did not hand back the types and countries it was given.");
+        }
+
+        filter.Types = null;
+        filter.Countries = null;
+        if (filter.Types is not null || filter.Countries is not null)
+        {
+            throw new InvalidOperationException("AutocompleteFilter kept types or countries that were cleared.");
+        }
+
+        return Task.FromResult($"AutocompleteFilter set, read back and cleared {types[0]} and {string.Join(", ", countries)}.");
+    }
+
+    /// <summary>
+    /// Google returns types that the binding's enum does not list. Those have to come back as Unknown
+    /// instead of throwing. Only the backend fills these read-only objects, so this sets their storage.
+    /// </summary>
+    static Task<string> VerifyPlaceTypesAsync()
+    {
+        string[] names = ["bar", "italian_restaurant"];
+        using var component = new AddressComponent();
+        using var values = NSArray.FromStrings(names);
+        using var unlisted = new NSString(names[1]);
+        component.SetValueForKey(values!, new NSString("types"));
+        component.SetValueForKey(unlisted, new NSString("type"));
+
+        if (!component.TypeNames.SequenceEqual(names) || !component.Types.SequenceEqual([PlaceType.Bar, PlaceType.Unknown]))
+        {
+            throw new InvalidOperationException(
+                $"Types {string.Join(", ", names)} came back as {string.Join(", ", component.TypeNames)} and {string.Join(", ", component.Types)}.");
+        }
+
+#pragma warning disable CS0618 // The SDK still has the deprecated single type.
+        var single = component.Type;
+#pragma warning restore CS0618
+        if (single != PlaceType.Unknown)
+        {
+            throw new InvalidOperationException($"The single type {names[1]} came back as {single}.");
+        }
+
+        return Task.FromResult($"{string.Join(", ", names)} came back as {string.Join(", ", component.Types)}.");
+    }
+
+    /// <summary>Reads special days and event details through the binding, set the same way.</summary>
+    static Task<string> VerifyOpeningHoursAsync()
+    {
+        using var date = NSDate.FromTimeIntervalSince1970(1_700_000_000);
+        using var yes = NSNumber.FromBoolean(true);
+        using var day = new PlaceSpecialDay();
+        day.SetValueForKey(date, new NSString("date"));
+        day.SetValueForKey(yes, new NSString("isExceptional"));
+        using var hours = new OpeningHours();
+        using var days = NSArray.FromNSObjects(day);
+        hours.SetValueForKey(days!, new NSString("specialDays"));
+        using var closing = new Event();
+        closing.SetValueForKey(date, new NSString("date"));
+        closing.SetValueForKey(yes, new NSString("truncated"));
+
+        if (hours.SpecialDays is not [{ IsExceptional: true } special] || !special.Date.IsEqual(date))
+        {
+            throw new InvalidOperationException("OpeningHours.SpecialDays did not return the special day it holds.");
+        }
+
+        if (closing.Date?.IsEqual(date) != true || !closing.Truncated)
+        {
+            throw new InvalidOperationException("Event did not return the date and truncation it holds.");
+        }
+
+        return Task.FromResult($"Special day {special.Date} is exceptional, and an event returned its date and truncation.");
     }
 
     /// <summary>
@@ -136,6 +245,96 @@ public static class PlacesCases
 
         return Task.FromResult($"Resolved {expectedClasses.Length} Objective-C classes: {string.Join(", ", expectedClasses)}.");
     }
+
+    [DllImport("/usr/lib/libobjc.dylib")]
+    static extern IntPtr class_getInstanceMethod(IntPtr cls, IntPtr selector);
+
+    [DllImport("/usr/lib/libobjc.dylib")]
+    static extern IntPtr class_getClassMethod(IntPtr cls, IntPtr selector);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MethodDescription
+    {
+        public IntPtr Name;
+        public IntPtr Types;
+    }
+
+    [DllImport("/usr/lib/libobjc.dylib")]
+    static extern MethodDescription protocol_getMethodDescription(
+        IntPtr protocol, IntPtr selector, [MarshalAs(UnmanagedType.I1)] bool required, [MarshalAs(UnmanagedType.I1)] bool instance);
+
+    /// <summary>
+    /// Every native class and method the binding names has to exist in the linked SDK. Most of them
+    /// need a place from the backend to call, so this looks them up instead. The app is not trimmed,
+    /// so reflection sees the whole binding. A class may leave out a protocol's optional methods.
+    /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The app is not trimmed.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2065", Justification = "The app is not trimmed.")]
+#pragma warning disable IL2075 // The app is not trimmed. The compiler and the linker report this under different codes.
+    static Task<string> VerifyNativeMembersAsync()
+    {
+        const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        var missing = new List<string>();
+        int classes = 0, members = 0;
+
+        foreach (var type in typeof(PlacesClient).Assembly.GetTypes())
+        {
+            // Only classes the SDK implements: not the delegates an app implements, or the binding's own helpers.
+            var name = type.GetCustomAttribute<RegisterAttribute>(false)?.Name;
+            if (name?.StartsWith("GMS", StringComparison.Ordinal) != true || type.IsDefined(typeof(ModelAttribute), false))
+            {
+                continue;
+            }
+
+            classes++;
+            IntPtr cls = Class.GetHandle(name);
+            if (cls == IntPtr.Zero)
+            {
+                missing.Add(name);
+                continue;
+            }
+
+            var protocols = type.GetInterfaces()
+                .Select(adopted => adopted.GetCustomAttribute<ProtocolAttribute>(false)?.Name)
+                .Where(protocol => !string.IsNullOrEmpty(protocol))
+                .Select(protocol => (IntPtr)Protocol.GetHandle(protocol!))
+                .Where(protocol => protocol != IntPtr.Zero)
+                .ToArray();
+
+            foreach (var method in type.GetMembers(Declared).OfType<MethodBase>())
+            {
+                if (method.GetCustomAttribute<ExportAttribute>(false)?.Selector is not { } selector)
+                {
+                    continue;
+                }
+
+                members++;
+                var isClassMethod = method.IsStatic;
+                var found = isClassMethod
+                    ? class_getClassMethod(cls, Selector.GetHandle(selector))
+                    : class_getInstanceMethod(cls, Selector.GetHandle(selector));
+                var optional = !isClassMethod && protocols.Any(protocol =>
+                    protocol_getMethodDescription(protocol, Selector.GetHandle(selector), false, true).Name != IntPtr.Zero);
+                if (found == IntPtr.Zero && !optional)
+                {
+                    missing.Add($"{(isClassMethod ? '+' : '-')}[{name} {selector}]");
+                }
+            }
+        }
+
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException("The SDK does not have: " + string.Join(", ", missing));
+        }
+
+        if (classes == 0 || members == 0)
+        {
+            throw new InvalidOperationException("Found no native classes or methods in the binding to check.");
+        }
+
+        return Task.FromResult($"The SDK has all {classes} classes and {members} methods the binding names.");
+    }
+#pragma warning restore IL2075
 
     /// <summary>
     /// GooglePlaces.xcframework is static, so its internal Resources are not copied automatically.
@@ -190,7 +389,7 @@ public static class PlacesCases
         {
             throw new InvalidOperationException(
                 $"{BundleName}.bundle contains {fileCount} files; expected the " +
-                $"{ExpectedBundleFileCount}-file Places 7.4.0 delivery baseline.");
+                $"{ExpectedBundleFileCount}-file Places 8.3.0 delivery baseline.");
         }
 
         return Task.FromResult($"{BundleName}.bundle contains {fileCount} files including all {expectedFiles.Length} spot-checked entries.");

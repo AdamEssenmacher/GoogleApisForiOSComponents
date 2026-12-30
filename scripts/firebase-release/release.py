@@ -50,7 +50,8 @@ DOWNLOAD_CHANNELS = {
              # Each .NET version the package targets has simulator evidence of its own.
              'dotnet': ('net10.0', 'net11.0')},
     'places': {'label': 'Google Places', 'tagPrefix': 'google-places-v', 'root': 'AdamE.Google.iOS.Places', 'target': 'Places',
-               'packages': ('AdamE.Google.iOS.Places',)},
+               'packages': ('AdamE.Google.iOS.Places',),
+               'dotnet': ('net10.0', 'net11.0')},
     'mlkit': {'label': 'ML Kit Barcode Scanning', 'tagPrefix': 'mlkit-barcode-scanning-v',
               'root': 'AdamE.MLKit.iOS.BarcodeScanning', 'target': 'MLKit',
               'packages': ('AdamE.MLKit.iOS.Core', 'AdamE.MLKit.iOS.BarcodeScanning'),

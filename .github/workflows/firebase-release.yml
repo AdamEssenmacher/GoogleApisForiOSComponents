@@ -891,15 +891,17 @@ jobs:
       # The remaining checks restore the staged candidate, which is the exact file that would publish.
       - name: Direct and transitive consumer checks
         id: consumers
-        run: >-
-          tools/e2e/check-consumer-shapes.sh
-          --target Places
-          --package-dir output/places-candidate
+        run: |
+          for dotnet in net10.0 net11.0; do
+            tools/e2e/check-consumer-shapes.sh --target Places --package-dir output/places-candidate --dotnet "$dotnet"
+          done
       - name: Simulator E2E
         run: |
-          tools/e2e/run-google-foundation.sh --target Places --package-dir output/places-candidate --configuration Debug
           mkdir -p output/places-results
-          cp tests/E2E/Google.Foundation/artifacts/result.json output/places-results/simulator.json
+          for dotnet in net10.0 net11.0; do
+            tools/e2e/run-google-foundation.sh --target Places --package-dir output/places-candidate --configuration Debug --dotnet "$dotnet"
+            cp tests/E2E/Google.Foundation/artifacts/result.json "output/places-results/simulator-$dotnet.json"
+          done
       - name: Seal Google Places validation evidence and approval summary
         env:
           UNIT_TEST_OUTCOME: ${{ steps.unit-tests.outcome }}

@@ -20,7 +20,7 @@
   <!-- Which binding package this run exercises. -->
   <PropertyGroup>
     <GoogleE2ETarget Condition="'$(GoogleE2ETarget)' == ''">Places</GoogleE2ETarget>
-    <PlacesPackageVersion Condition="'$(PlacesPackageVersion)' == ''">7.4.0.5</PlacesPackageVersion>
+    <PlacesPackageVersion Condition="'$(PlacesPackageVersion)' == ''">8.3.0</PlacesPackageVersion>
     <MapsPackageVersion Condition="'$(MapsPackageVersion)' == ''">11.4.0</MapsPackageVersion>
     <!-- The minimum each package supports. -->
     <SupportedOSPlatformVersion Condition="'$(GoogleE2ETarget)' == 'Maps'">17.0</SupportedOSPlatformVersion>

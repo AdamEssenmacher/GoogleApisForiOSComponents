@@ -12,15 +12,19 @@ namespace Google.Places {
 	[BaseType (typeof (NSObject), Name = "GMSAddressComponent")]
 	interface AddressComponent {
 		// @property(nonatomic, readonly, copy) NSString *type;
+		// Returns Unknown for a type that PlaceType does not list.
 		[Obsolete ("Type property is deprecated in favor of Types.")]
 		[BindAs (typeof (PlaceType))]
 		[Export ("type")]
 		NSString Type { get; }
 
 		// @property (readonly, nonatomic, strong) NSArray<NSString *> * _Nonnull types;
-		[BindAs (typeof (PlaceType []))]
 		[Export ("types", ArgumentSemantic.Strong)]
-		NSString [] Types { get; }
+		string [] TypeNames { get; }
+
+		// TypeNames as enum values, with Unknown for a type that PlaceType does not list.
+		[Wrap ("PlaceTypeConverter.FromNames (TypeNames)!", IsVirtual = true)]
+		PlaceType [] Types { get; }
 
 		// @property(nonatomic, readonly, copy) NSString *name;
 		[Export ("name")]
@@ -81,13 +85,25 @@ namespace Google.Places {
 	[BaseType (typeof (NSObject), Name = "GMSAutocompleteFilter")]
 	interface AutocompleteFilter {
 		// @property (assign, nonatomic) GMSPlacesAutocompleteTypeFilter type;
+		[Obsolete ("Use Types instead. The SDK ignores this when Types is set.")]
 		[Export ("type", ArgumentSemantic.Assign)]
 		PlacesAutocompleteTypeFilter Type { get; set; }
 
+		// @property (nonatomic) NSArray<NSString *> * _Nullable types;
+		[NullAllowed]
+		[Export ("types", ArgumentSemantic.Assign)]
+		string [] Types { get; set; }
+
 		// @property(nonatomic, copy) NSString *country;
+		[Obsolete ("Use Countries instead. The SDK ignores this when Countries is set.")]
 		[NullAllowed]
 		[Export ("country", ArgumentSemantic.Copy)]
 		string Country { get; set; }
+
+		// @property (copy, nonatomic) NSArray<NSString *> * _Nullable countries;
+		[NullAllowed]
+		[Export ("countries", ArgumentSemantic.Copy)]
+		string [] Countries { get; set; }
 
 		// @property (nonatomic) CLLocation * _Nullable origin;
 		[NullAllowed]
@@ -143,9 +159,12 @@ namespace Google.Places {
 		string PlaceId { get; }
 
 		// @property (readonly, copy, nonatomic) NSArray * types;
-		[BindAs (typeof (PlaceType []))]
 		[Export ("types", ArgumentSemantic.Copy)]
-		NSString [] Types { get; }
+		string [] TypeNames { get; }
+
+		// TypeNames as enum values, with Unknown for a type that PlaceType does not list.
+		[Wrap ("PlaceTypeConverter.FromNames (TypeNames)!", IsVirtual = true)]
+		PlaceType [] Types { get; }
 
 		// @property (readonly, nonatomic) NSNumber * _Nullable distanceMeters;
 		[NullAllowed]
@@ -453,6 +472,15 @@ namespace Google.Places {
 		// @property (readonly, nonatomic, strong) GMSTime * _Nonnull time;
 		[Export ("time", ArgumentSemantic.Strong)]
 		Time Time { get; }
+
+		// @property (readonly, nonatomic, strong) NSDate * _Nullable date;
+		[NullAllowed]
+		[Export ("date", ArgumentSemantic.Strong)]
+		NSDate Date { get; }
+
+		// @property (readonly, nonatomic) BOOL truncated;
+		[Export ("truncated")]
+		bool Truncated { get; }
 	}
 
 	// @interface GMSPeriod : NSObject
@@ -480,6 +508,27 @@ namespace Google.Places {
 		[NullAllowed]
 		[Export ("weekdayText", ArgumentSemantic.Strong)]
 		string [] WeekdayText { get; }
+
+		// @property (readonly, nonatomic) GMSPlaceHoursType hoursType;
+		[Export ("hoursType")]
+		PlaceHoursType HoursType { get; }
+
+		// @property (readonly, copy, nonatomic) NSArray<GMSPlaceSpecialDay *> * _Nullable specialDays;
+		[NullAllowed]
+		[Export ("specialDays", ArgumentSemantic.Copy)]
+		PlaceSpecialDay [] SpecialDays { get; }
+	}
+
+	// @interface GMSPlaceSpecialDay : NSObject
+	[BaseType (typeof (NSObject), Name = "GMSPlaceSpecialDay")]
+	interface PlaceSpecialDay {
+		// @property (readonly, copy, nonatomic) NSDate * _Nonnull date;
+		[Export ("date", ArgumentSemantic.Copy)]
+		NSDate Date { get; }
+
+		// @property (readonly, nonatomic) BOOL isExceptional;
+		[Export ("isExceptional")]
+		bool IsExceptional { get; }
 	}
 
 	// @interface GMSPlace : NSObject
@@ -517,9 +566,13 @@ namespace Google.Places {
 		PlacesPriceLevel PriceLevel { get; }
 
 		// @property (readonly, copy, nonatomic) NSArray * types;
-		[BindAs (typeof (PlaceType []))]
+		[NullAllowed]
 		[Export ("types", ArgumentSemantic.Copy)]
-		NSString [] Types { get; }
+		string [] TypeNames { get; }
+
+		// TypeNames as enum values, with Unknown for a type that PlaceType does not list.
+		[Wrap ("PlaceTypeConverter.FromNames (TypeNames)!", IsVirtual = true)]
+		PlaceType [] Types { get; }
 
 		// @property (readonly, copy, nonatomic) NSURL * website;
 		[NullAllowed]
@@ -551,6 +604,21 @@ namespace Google.Places {
 		[Export ("openingHours", ArgumentSemantic.Strong)]
 		OpeningHours OpeningHours { get; }
 
+		// @property (readonly, nonatomic, strong) GMSOpeningHours * _Nullable currentOpeningHours;
+		[NullAllowed]
+		[Export ("currentOpeningHours", ArgumentSemantic.Strong)]
+		OpeningHours CurrentOpeningHours { get; }
+
+		// @property (readonly, copy, nonatomic) NSArray<GMSOpeningHours *> * _Nullable secondaryOpeningHours;
+		[NullAllowed]
+		[Export ("secondaryOpeningHours", ArgumentSemantic.Copy)]
+		OpeningHours [] SecondaryOpeningHours { get; }
+
+		// @property (readonly, copy, nonatomic) NSString * _Nullable editorialSummary;
+		[NullAllowed]
+		[Export ("editorialSummary", ArgumentSemantic.Copy)]
+		string EditorialSummary { get; }
+
 		// @property (readonly, assign, nonatomic) NSUInteger userRatingsTotal;
 		[Export ("userRatingsTotal")]
 		nuint UserRatingsTotal { get; }
@@ -570,10 +638,12 @@ namespace Google.Places {
 		PlacesBusinessStatus BusinessStatus { get; }
 
 		// -(GMSPlaceOpenStatus)isOpenAtDate:(NSDate * _Nonnull)date;
+		[Obsolete ("Use PlacesClient.IsOpen instead.")]
 		[Export ("isOpenAtDate:")]
 		PlaceOpenStatus IsOpen (NSDate date);
 
 		// -(GMSPlaceOpenStatus)isOpen;
+		[Obsolete ("Use PlacesClient.IsOpen instead.")]
 		[Export ("isOpen")]
 		PlaceOpenStatus IsOpen ();
 
@@ -584,6 +654,82 @@ namespace Google.Places {
 		// @property(nonatomic, readonly, nullable) NSURL *iconImageURL;
 		[Export ("iconImageURL")]
 		NSUrl IconImageUrl ();
+
+		// @property(nonatomic, readonly) GMSBooleanPlaceAttribute takeout;
+		[Export ("takeout")]
+		BooleanPlaceAttribute Takeout { get; }
+
+		// @property(nonatomic, readonly) GMSBooleanPlaceAttribute delivery;
+		[Export ("delivery")]
+		BooleanPlaceAttribute Delivery { get; }
+
+		// @property(nonatomic, readonly) GMSBooleanPlaceAttribute dineIn;
+		[Export ("dineIn")]
+		BooleanPlaceAttribute DineIn { get; }
+
+		// @property(nonatomic, readonly) GMSBooleanPlaceAttribute curbsidePickup;
+		[Export ("curbsidePickup")]
+		BooleanPlaceAttribute CurbsidePickup { get; }
+
+		// @property(nonatomic, readonly) GMSBooleanPlaceAttribute reservable;
+		[Export ("reservable")]
+		BooleanPlaceAttribute Reservable { get; }
+
+		// @property(nonatomic, readonly) GMSBooleanPlaceAttribute servesBreakfast;
+		[Export ("servesBreakfast")]
+		BooleanPlaceAttribute ServesBreakfast { get; }
+
+		// @property(nonatomic, readonly) GMSBooleanPlaceAttribute servesLunch;
+		[Export ("servesLunch")]
+		BooleanPlaceAttribute ServesLunch { get; }
+
+		// @property(nonatomic, readonly) GMSBooleanPlaceAttribute servesDinner;
+		[Export ("servesDinner")]
+		BooleanPlaceAttribute ServesDinner { get; }
+
+		// @property(nonatomic, readonly) GMSBooleanPlaceAttribute servesBeer;
+		[Export ("servesBeer")]
+		BooleanPlaceAttribute ServesBeer { get; }
+
+		// @property(nonatomic, readonly) GMSBooleanPlaceAttribute servesWine;
+		[Export ("servesWine")]
+		BooleanPlaceAttribute ServesWine { get; }
+
+		// @property(nonatomic, readonly) GMSBooleanPlaceAttribute servesBrunch;
+		[Export ("servesBrunch")]
+		BooleanPlaceAttribute ServesBrunch { get; }
+
+		// @property(nonatomic, readonly) GMSBooleanPlaceAttribute servesVegetarianFood;
+		[Export ("servesVegetarianFood")]
+		BooleanPlaceAttribute ServesVegetarianFood { get; }
+
+		// @property(nonatomic, readonly) GMSBooleanPlaceAttribute wheelchairAccessibleEntrance;
+		[Export ("wheelchairAccessibleEntrance")]
+		BooleanPlaceAttribute WheelchairAccessibleEntrance { get; }
+	}
+
+	interface IPlaceLocationBias {
+	}
+
+	// @protocol GMSPlaceLocationBias <NSObject, NSCopying>
+	[Protocol (Name = "GMSPlaceLocationBias")]
+	interface PlaceLocationBias : INSCopying {
+		// @required -(NSURLQueryItem * _Nonnull)locationBiasURLQueryItem;
+		[Abstract]
+		[Export ("locationBiasURLQueryItem")]
+		NSUrlQueryItem LocationBiasUrlQueryItem { get; }
+	}
+
+	interface IPlaceLocationRestriction {
+	}
+
+	// @protocol GMSPlaceLocationRestriction <NSObject, NSCopying>
+	[Protocol (Name = "GMSPlaceLocationRestriction")]
+	interface PlaceLocationRestriction : INSCopying {
+		// @required -(NSURLQueryItem * _Nonnull)locationRestrictionURLQueryItem;
+		[Abstract]
+		[Export ("locationRestrictionURLQueryItem")]
+		NSUrlQueryItem LocationRestrictionUrlQueryItem { get; }
 	}
 
 	// @interface GMSPlaceViewportInfo : NSObject
@@ -678,6 +824,9 @@ namespace Google.Places {
 	// typedef void (^GMSPlacePhotoImageResultCallback)(UIImage *GMS_NULLABLE_PTR photo, NSError *GMS_NULLABLE_PTR error);
 	delegate void PlacePhotoImageResultHandler ([NullAllowed] UIImage photo, [NullAllowed] NSError error);
 
+	// typedef void (^GMSPlaceOpenStatusCallback)(GMSPlaceOpenStatus result, NSError *_Nullable error);
+	delegate void PlaceOpenStatusHandler (PlaceOpenStatus result, [NullAllowed] NSError error);
+
 	// @interface GMSPlacesClient : NSObject
 	[DisableDefaultCtor]
 	[BaseType (typeof (NSObject), Name = "GMSPlacesClient")]
@@ -747,6 +896,26 @@ namespace Google.Places {
 		// -(void)findPlaceLikelihoodsFromCurrentLocationWithPlaceFields:(GMSPlaceField)placeFields callback:(GMSPlaceLikelihoodsCallback _Nonnull)callback;
 		[Export ("findPlaceLikelihoodsFromCurrentLocationWithPlaceFields:callback:")]
 		void FindPlaceLikelihoodsFromCurrentLocation (PlaceField placeFields, PlaceLikelihoodsHandler callback);
+
+		// -(void)isOpenWithPlaceID:(NSString * _Nonnull)placeID callback:(GMSPlaceOpenStatusCallback _Nonnull)callback;
+		[Async]
+		[Export ("isOpenWithPlaceID:callback:")]
+		void IsOpen (string placeId, PlaceOpenStatusHandler callback);
+
+		// -(void)isOpenWithPlaceID:(NSString * _Nonnull)placeID date:(NSDate * _Nonnull)date callback:(GMSPlaceOpenStatusCallback _Nonnull)callback;
+		[Async]
+		[Export ("isOpenWithPlaceID:date:callback:")]
+		void IsOpen (string placeId, NSDate date, PlaceOpenStatusHandler callback);
+
+		// -(void)isOpenWithPlace:(GMSPlace * _Nonnull)place callback:(GMSPlaceOpenStatusCallback _Nonnull)callback;
+		[Async]
+		[Export ("isOpenWithPlace:callback:")]
+		void IsOpen (Place place, PlaceOpenStatusHandler callback);
+
+		// -(void)isOpenWithPlace:(GMSPlace * _Nonnull)place date:(NSDate * _Nonnull)date callback:(GMSPlaceOpenStatusCallback _Nonnull)callback;
+		[Async]
+		[Export ("isOpenWithPlace:date:callback:")]
+		void IsOpen (Place place, NSDate date, PlaceOpenStatusHandler callback);
 	}
 
 	// @interface GMSPlusCode : NSObject

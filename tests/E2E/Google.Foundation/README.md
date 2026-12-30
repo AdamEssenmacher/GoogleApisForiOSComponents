@@ -10,7 +10,7 @@ binding-layer failures such as `EntryPointNotFoundException`, `DllNotFoundExcept
 
 ## Current scope and baseline
 
-Runtime adapters currently cover `AdamE.Google.iOS.Places` 7.4.0.5 and
+Runtime adapters currently cover `AdamE.Google.iOS.Places` 8.3.0 and
 `AdamE.Google.iOS.Maps` 11.4.0.
 
 Both packages use `Xamarin.Build.Download` to fetch Google's SDK during the consumer build. That is
@@ -18,17 +18,26 @@ deliberate: the Maps and Places SDKs are proprietary, so these packages ship the
 download hook rather than Google's binaries. The harness does not assert how the native SDK arrives;
 it asserts the resulting consumer behavior.
 
-The Places expectations were established against the 7.4.0.2 package.
+The Places expectations were established against the 7.4.0.2 package. In 8.3.0 the bundle also has
+strings for three more languages.
 
 The Places adapter verifies:
 
 - `Google.Places.AutocompleteFilter` loads from the restored binding assembly.
+- The linked SDK reports the version the package names.
 - `GMSPlaceRectangularLocationOption` resolves from the linked app binary.
 - `AutocompleteFilter.PlaceRectangularLocationOption` returns an object that conforms to both location
-  protocols and that a filter hands back as its location bias.
+  protocols, that a filter hands back as its location bias, and that the binding's protocol types can use.
+- `AutocompleteFilter.Types` and `Countries` can be set, read back, and cleared.
+- A place type that the binding does not list comes back as `PlaceType.Unknown`, with its name in
+  `TypeNames`.
+- `OpeningHours.SpecialDays`, `Event.Date` and `Event.Truncated` return the values the native objects
+  hold. Only the backend fills these objects, so the test sets their storage.
 - `GMSPlacesClient`, `GMSPlace`, and `GMSAutocompleteFilter` are present in the Objective-C runtime.
+- Every native class and method the binding names exists in the linked SDK. Members that need a place
+  from the backend are looked up, not called.
 - `GooglePlaces.bundle` is present at the app root.
-- The bundle contains the baseline's 59 files, including representative data, localized string, and
+- The bundle contains the baseline's 62 files, including representative data, localized string, and
   image files.
 
 The Maps expectations were established against the 9.2.0.8 package. Like the Places adapter, its
@@ -75,7 +84,7 @@ When the directory contains multiple versions, select one explicitly:
 tools/e2e/run-google-foundation.sh \
   --target Places \
   --package-dir output \
-  --package-version 7.4.0.5
+  --package-version 8.3.0
 ```
 
 `NuGet.config` maps `AdamE.*` packages to the repository's local `output/` feed. For another package
@@ -127,8 +136,8 @@ can carry bundles inside `App.app/Frameworks`.
 
 ## Target framework and Xcode
 
-The harness targets `net10.0-ios` by default. Maps also targets .NET 11: pass `--dotnet net11.0` to test
-that. `global.json` pins the workload set used by the repository, and .NET for iOS enforces the compatible Xcode major/minor
+The harness targets `net10.0-ios` by default. The packages also target .NET 11: pass `--dotnet net11.0` to
+test that. `global.json` pins the workload set used by the repository, and .NET for iOS enforces the compatible Xcode major/minor
 version.
 
 For a deliberate local toolchain experiment, `--allow-xcode-mismatch` passes
