@@ -241,7 +241,7 @@ Notes on the Firebase 12 releases are in the [12.19.3](docs/firebase-12.19.3-upd
 
 | Package | Firebase 13 | Firebase 12 |
 | --- | --- | --- |
-| `Maps` | `11.0.0` | `11.0.0` |
+| `Maps` | `11.3.0` | `11.3.0` |
 | `Places` | `7.4.0.4` | `7.4.0.4` |
 | `SignIn` | `10.1.0.4` | `10.1.0.2` |
 
