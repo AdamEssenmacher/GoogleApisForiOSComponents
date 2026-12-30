@@ -692,6 +692,12 @@ namespace Google.Places {
 		[Field ("kGMSPlaceTypeTownSquare", "__Internal")]
 		TownSquare,
 
+		// extern NSString *const _Nonnull kGMSPlacesErrorDomain;
+		[Field ("kGMSPlacesErrorDomain", "__Internal")]
+		ErrorDomain,
+
+		// Add new types below, so that the existing values keep their numbers.
+
 		// extern NSString *const kGMSPlaceTypeCollectionAddress;
 		[Field ("kGMSPlaceTypeCollectionAddress", "__Internal")]
 		CollectionAddress,
@@ -703,10 +709,6 @@ namespace Google.Places {
 		// extern NSString *const kGMSPlaceTypeCollectionCity;
 		[Field ("kGMSPlaceTypeCollectionCity", "__Internal")]
 		CollectionCity,
-
-		// extern NSString *const _Nonnull kGMSPlacesErrorDomain;
-		[Field ("kGMSPlacesErrorDomain", "__Internal")]
-		ErrorDomain,
 
 		// Not a Google constant: stands for any type this list does not have. Google adds types without an SDK update.
 		[DefaultEnumValue]
