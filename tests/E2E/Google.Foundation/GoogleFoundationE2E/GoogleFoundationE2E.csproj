@@ -21,9 +21,9 @@
   <PropertyGroup>
     <GoogleE2ETarget Condition="'$(GoogleE2ETarget)' == ''">Places</GoogleE2ETarget>
     <PlacesPackageVersion Condition="'$(PlacesPackageVersion)' == ''">7.4.0.5</PlacesPackageVersion>
-    <MapsPackageVersion Condition="'$(MapsPackageVersion)' == ''">11.0.0</MapsPackageVersion>
+    <MapsPackageVersion Condition="'$(MapsPackageVersion)' == ''">11.3.0</MapsPackageVersion>
     <!-- The minimum each package supports. -->
-    <SupportedOSPlatformVersion Condition="'$(GoogleE2ETarget)' == 'Maps'">16.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="'$(GoogleE2ETarget)' == 'Maps'">17.0</SupportedOSPlatformVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Platform)' == ''">
