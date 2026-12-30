@@ -571,7 +571,8 @@ namespace Google.Places {
 		string [] TypeNames { get; }
 
 		// TypeNames as enum values, with Unknown for a type that PlaceType does not list.
-		[Wrap ("PlaceTypeConverter.FromNames (TypeNames)!", IsVirtual = true)]
+		[NullAllowed]
+		[Wrap ("PlaceTypeConverter.FromNames (TypeNames)", IsVirtual = true)]
 		PlaceType [] Types { get; }
 
 		// @property (readonly, copy, nonatomic) NSURL * website;
