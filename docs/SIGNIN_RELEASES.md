@@ -297,7 +297,7 @@ headers import GTMSessionFetcher. The steps stop before linking anything if one 
 already taken there, for example by the Firebase audit, and remove only their own links afterwards.
 Review `output/firebase-binding-audit/details/SignIn.md`. Expected
 differences are suppressed with header evidence in `scripts/firebase-binding-audit-suppressions.json`:
-unavailable `+new`, the externally typed `fetcherAuthorizer`, and the existing managed enum names.
+the externally typed `fetcherAuthorizer` and the existing managed enum names.
 Bind any other `missing-baseline-binding` finding, or add a suppression that explains why it stays
 unbound. Like the Firebase targets, the audit is a maintainer check rather than a CI gate.
 

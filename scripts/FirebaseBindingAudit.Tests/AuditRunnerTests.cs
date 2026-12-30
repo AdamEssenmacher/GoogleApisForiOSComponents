@@ -1,9 +1,29 @@
+using System.Xml.Linq;
 using Xunit;
 
 namespace FirebaseBindingAudit.Tests;
 
 public sealed class AuditRunnerTests
 {
+    [Fact]
+    public void ObjectiveCAuditProjectEnablesBindingAtProjectEvaluation()
+    {
+        var directory = Directory.CreateTempSubdirectory("audit-project-");
+        try
+        {
+            var path = AuditRunner.CreateSwiftBindingProject(directory.FullName, "Fixture", "Fixture.xcframework", "1.2.3");
+            var project = XDocument.Load(path).Root!;
+            Assert.Equal("SwiftBindings.Sdk/1.2.3", project.Attribute("Sdk")?.Value);
+            var properties = project.Element("PropertyGroup")!;
+            Assert.Equal("ObjC", properties.Element("SwiftFrameworkType")?.Value);
+            Assert.Equal("true", properties.Element("IsBindingProject")?.Value);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void SwiftCompatibilityHeaderRetryUsesExplicitHeaderScopeAndInstalledSdk()
     {
@@ -384,7 +404,7 @@ public sealed class AuditRunnerTests
         new(
             RepoRoot: string.Empty,
             OutputDirectory: string.Empty,
-            GeneratorVersion: "0.7.0",
+            GeneratorVersion: ProgramEntry.DefaultGeneratorVersion,
             SelectedTargets: null,
             KeepTemp: false,
             SharpiePath: null,

@@ -1483,7 +1483,7 @@ internal sealed class AuditRunner
         Directory.CreateDirectory(directoryPath);
     }
 
-    private static string CreateSwiftBindingProject(string projectDirectory, string projectName, string xcframeworkPath, string generatorVersion)
+    internal static string CreateSwiftBindingProject(string projectDirectory, string projectName, string xcframeworkPath, string generatorVersion)
     {
         var projectFile = Path.Combine(projectDirectory, $"{projectName}.csproj");
         var settings = new XmlWriterSettings
@@ -1501,6 +1501,7 @@ internal sealed class AuditRunner
             xmlWriter.WriteStartElement("PropertyGroup");
             xmlWriter.WriteElementString("TargetFramework", "net10.0-ios");
             xmlWriter.WriteElementString("SwiftFrameworkType", "ObjC");
+            xmlWriter.WriteElementString("IsBindingProject", "true");
             xmlWriter.WriteElementString("SwiftWrapperRequired", "false");
             xmlWriter.WriteEndElement();
 
