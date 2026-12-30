@@ -12,4 +12,12 @@ namespace Google.Places {
 		public static NSObject PlaceRectangularLocationOption (CLLocationCoordinate2D northEastBounds, CLLocationCoordinate2D southWestBounds)
 			=> ObjCRuntime.Runtime.GetNSObject (_PlaceRectangularLocationOption (northEastBounds, southWestBounds))!;
 	}
+
+	static class PlaceTypeConverter {
+		internal static PlaceType []? FromNames (string []? names)
+			=> names is null ? null : Array.ConvertAll (names, name => {
+				using var constant = new NSString (name);
+				return PlaceTypeExtensions.GetValue (constant);
+			});
+	}
 }

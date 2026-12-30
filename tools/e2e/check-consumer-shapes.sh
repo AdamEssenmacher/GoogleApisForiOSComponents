@@ -77,7 +77,7 @@ case "$target" in
     lib_project="PlacesLib"
     probe_symbol="GMSPlaceRectangularLocationOption"
     probe_symbol_exact=""
-    expected_resource_file_count=59
+    expected_resource_file_count=62
     compare_expected_bundle="false"
     forbidden_dynamic_framework=""
     source_targets=""

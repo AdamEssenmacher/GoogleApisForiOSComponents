@@ -56,6 +56,31 @@ namespace Google.Places {
 	}
 
 	[Native]
+	public enum BooleanPlaceAttribute : long {
+		Unknown,
+		True,
+		False
+	}
+
+	[Native]
+	public enum PlaceHoursType : long {
+		Access,
+		Breakfast,
+		Brunch,
+		Lunch,
+		Dinner,
+		SeniorHours,
+		Pickup,
+		Takeout,
+		Delivery,
+		Kitchen,
+		OnlineServiceHours,
+		DriveThrough,
+		HappyHour,
+		Unknown
+	}
+
+	[Native]
 	public enum PlacesBusinessStatus : long {
 		Unknown,
 		Operational,
@@ -87,6 +112,22 @@ namespace Google.Places {
 		BusinessStatus = 1 << 16,
 		IconImageUrl = 1 << 17,
 		IconBackgroundColor = 1 << 18,
+		Takeout = 1UL << 19,
+		Delivery = 1UL << 20,
+		DineIn = 1UL << 21,
+		CurbsidePickup = 1UL << 22,
+		Reservable = 1UL << 23,
+		ServesBreakfast = 1UL << 24,
+		ServesLunch = 1UL << 25,
+		ServesDinner = 1UL << 26,
+		ServesBeer = 1UL << 27,
+		ServesWine = 1UL << 28,
+		ServesBrunch = 1UL << 29,
+		ServesVegetarianFood = 1UL << 30,
+		WheelchairAccessibleEntrance = 1UL << 31,
+		CurrentOpeningHours = 1UL << 32,
+		SecondaryOpeningHours = 1UL << 33,
+		EditorialSummary = 1UL << 34,
 		All = ulong.MaxValue
 	}
 
@@ -654,5 +695,24 @@ namespace Google.Places {
 		// extern NSString *const _Nonnull kGMSPlacesErrorDomain;
 		[Field ("kGMSPlacesErrorDomain", "__Internal")]
 		ErrorDomain,
+
+		// Add new types below, so that the existing values keep their numbers.
+
+		// extern NSString *const kGMSPlaceTypeCollectionAddress;
+		[Field ("kGMSPlaceTypeCollectionAddress", "__Internal")]
+		CollectionAddress,
+
+		// extern NSString *const kGMSPlaceTypeCollectionRegion;
+		[Field ("kGMSPlaceTypeCollectionRegion", "__Internal")]
+		CollectionRegion,
+
+		// extern NSString *const kGMSPlaceTypeCollectionCity;
+		[Field ("kGMSPlaceTypeCollectionCity", "__Internal")]
+		CollectionCity,
+
+		// Not a Google constant: stands for any type this list does not have. Google adds types without an SDK update.
+		[DefaultEnumValue]
+		[Field (null)]
+		Unknown,
 	}
 }
