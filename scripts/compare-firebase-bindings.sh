@@ -6,7 +6,7 @@ script_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(CDPATH= cd -- "${script_dir}/.." && pwd)"
 
 output_dir="${repo_root}/output/firebase-binding-audit"
-generator_version="0.7.0"
+generator_version=""
 sharpie_version="26.3.0.11"
 sharpie_path=""
 disable_sharpie="false"
@@ -76,9 +76,12 @@ mkdir -p "$output_dir"
 args=(
   --repo-root "$repo_root"
   --output-dir "$output_dir"
-  --generator-version "$generator_version"
   --sharpie-version "$sharpie_version"
 )
+
+if [[ -n "$generator_version" ]]; then
+  args+=(--generator-version "$generator_version")
+fi
 
 if [[ -n "$targets" ]]; then
   args+=(--targets "$targets")

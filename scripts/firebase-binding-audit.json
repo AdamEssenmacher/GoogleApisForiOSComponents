@@ -63,6 +63,10 @@
         "Enums.cs"
       ],
       "helperFiles": [],
+      "objcUmbrellaHeaderImports": [
+        "UIKit/UIKit.h"
+      ],
+      "usePrebuiltFrameworkLayout": true,
       "sharpieMode": "auto"
     },
     {
@@ -75,6 +79,10 @@
         "Enums.cs"
       ],
       "helperFiles": [],
+      "objcUmbrellaHeaderImports": [
+        "UIKit/UIKit.h"
+      ],
+      "usePrebuiltFrameworkLayout": true,
       "sharpieMode": "auto"
     },
     {
